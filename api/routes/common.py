@@ -5,6 +5,7 @@ routes needed them (one implementation, re-exported by predictions unchanged).""
 from __future__ import annotations
 
 import hmac
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 
@@ -36,9 +37,31 @@ WRITE_TOKEN_HEADER = "X-StratAI-Write-Token"
 CODE_WRITES_DISABLED, CODE_WRITE_NOT_AUTHORIZED = "writes_disabled", "write_not_authorized"
 
 
-def require_writer(request: Request, settings: Settings = Depends(get_settings)) -> None:
-    """Fail closed: no configured token means no writes. A constant-time comparison against
-    Settings.human_inputs_write_token. One shared secret: no per-user identity, rotation or rate limiting (P7-Q10)."""
+SESSION_WRITE_MODES = ("session", "session_and_token")
+
+
+@dataclass(frozen=True)
+class Writer:
+    """Who is writing. Under a session write mode it is the signed-in account, and every name the write records
+    (author, uploader, reviewer, requester) is that account's, whatever the request says; under the token mode the
+    shared token carries no identity, so the name the person typed is recorded (as before)."""
+
+    account_name: str | None = None
+    account_email: str | None = None
+
+    def actor(self, supplied: str) -> str:
+        return self.account_name or self.account_email or supplied
+
+
+def require_writer(request: Request, settings: Settings = Depends(get_settings)) -> Writer:
+    """The shared write token, as since Phase 5 (the coach-strategy write keeps it). Fail closed: no configured token
+    means no writes. A constant-time comparison against Settings.human_inputs_write_token. One shared secret: no
+    per-user identity, rotation or rate limiting (P7-Q10)."""
+    _check_token(request, settings)
+    return Writer()
+
+
+def _check_token(request: Request, settings: Settings) -> None:
     expected = settings.human_inputs_write_token
     if not expected:
         raise ApiError(status_code=HTTPStatus.FORBIDDEN, code=CODE_WRITES_DISABLED,
@@ -47,6 +70,38 @@ def require_writer(request: Request, settings: Settings = Depends(get_settings))
     if not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
         raise ApiError(status_code=HTTPStatus.FORBIDDEN, code=CODE_WRITE_NOT_AUTHORIZED,
                        message=f"A valid {WRITE_TOKEN_HEADER} header is required for this write.")
+
+
+def require_platform_writer(request: Request, settings: Settings = Depends(get_settings)) -> Writer:
+    """The writes of the platform-wide human-input routes (game manuals, specs, rulesets, profiles; 2026-11-29).
+    Fail closed. Settings.human_inputs_write_auth decides what authorizes them:
+    - "token" (default): the shared X-StratAI-Write-Token, compared in constant time; unset means no writes. One shared
+      secret: no per-user identity, rotation or rate limiting (P7-Q10).
+    - "session": a signed-in member with the CSRF header (the router's gate has already checked the member's
+      permission: platform_inputs, administrators only, for the platform routes). The token alone is never enough.
+      Needs ACCESS_POLICY=members.
+    - "session_and_token": both."""
+    mode = settings.human_inputs_write_auth
+    writer = Writer()
+    if mode in SESSION_WRITE_MODES:
+        from api.session import require_csrf, require_session
+
+        if settings.access_policy != "members":
+            raise ApiError(status_code=HTTPStatus.FORBIDDEN, code=CODE_WRITES_DISABLED,
+                           message="Writes are disabled: session write authorization needs ACCESS_POLICY=members.")
+        require_csrf(request)
+        context = require_session(request)
+        writer = Writer(account_name=(context.name or "").strip() or None, account_email=context.email)
+        if mode == "session":
+            return writer
+    _check_token(request, settings)
+    return writer
+
+
+def write_refusals() -> dict[int, list[str]]:
+    """Every refusal require_platform_writer can answer, under any write mode (declared on each write route)."""
+    return {int(HTTPStatus.FORBIDDEN): [CODE_WRITES_DISABLED, CODE_WRITE_NOT_AUTHORIZED, "csrf_check_failed"],
+            int(HTTPStatus.UNAUTHORIZED): ["not_authenticated"]}
 
 
 CODE_MODEL_NOT_LOADED = "model_not_loaded"

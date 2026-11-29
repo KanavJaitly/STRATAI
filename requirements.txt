@@ -35,6 +35,16 @@ scikit-learn>=1.5
 # PDFs (data/manual_processing.py). Pure Python; no LLM ever reads the manual.
 pypdf>=5,<7
 
+# Game manual system (2026-11-29), all prebuilt wheels (no system package, so Render's native Python runtime works):
+# - pypdfium2: each glyph's position, which places the points-table values the text visitor cannot
+#   (data/manual_structure.py), page rendering for OCR, and blank-page detection;
+# - tesserocr: Tesseract OCR with the library bundled in the wheel, pinned because the recorded OCR text depends on
+#   the engine version; the English model is vendored and sha256-pinned in deploy/tessdata (data/manual_ocr.py);
+# - Pillow: the images handed to Tesseract.
+pypdfium2>=5.15,<6
+tesserocr==2.13.0
+Pillow>=11,<14
+
 # Deployment (2026-10-22): ml/ratings/epa/normalization.py, ml/strategy/calibration*.py and ml/meta/weekly.py import
 # scipy. It was installed locally as a scikit-learn dependency but never listed, so a clean install (Render) needs it.
 scipy>=1.11

@@ -304,7 +304,10 @@ export interface StructureSummary {
   conflicts: number
   scoring_tables: { table: string | null; caption: string; page: number; columns: string[]; flags: string[]; rows: number }[]
   checks: { code: string; [key: string]: unknown }[]
-  ocr: { image_only_pages: number[]; status: string; note?: string }
+  /** Pages without text: blank (nothing drawn) or image-only (read by the OCR stage). */
+  ocr: { image_only_pages: number[]; blank_pages?: number[]; status: string; classified_by?: string; note?: string }
+  /** The OCR stage (data/manual_ocr.py): what it has read of the image-only pages and figures. */
+  ocr_stage?: OcrStage
   authoritative: false
   status: Unverified
   note: string
@@ -443,7 +446,24 @@ export interface SearchAnswer {
 export interface SearchCoverage {
   fully_searchable: boolean
   unsearchable_pages: { manual_id: number; filename: string; pages: number[]; ocr_status: string }[]
+  /** Whether OCR has read every figure of the searched documents. */
+  figures_searched?: boolean
+  blank_pages?: { manual_id: number; pages: number[] }[]
   note: string
+}
+
+export interface OcrStage {
+  status: 'not_run' | 'running' | 'ocr_applied' | 'ocr_unavailable'
+  complete: boolean
+  engine?: { name: string; version: string | null; model_sha256: string | null } | null
+  image_only_pages: number[]
+  blank_pages: number[]
+  figures_found?: number | null
+  figures_read: number
+  figures_with_text: number
+  figures_unprocessed?: number
+  unprocessed_pages: number[]
+  needs_ocr_for_pages: boolean
 }
 
 export interface RevisionComparison {

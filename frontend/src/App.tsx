@@ -48,7 +48,7 @@ import { SUPPORTED_SEASONS } from './lib/format'
 const SEASON_AREA = /^\/(manuals|rulesets|readiness|explorer)(\/|$)/
 
 function SessionBar() {
-  const { actor, setActor, token, setToken, access, season, setSeason, refreshAccess } = useSession()
+  const { actor, setActor, token, setToken, access, season, setSeason, refreshAccess, accountWrites } = useSession()
   const { pathname } = useLocation()
   // The bar shows only to a signed-in administrator. The app's first write-access check can run before sign-in,
   // when a members-only API refuses it, so check again now that someone allowed is here.
@@ -59,6 +59,9 @@ function SessionBar() {
   let accessText = 'API unreachable'
   if (access) {
     if (!access.writes_enabled) accessText = 'writes disabled on server'
+    else if (accountWrites) accessText = access.token_accepted ? `writes authorized as ${access.actor ?? 'you'}`
+      : access.auth_mode === 'session_and_token' ? 'read-only (sign in as an administrator and enter the token)'
+        : 'read-only (sign in as an administrator)'
     else accessText = access.token_accepted ? 'write token accepted' : 'read-only (no valid token)'
   }
   // On a phone the fields fold behind a toggle (CSS shows the toggle only on narrow screens); the access state stays
@@ -89,13 +92,16 @@ function SessionBar() {
       <label>
         Your name
         <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="recorded on every change"
-          aria-label="Your name" />
+          aria-label="Your name" readOnly={accountWrites}
+          title={accountWrites ? 'your account name, recorded on every change' : undefined} />
       </label>
-      <label>
-        Write token
-        <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off"
-          aria-label="Write token" />
-      </label>
+      {(!accountWrites || access?.auth_mode === 'session_and_token') && (
+        <label>
+          Write token
+          <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off"
+            aria-label="Write token" />
+        </label>
+      )}
       </div>
       <span className={`access ${access?.token_accepted ? 'access-ok' : 'access-ro'}`} data-testid="access">
         {accessText}

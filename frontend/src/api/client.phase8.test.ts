@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CapabilityPayload } from './types'
-import { api, ApiRequestError, ENDPOINTS, setWriteToken, WRITE_TOKEN_HEADER } from './client'
+import { api, ApiRequestError, CSRF_HEADER, ENDPOINTS, setWriteToken, WRITE_TOKEN_HEADER } from './client'
 
 afterEach(() => { setWriteToken(''); vi.useRealTimers(); vi.unstubAllGlobals() })
 
@@ -97,6 +97,7 @@ describe('Phase 5 client on the shared core', () => {
     // Game manual structuring (2026-11-28): builds the write-once structure; the same guarantees.
     structureManual: () => api.structureManual(1),
     verifySpec: () => api.verifySpec(1, { requested_by: 'x', apply_corrections: false }),
+    ocrManual: () => api.ocrManual(1),
   }
 
   it('covers every Phase 5 write operation', () => {
@@ -113,6 +114,18 @@ describe('Phase 5 client on the shared core', () => {
     fetchState.release(new Response('{}', { status: 200 }))
     expect(await outcome).toBe('answered')
     expect(fetchState.calls).toHaveLength(1)
+  })
+
+  it('sends the CSRF header on every write and never on a read (session write authorization needs it)', async () => {
+    const seen: { method: string; headers: Record<string, string> }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit = {}) => {
+      seen.push({ method: init.method ?? 'GET', headers: (init.headers ?? {}) as Record<string, string> })
+      return new Response('{}', { status: 200 })
+    }))
+    await api.structureManual(1)
+    await api.dm1Status(2099)
+    expect(seen[0].headers[CSRF_HEADER]).toBe('1')
+    expect(seen[1].headers[CSRF_HEADER]).toBeUndefined()
   })
 
   it('tells the person a failed write may still have been stored, and a failed read only that the API was unreachable', async () => {

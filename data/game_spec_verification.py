@@ -53,6 +53,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from data import durable_store
 from data import manual_processing as mp
 from data import manual_structure as ms
 from data.game_spec import GameSpec
@@ -101,6 +102,20 @@ def layout_lines(content: bytes, page: int) -> list[dict[str, Any]]:
         label = " ".join(c for c in chunks if not re.fullmatch(r"\d+(?:\.\d+)?|-", c))
         if label or numbers:
             parsed.append({"label": label, "numbers": numbers, "raw": " ".join(line.split())})
+        # Layout mode can print two table rows on one line ("ALGAE scored in PROCESSOR 6 6 scored in NET 4 4", 2025):
+        # each run of label text with the numbers that follow it is also offered as its own row.
+        segments: list[dict[str, Any]] = []
+        for chunk in chunks:
+            if re.fullmatch(r"\d+(?:\.\d+)?", chunk):
+                if segments:
+                    segments[-1]["numbers"].append(float(chunk))
+            elif chunk != "-":
+                if not segments or segments[-1]["numbers"]:
+                    segments.append({"label": chunk, "numbers": []})
+                else:
+                    segments[-1]["label"] += " " + chunk
+        if len([s for s in segments if s["numbers"]]) > 1:
+            parsed.extend({**s, "raw": " ".join(line.split())} for s in segments if s["numbers"])
     # A row's label can span the lines around its values (2023's table): each line carrying numbers also offers the
     # label of its neighbours, so the row can be matched; its numbers stay its own line's.
     out = []
@@ -193,7 +208,7 @@ def verify_spec(spec: GameSpec | dict[str, Any], manual: dict[str, Any], built: 
         elif not _section_exists(citation, built, sections):
             discrepancies.append({"item": f"{where}.manual_section", "spec": citation, **source, "correction": None,
                                   "note": "the cited section or table is not found in the manual"})
-        if row["flags"] or row["unassigned_values"]:
+        if set(row["flags"]) & ms.UNCERTAIN_ROW_FLAGS or row["unassigned_values"]:
             ambiguous.append({"item": f"{where}.points", "spec": action.get("points"), **source,
                               "flags": row["flags"], "unassigned_values": row["unassigned_values"],
                               "note": "the table reader could not place this row's values reliably; check the page"})
@@ -359,6 +374,7 @@ def _write_once(path: Path, content: bytes) -> None:
     if path.exists():
         if path.read_bytes() != content:
             raise VerificationError("storage_integrity", f"{path.name} exists with different content: write-once")
+        durable_store.persisted(path)  # already local: make sure the durable copy exists too
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
@@ -371,6 +387,7 @@ def _write_once(path: Path, content: bytes) -> None:
         temporary.unlink(missing_ok=True)
         if path.read_bytes() != content:
             raise VerificationError("storage_integrity", f"{path.name} exists with different content") from None
+    durable_store.persisted(path)
 
 
 def _spec_row(database, spec_id: int) -> dict[str, Any]:
@@ -441,6 +458,7 @@ def run_verification(database, store_dir: Path, spec_id: int, *, requested_by: s
                                  else report["recommended_corrections"],
                                  "corrected_spec_id": None if corrected is None else corrected["id"],
                                  "reused_earlier_correction": earlier is not None}) + "\n")
+    durable_store.appended(directory / "runs.jsonl")
     return {"spec_id": spec_id, "state": verification_state(row, report), "report": report,
             "corrected_spec": None if corrected is None else {"id": corrected["id"], "version": corrected["version"],
                                                               "state": "draft"}}

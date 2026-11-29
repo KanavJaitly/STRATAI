@@ -24,14 +24,15 @@ can enter a GameSpec, which a named reviewer then approves (`data.human_inputs`)
   - its label, group and conditions, with parentheticals such as "(2 ROBOTS max in AUTO)" kept as written;
   - its values by column;
   - flags where the layout cannot be read reliably, for example two rows printed on one line. Their values are
-    left unassigned, never guessed.
+    left unassigned, never guessed;
+  - a second reading by pdfium's glyph positions (when pypdfium2 is installed) places the rows the text visitor could
+    not, and holds back any row the two readings place differently.
 - **Conflicts:**
   - a rule ID defined twice with different text;
   - a reference to a rule ID that is never defined;
   - a rule with no definition text.
-- **Image-only pages:**
-  - With an OCR engine available (`ocr_engine`), their text is added and labelled `ocr_text_unverified`.
-  - Without one, they are listed as `ocr_unavailable`. No text is ever invented.
+- **Pages without text:** listed as blank (nothing drawn) or image-only. Image-only pages and figures are read by
+  the separate OCR stage (data/manual_ocr.py); structuring never runs OCR, so it stays fast. No text is ever invented.
 
 **Deterministic and write-once:** the same manual and stage version give byte-identical `structure.json`.
 """
@@ -39,17 +40,17 @@ can enter a GameSpec, which a named reviewer then approves (`data.human_inputs`)
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import os
 import re
+import threading
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from data import durable_store
 from data import manual_processing as mp
 
 STAGE_VERSION = "manual-struct-v1"
@@ -491,6 +492,138 @@ def _label_names_other_column(label: str, values: dict[str, Any], columns: list[
     return bool(named) and bool(placed) and not (named & placed)
 
 
+# --- character positions (pdfium): the second reading of a points table's columns ---------------------------------
+#
+# pypdf's visitor gives one position per text run, and on some PDFs that position is wrong or missing: a value inside
+# a label's run has none, and on the 2025 manual the Coopertition Bonus's run is reported one column off. pdfium gives
+# every glyph's own box. With it, a flagged row is placed by where its digits are actually drawn, and every other row is
+# cross-checked against it. A row is placed only when the numbers pdfium finds on that printed line are exactly the
+# row's own numbers, each in a different column; a disagreement holds the row back. Without pypdfium2 installed, the
+# pass is skipped and the rows stay as the visitor read them (held back where it could not place them).
+
+FLAGS_RESOLVED_BY_POSITION = frozenset({"column_by_order", "column_ambiguous", "column_label_mismatch"})
+# A row carrying any of these was not placed with confidence: it is held for a person (worksheet `needs_attention`,
+# verification `ambiguous`). The others (`placed_by_character_position`, `continued_from_previous_page`) only describe
+# how a reliably placed row was read.
+UNCERTAIN_ROW_FLAGS = FLAGS_RESOLVED_BY_POSITION | {"character_position_disagrees"}
+CHAR_LINE_TOLERANCE_PT = 3.0  # a digit's bottom within this many points of the row's baseline is on that line
+CHAR_WORD_GAP_PT = 2.5
+SENTENCE_GAP_EMS = 1.2  # a non-number word closer than this (in glyph heights) makes a number part of a sentence
+
+
+def _char_words(content: bytes, page_number: int) -> list[dict[str, Any]] | None:
+    """The page's words with each one's glyph box (PDF points, origin bottom left), from pdfium; None without it."""
+    try:
+        import pypdfium2
+    except ImportError:
+        return None
+    with PDFIUM_LOCK:
+        return _char_words_locked(pypdfium2, content, page_number)
+
+
+def _char_words_locked(pypdfium2, content: bytes, page_number: int) -> list[dict[str, Any]] | None:
+    document = pypdfium2.PdfDocument(content)
+    try:
+        page = document[page_number - 1]
+        text_page = page.get_textpage()
+        words: list[dict[str, Any]] = []
+        current: dict[str, Any] | None = None
+        for index in range(text_page.count_chars()):
+            char = text_page.get_text_range(index, 1)
+            if not char.strip():
+                current = None
+                continue
+            left, bottom, right, top = text_page.get_charbox(index)
+            if current is not None and abs(bottom - current["b"]) < CHAR_LINE_TOLERANCE_PT \
+                    and 0 <= left - current["r"] < CHAR_WORD_GAP_PT:
+                current.update(text=current["text"] + char, r=right, t=max(current["t"], top))
+            else:
+                current = {"text": char, "l": left, "b": bottom, "r": right, "t": top}
+                words.append(current)
+        return words
+    except Exception:  # noqa: BLE001 -- an unreadable page keeps the visitor's reading
+        return None
+    finally:
+        document.close()
+
+
+def _char_columns(words: list[dict[str, Any]], columns: list[dict[str, Any]], top_y: float,
+                  bottom_y: float) -> list[dict[str, Any]]:
+    """The table's columns with pdfium's exact header centres, plus any header word the visitor missed (2025's
+    "Coopertition Points"). Header words are those between the caption and the first value line."""
+    out = {c["name"]: dict(c) for c in columns}
+    for word in words:
+        name = COLUMN_WORDS.get(word["text"])
+        if name and bottom_y < word["b"] < top_y:
+            center = (word["l"] + word["r"]) / 2
+            if name not in out or abs(out[name]["center"] - center) <= COLUMN_TOLERANCE_PT:
+                out[name] = {"name": name, "center": center}
+    return sorted(out.values(), key=lambda c: c["center"])
+
+
+def _char_values(words: list[dict[str, Any]], low: float, high: float,
+                 columns: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The numbers pdfium finds between baselines `low` and `high` (a printed line, or a row's own lines), right of the
+    label area and not part of a sentence, each mapped to its column; None when a number sits between columns or two
+    share one."""
+    first = columns[0]["center"] - COLUMN_TOLERANCE_PT
+    tolerance = CHAR_LINE_TOLERANCE_PT
+    values: dict[str, Any] = {}
+    for word in words:
+        if not low - tolerance <= word["b"] <= high + tolerance or not NUMBER.match(word["text"]) or word["text"] == "-":
+            continue
+        on_line = [w for w in words if abs(w["b"] - word["b"]) <= tolerance]
+        center = (word["l"] + word["r"]) / 2
+        if center < first:
+            continue  # a number in the label text ("at least 2 ALGAE"), never a value
+        gap = SENTENCE_GAP_EMS * max(word["t"] - word["b"], 1.0)
+        if any(not NUMBER.match(other["text"]) and (0 <= other["l"] - word["r"] < gap or 0 <= word["l"] - other["r"] < gap)
+               for other in on_line):
+            continue  # a word printed right beside it: part of a sentence ("on each of 3 levels"), never a value
+        nearest = min(columns, key=lambda c: abs(c["center"] - center))
+        if abs(nearest["center"] - center) > COLUMN_TOLERANCE_PT or nearest["name"] in values:
+            return None
+        values[nearest["name"]] = _number(word["text"])
+    return values
+
+
+def _apply_char_positions(rows: list[dict[str, Any]], words: list[dict[str, Any]] | None,
+                          columns: list[dict[str, Any]], header_top: float, header_bottom: float) -> list[str]:
+    """Place flagged rows by their glyph positions and cross-check the others (see the section comment). Returns the
+    table's column names, including any header column only pdfium saw."""
+    if not words:
+        return [c["name"] for c in columns]
+    exact = _char_columns(words, columns, header_top, header_bottom)
+    names = [c["name"] for c in exact]
+    for row in rows:
+        y, span = row.pop("_y", None), row.pop("_span", None)
+        if y is None:
+            continue
+        own = sorted(str(v) for v in [*row["values"].values(), *row["unassigned_values"]] if v is not None)
+        placed = {k: v for k, v in row["values"].items() if v is not None}  # a printed dash is no number
+
+        def matches(found: dict[str, Any] | None) -> bool:
+            return found is not None and sorted(str(v) for v in found.values()) == own
+
+        found = _char_values(words, y, y, exact)
+        if not matches(found) and span and FLAGS_RESOLVED_BY_POSITION & set(row["flags"]):
+            found = _char_values(words, span[0], span[1], exact)  # a value drawn between the row's label lines
+        if not matches(found):
+            continue  # inconclusive (other numbers on that line): the row keeps its own reading and its flags
+        if FLAGS_RESOLVED_BY_POSITION & set(row["flags"]):
+            name = row["group"] or row["label"]
+            if _label_names_other_column(name, found, names):
+                continue  # still names another column than the one its value is drawn under: stays held back
+            row["values"], row["unassigned_values"] = found, []
+            row["flags"] = sorted((set(row["flags"]) - FLAGS_RESOLVED_BY_POSITION) | {"placed_by_character_position"})
+            row["confidence"] = "medium"
+        elif found != placed:
+            row["unassigned_values"] = own
+            row["values"], row["flags"] = {}, sorted({*row["flags"], "column_ambiguous", "character_position_disagrees"})
+            row["confidence"] = "low"
+    return names
+
+
 def _body(lines: list[dict[str, Any]], start: int, skip: set[str]) -> tuple[list[dict[str, Any]], bool]:
     """The table's lines from `start` to the next caption or heading; True when it ran to the bottom of the page."""
     body = []
@@ -505,9 +638,10 @@ def _body(lines: list[dict[str, Any]], start: int, skip: set[str]) -> tuple[list
     return body, True
 
 
-def _parse_table(lines: list[dict[str, Any]], caption_index: int, page: int,
-                 skip: set[str] | None = None) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool]:
-    """(table, its columns, whether its body ran to the bottom of the page)."""
+def _parse_table(lines: list[dict[str, Any]], caption_index: int, page: int, skip: set[str] | None = None,
+                 words: list[dict[str, Any]] | None = None) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool]:
+    """(table, its columns, whether its body ran to the bottom of the page). `words` are pdfium's glyph words for the
+    page (the character-position pass); None skips that pass."""
     caption = lines[caption_index]
     columns, body_start = _columns(lines, caption_index)
     if not columns or body_start is None:
@@ -517,12 +651,13 @@ def _parse_table(lines: list[dict[str, Any]], caption_index: int, page: int,
     if not rows:
         return None, columns, False
     text_cells = _text_cells(body, page)
+    names = _apply_char_positions(rows, words, columns, caption["y"], body[0]["y"] + CHAR_LINE_TOLERANCE_PT)
     match = TABLE_CAPTION.search(caption["text"])
     return {"table": re.sub(r"\s+", "", match.group(1)) if match else None, "caption": caption["text"], "page": page,
-            "columns": [c["name"] for c in columns], "rows": rows, "text_cells": text_cells, "status": UNVERIFIED,
+            "columns": names, "rows": rows, "text_cells": text_cells, "status": UNVERIFIED,
             "flags": sorted({*(["rows_need_review"] if any(r["flags"] for r in rows) else []),
                              *(["text_cells_need_review"] if text_cells else [])}),
-            "method": "pdf_text_positions",
+            "method": "pdf_text_positions+pdfium_character_positions" if words else "pdf_text_positions",
             "note": "values placed by the PDF's text positions; check every row against the table on the cited page"}, \
         columns, to_page_end
 
@@ -606,7 +741,9 @@ def _rows_from_body(body: list[dict[str, Any]], columns: list[dict[str, Any]], p
                          "marked": label.startswith("*") or (line["group"] or "").startswith("*"),
                          "confidence": "low" if "column_ambiguous" in line["flags"] else
                          ("medium" if line["flags"] or context else "high"),
-                         "page": page, "status": UNVERIFIED})
+                         "page": page, "status": UNVERIFIED, "_y": line["y"],
+                         "_span": (min([line["y"], *(cy for cy, _ in line["context_y"])]),
+                                   max([line["y"], *(cy for cy, _ in line["context_y"])]))})
     return rows
 
 
@@ -626,7 +763,8 @@ def extract_tables(content: bytes, pages: list[dict[str, Any]]) -> list[dict[str
         for index, line in enumerate(lines):
             if not TABLE_CAPTION.search(line["text"]):
                 continue
-            table, columns, to_page_end = _parse_table(lines, index, number, skip)
+            words = _char_words(content, number)
+            table, columns, to_page_end = _parse_table(lines, index, number, skip, words)
             if table is None:
                 continue
             # A table that runs to the bottom of its page continues on the next one (2023's Table 6-2 does): the next
@@ -642,6 +780,9 @@ def extract_tables(content: bytes, pages: list[dict[str, Any]]) -> list[dict[str
                     columns, start = repeated, header_end
                 body, _ = _body(following, start, skip)
                 extra = _rows_from_body(body, columns, number + 1, continued=True)
+                if body:
+                    _apply_char_positions(extra, _char_words(content, number + 1), columns, body[0]["y"] + 50,
+                                          body[0]["y"] + CHAR_LINE_TOLERANCE_PT)
                 if extra:
                     table["rows"].extend(extra)
                     table["pages"] = [number, number + 1]
@@ -650,83 +791,70 @@ def extract_tables(content: bytes, pages: list[dict[str, Any]]) -> list[dict[str
                     if more_cells:
                         table["text_cells"].extend(more_cells)
                         table["flags"] = sorted({*table["flags"], "text_cells_need_review"})
+            for row in table["rows"]:
+                row.pop("_y", None)  # internal: the row's baseline and extent, for the character-position pass
+                row.pop("_span", None)
+            flags = set(table["flags"]) - {"rows_need_review"}
+            table["flags"] = sorted(flags | ({"rows_need_review"} if any(r["flags"] for r in table["rows"]) else set()))
             tables.append(table)
     return tables
 
 
-# --- image-only pages and OCR -------------------------------------------------------------------------------------
+# --- pages without text ----------------------------------------------------------------------------------------
+#
+# A page with no extractable text is either blank (nothing is drawn on it: the official 2024-2026 manuals' 21 such
+# pages all are) or carries only images, whose content needs OCR (data/manual_ocr.py, its own stage, so structuring
+# stays fast). Without pdfium, every such page is counted image-only: a blank page is never assumed.
 
-OcrEngine = Callable[[bytes], tuple[str, float]]  # image bytes -> (text, mean confidence 0..1)
+PDFIUM_LOCK = threading.RLock()  # pdfium is not thread-safe; every call into it, in every module, holds this
 
 
-def default_ocr_engine() -> OcrEngine | None:
-    """pytesseract over the page's embedded images, when both pytesseract and the tesseract binary are installed."""
+def classify_pages(content: bytes, pages: list[dict[str, Any]]) -> dict[str, Any]:
+    """Pages without text, split into blank pages (no drawing objects) and image-only pages."""
+    no_text = [p["page"] for p in pages if p["chars"] == 0]
+    blank: list[int] = []
     try:
-        import pytesseract  # type: ignore[import-not-found]
-        from PIL import Image  # type: ignore[import-not-found]
-
-        pytesseract.get_tesseract_version()
-    except Exception:  # noqa: BLE001 -- not installed: OCR is unavailable, and said so
-        return None
-
-    def engine(image: bytes) -> tuple[str, float]:
-        data = pytesseract.image_to_data(Image.open(io.BytesIO(image)), output_type=pytesseract.Output.DICT)
-        words = [(w, float(c)) for w, c in zip(data["text"], data["conf"]) if w.strip() and float(c) >= 0]
-        return " ".join(w for w, _ in words), (sum(c for _, c in words) / len(words) / 100 if words else 0.0)
-
-    return engine
-
-
-def ocr_pages(content: bytes, pages: list[dict[str, Any]], engine: OcrEngine | None) -> dict[str, Any]:
-    image_only = [p["page"] for p in pages if p["chars"] == 0]
-    if not image_only:
-        return {"image_only_pages": [], "status": "not_needed", "pages": []}
-    if engine is None:
-        return {"image_only_pages": image_only, "status": "ocr_unavailable", "pages": [],
-                "note": "no OCR engine is installed; these pages' content is not searchable and was not invented"}
-    reader = mp._open_pdf(content)  # noqa: SLF001
-    out = []
-    for number in image_only:
-        texts, confidences = [], []
-        try:
-            for image in reader.pages[number - 1].images:
-                text, confidence = engine(image.data)
-                if text.strip():
-                    texts.append(text)
-                    confidences.append(confidence)
-        except Exception as exc:  # noqa: BLE001 -- recorded per page
-            out.append({"page": number, "text": "", "confidence": 0.0, "error": f"{type(exc).__name__}: {exc}",
-                        "status": OCR_STATUS})
-            continue
-        out.append({"page": number, "text": "\n".join(texts),
-                    "confidence": round(sum(confidences) / len(confidences), 3) if confidences else 0.0,
-                    "error": None, "status": OCR_STATUS})
-    return {"image_only_pages": image_only, "status": "ocr_applied", "pages": out}
+        import pypdfium2
+    except ImportError:
+        pypdfium2 = None
+    if no_text and pypdfium2 is not None:
+        with PDFIUM_LOCK:
+            document = pypdfium2.PdfDocument(content)
+            try:
+                blank = [n for n in no_text if next(iter(document[n - 1].get_objects()), None) is None]
+            except Exception:  # noqa: BLE001 -- unreadable: every such page stays image-only
+                blank = []
+            finally:
+                document.close()
+    image_only = [n for n in no_text if n not in blank]
+    return {"blank_pages": blank, "image_only_pages": image_only,
+            "classified_by": "pdfium_page_objects" if pypdfium2 is not None else "no_text_only",
+            "status": "needs_ocr" if image_only else "not_needed",
+            "note": "blank pages hold nothing to read; image-only pages are read by the OCR stage when an engine is "
+                    "installed"}
 
 
 # --- the stage -----------------------------------------------------------------------------------------------------
 
 
-def build_structure(content: bytes, extraction: dict[str, Any], ocr_engine: OcrEngine | None = None) -> dict[str, Any]:
-    """The structure of a processed manual: deterministic for the same file, extraction and OCR engine."""
+def build_structure(content: bytes, extraction: dict[str, Any]) -> dict[str, Any]:
+    """The structure of a processed manual: deterministic for the same file and extraction."""
     pages = extraction["pages"]
     stream = line_stream(pages)
     rules, conflicts = extract_rules(stream)
     tables = extract_tables(content, pages)
     families = Counter(r["family"] for r in rules)
-    ocr = ocr_pages(content, pages, ocr_engine)
+    ocr = classify_pages(content, pages)
     checks = []
     if not rules:
         checks.append({"code": "no_rules_found", "message": "no rule definitions were recognized"})
     if not tables:
         checks.append({"code": "no_points_table_found", "message": "no points table was recognized"})
     for table in tables:
-        flagged = [r["label"] for r in table["rows"] if r["flags"]]
+        flagged = [r["label"] for r in table["rows"] if set(r["flags"]) & UNCERTAIN_ROW_FLAGS]
         if flagged:
             checks.append({"code": "table_rows_need_review", "table": table["table"], "page": table["page"],
                            "rows": flagged})
-    if ocr["status"] == "ocr_unavailable":
-        checks.append({"code": "ocr_unavailable", "pages": ocr["image_only_pages"]})
     return {"stage_version": STAGE_VERSION, "manual_sha256": extraction["manual_sha256"],
             "season": extraction["season"], "extraction_processor": extraction["processor_version"],
             "document": detect_document(pages, extraction.get("identity", {})),
@@ -805,6 +933,7 @@ def _write_once(path: Path, content: bytes) -> None:
     if path.exists():
         if path.read_bytes() != content:
             raise StructureError("storage_integrity", f"{path.name} exists with different content: write-once")
+        durable_store.persisted(path)  # already local: make sure the durable copy exists too
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
@@ -817,10 +946,10 @@ def _write_once(path: Path, content: bytes) -> None:
         temporary.unlink(missing_ok=True)
         if path.read_bytes() != content:
             raise StructureError("storage_integrity", f"{path.name} exists with different content: write-once") from None
+    durable_store.persisted(path)
 
 
-def ensure_structure(database, store_dir: Path, manual_id: int, *, ocr_engine: OcrEngine | None = None,
-                     use_default_ocr: bool = True, lock_held: bool = False) -> dict[str, Any]:
+def ensure_structure(database, store_dir: Path, manual_id: int, *, lock_held: bool = False) -> dict[str, Any]:
     """Build and store the structure of a successfully processed manual (write-once; idempotent; one run at a time).
     `lock_held` is for a caller that already claimed the lock (the processing task claims it before processing, so
     the page never sees a gap between "processed" and "structuring")."""
@@ -845,8 +974,7 @@ def ensure_structure(database, store_dir: Path, manual_id: int, *, ocr_engine: O
         if existing is not None:
             return existing
         content = mp._manual_content(database, manual_id)  # noqa: SLF001 -- fail-closed sha256 check
-        engine = ocr_engine if ocr_engine is not None else (default_ocr_engine() if use_default_ocr else None)
-        built = build_structure(content, data, engine)
+        built = build_structure(content, data)
         _write_once(stage_dir(store_dir, sha) / "structure.json", _canonical(built))
         return built
     finally:
@@ -864,6 +992,6 @@ def summary(built: dict[str, Any]) -> dict[str, Any]:
         "ocr": {k: v for k, v in built["ocr"].items() if k != "pages"}}
 
 
-__all__ = ["STAGE_VERSION", "StructureError", "acquire_lock", "boilerplate_lines", "build_structure",
-           "detect_document", "ensure_structure", "extract_rules", "extract_tables", "line_stream", "ocr_pages",
+__all__ = ["STAGE_VERSION", "UNCERTAIN_ROW_FLAGS", "StructureError", "acquire_lock", "boilerplate_lines", "build_structure",
+           "detect_document", "ensure_structure", "extract_rules", "extract_tables", "line_stream", "classify_pages",
            "release_lock", "season_structure", "stage_dir", "structure", "structure_state", "summary"]

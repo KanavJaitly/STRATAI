@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 
 from api.body_limit import UPLOAD_MARGIN_BYTES, BodySizeLimitMiddleware, declare_body_limit
@@ -86,6 +89,40 @@ def _briefing_router() -> APIRouter | None:
     return router
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    """Durable storage for the manual system's files (data/durable_store.py): with ARTIFACT_PERSISTENCE=database the
+    store is configured for this app and every stored file except PDFs is restored into the local cache. A failure is
+    logged and never stops the API from starting; writes are then refused (storage_unavailable) until it is fixed."""
+    from data import durable_store
+
+    settings: Settings = app.state.settings
+    store = None
+    if settings.artifact_persistence != "database" and settings.env == "production":
+        # A production server keeps no file on its local disk alone (Render's free plan wipes it on every restart).
+        store = durable_store.RefusingStore("production requires ARTIFACT_PERSISTENCE=database (docs/DEPLOYMENT.md "
+                                            "section 6)")
+        durable_store.configure(store)
+        logger.warning("durable storage is not configured in production: manual-file writes are refused")
+    elif settings.artifact_persistence == "database":
+        store = durable_store.DurableStore(app.state.database, {
+            "artifacts": Path(settings.artifact_store_dir),
+            "approval_records": Path(settings.ruleset_approval_record_dir)}, settings.artifact_db_max_bytes)
+        durable_store.configure(store)
+        if await run_in_threadpool(store.check_ready):
+            try:
+                counts = await run_in_threadpool(store.restore)
+                logger.info("durable storage: %s files restored, %s already local", counts["restored"],
+                            counts["already_local"])
+            except Exception:  # noqa: BLE001 -- logged; the API still starts
+                logger.exception("durable storage: restoring the stored files failed")
+    try:
+        yield
+    finally:
+        if store is not None and durable_store.active() is store:
+            durable_store.configure(None)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build and return the StratAI FastAPI application.
 
@@ -111,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title=API_TITLE,
         description=API_DESCRIPTION,
         version=API_VERSION,
+        lifespan=_lifespan,
         # Hardcoded, never wired to settings.env. Starlette's debug mode renders
         # tracebacks into HTTP responses; making that environment-driven is how a
         # staging misconfiguration turns into a production traceback.

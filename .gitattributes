@@ -1,2 +1,5 @@
 # Reference data is sha256-pinned: store and check out byte-exact (no line-ending conversion).
 data/reference/*.csv -text
+
+# The OCR model (deploy/tessdata) is sha256-pinned: byte-exact, never converted.
+deploy/tessdata/*.traineddata binary

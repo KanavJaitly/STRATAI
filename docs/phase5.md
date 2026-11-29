@@ -331,7 +331,9 @@ levels (0–3), and notes for constraints.
     `GET /human-inputs/game-manuals/{old_id}/compare/{new_id}`;
   - search, one season at a time, with citations: `GET /human-inputs/seasons/{season}/manual-search?q=`.
   - automated GameSpec verification (never approves): `POST /human-inputs/specs/{spec_id}/verification`,
-    `GET /human-inputs/specs/{spec_id}/verification`, `GET /human-inputs/seasons/{season}/spec-verification`.
+    `GET /human-inputs/specs/{spec_id}/verification`, `GET /human-inputs/seasons/{season}/spec-verification`;
+  - OCR of image-only pages and figures (unverified text; runs after the response, and automatically after
+    structuring): `POST /human-inputs/game-manuals/{manual_id}/ocr`.
 
 **Error codes:** `invalid_input`, `not_found`, `invalid_state`, `conflict`, `prerequisite_missing`,
 `spec_incomplete`, `storage_integrity`, `writes_disabled`, `write_not_authorized`, `unsupported_media_type`,

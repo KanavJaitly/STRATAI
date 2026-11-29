@@ -4,8 +4,9 @@ import { api, setWriteToken } from '../api/client'
 import type { WriteAccess } from '../api/types'
 
 // Who is acting, whether writes are allowed, and which season is open.
-// - The name is recorded on every write (created_by, reviewer, author, ...). It is a label, not an identity
-//   system, exactly as the API documents.
+// - The name is recorded on every write (created_by, reviewer, author, ...). Under the token mode it is a label the
+//   person types; under session write authorization (2026-11-29) it is the signed-in account's name, which the API
+//   records whatever is sent, so the page shows that name and no token is needed.
 // - The write token is held in memory only, never in browser storage.
 // - The name and the season are remembered per browser as a convenience.
 
@@ -19,6 +20,8 @@ interface Session {
   /** Start the write-access check (see useWriteAccess). */
   requestAccess: () => void
   canWrite: boolean
+  /** True when writes are authorized by the signed-in account (no token; the name is the account's). */
+  accountWrites: boolean
   season: number
   setSeason: (season: number) => void
 }
@@ -72,8 +75,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (accessRequested) void refreshAccess()
   }, [refreshAccess, token, accessRequested])
 
+  const accountWrites = Boolean(access?.auth_mode && access.auth_mode !== 'token')
+  const effectiveActor = accountWrites && access?.actor ? access.actor : actor
   const value = useMemo<Session>(() => ({
-    actor,
+    actor: effectiveActor,
     setActor: (name) => {
       setActorState(name)
       remember('stratai.actor', name)
@@ -86,13 +91,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     access,
     refreshAccess,
     requestAccess,
-    canWrite: Boolean(access?.writes_enabled && access.token_accepted && actor.trim()),
+    canWrite: Boolean(access?.writes_enabled && access.token_accepted && effectiveActor.trim()),
+    accountWrites,
     season,
     setSeason: (next) => {
       setSeasonState(next)
       remember('stratai.season', String(next))
     },
-  }), [actor, token, access, refreshAccess, requestAccess, season])
+  }), [effectiveActor, accountWrites, token, access, refreshAccess, requestAccess, season])
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

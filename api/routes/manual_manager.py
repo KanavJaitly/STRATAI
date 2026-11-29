@@ -28,8 +28,10 @@ from starlette.requests import Request
 from api.contract import error_responses
 from api.dependencies import get_database, get_settings
 from api.errors import ApiError
-from api.routes.common import CODE_WRITE_NOT_AUTHORIZED, CODE_WRITES_DISABLED, require_writer  # P7-M5
+from api.routes.common import Writer, require_platform_writer, write_refusals  # P7-M5
+from data import durable_store as ds
 from data import game_spec_verification as gv
+from data import manual_ocr as mo
 from data import manual_processing as mp
 from data import manual_search as msr
 from data import manual_structure as mst
@@ -47,7 +49,9 @@ _STATUS = {"invalid_input": HTTPStatus.UNPROCESSABLE_ENTITY, "not_found": HTTPSt
            "review_incomplete": HTTPStatus.CONFLICT, "invalid_stored_ruleset": HTTPStatus.CONFLICT,
            "unverified_content": HTTPStatus.CONFLICT, "not_approved": HTTPStatus.NOT_FOUND,
            "not_processed": HTTPStatus.CONFLICT, "not_structured": HTTPStatus.CONFLICT,
-           "structuring": HTTPStatus.CONFLICT, "no_source_manual": HTTPStatus.CONFLICT}
+           "structuring": HTTPStatus.CONFLICT, "no_source_manual": HTTPStatus.CONFLICT,
+           "ocr_running": HTTPStatus.CONFLICT, "storage_full": HTTPStatus.CONFLICT,
+           "storage_unavailable": HTTPStatus.CONFLICT}
 
 
 def _errors(*codes: str, write: bool = False, validates_input: bool = True) -> dict[int | str, Any]:
@@ -58,7 +62,8 @@ def _errors(*codes: str, write: bool = False, validates_input: bool = True) -> d
     for code in codes:
         declared.setdefault(int(_STATUS.get(code, HTTPStatus.UNPROCESSABLE_ENTITY)), []).append(code)
     if write:
-        declared.setdefault(int(HTTPStatus.FORBIDDEN), []).extend([CODE_WRITES_DISABLED, CODE_WRITE_NOT_AUTHORIZED])
+        for status, refusals in write_refusals().items():  # every write mode's refusals (token or session)
+            declared.setdefault(status, []).extend(refusals)
     return error_responses(declared, validates_input=validates_input)
 MAX_PAGES_PER_REQUEST = 25
 # P6_M1_HUMAN_INPUT_GUIDE.md §5: what each pre-approval checklist item attests (the guide has the full text).
@@ -75,7 +80,7 @@ def _call(function, *args, **kwargs):
     try:
         return function(*args, **kwargs)
     except (mp.ManualProcessingError, rs.RulesetError, mst.StructureError, msr.SearchError,
-            gv.VerificationError) as exc:
+            gv.VerificationError, mo.OcrError, ds.StorageError) as exc:
         message = str(exc)
         details = getattr(exc, "details", None)
         if isinstance(details, list) and details:
@@ -121,30 +126,47 @@ def get_processing(manual_id: int = Path(ge=1), database: Database = Depends(get
              summary="Process a stored manual (idempotent; runs after the response; poll the status)")
 def start_processing(body: ProcessBody, background: BackgroundTasks, manual_id: int = Path(ge=1),
                      database: Database = Depends(get_database), settings: Settings = Depends(get_settings),
-                     _: None = Depends(require_writer)) -> Any:
-    state = _call(mp.start, database, _store(settings), manual_id, requested_by=body.requested_by)
+                     writer: Writer = Depends(require_platform_writer)) -> Any:
+    state = _call(mp.start, database, _store(settings), manual_id, requested_by=writer.actor(body.requested_by))
     if state["claimed"]:
-        background.add_task(_process_and_structure, database, _store(settings), manual_id, body.requested_by.strip())
+        background.add_task(_process_and_structure, database, _store(settings), manual_id, writer.actor(body.requested_by).strip(),
+                            settings.manual_ocr_budget_seconds)
         state = {**state, "status": "running"}
     return state
 
 
-def _process_and_structure(database: Database, store: FsPath, manual_id: int, requested_by: str) -> None:
-    """The processing run, then (when it succeeded) the structuring stage (2026-11-28). The structuring lock is
-    claimed before processing starts, so the page sees "structuring", never a gap that invites a second run. A
-    structuring failure is logged and leaves the processing result intact; POST .../structure retries it."""
+def _process_and_structure(database: Database, store: FsPath, manual_id: int, requested_by: str,
+                           ocr_budget_seconds: float = mo.DEFAULT_BUDGET_SECONDS) -> None:
+    """The processing run, then (when it succeeded) the structuring stage (2026-11-28), then the OCR stage
+    (2026-11-29). The structuring lock is claimed before processing starts, so the page sees "structuring", never a
+    gap that invites a second run. OCR runs after the structure is stored and its lock released, so rules and tables
+    are available while figures are still being read. A structuring or OCR failure is logged and leaves the earlier
+    stages intact; POST .../structure and POST .../ocr retry them."""
     sha = mp.manual_meta(database, manual_id)["content_sha256"]
     held = mst.acquire_lock(store, sha, f"processing of manual {manual_id}")
+    structured = False
     try:
         result = mp.run(database, store, manual_id, requested_by=requested_by)
         if result["status"] == "succeeded":
             try:
                 mst.ensure_structure(database, store, manual_id, lock_held=held)
+                structured = True
             except Exception:  # noqa: BLE001 -- recorded in the log; the extraction itself stands
                 logger.exception("structuring manual %s failed", manual_id)
     finally:
         if held:
             mst.release_lock(store, sha)
+    if structured:
+        _run_ocr(database, store, manual_id, ocr_budget_seconds)
+
+
+def _run_ocr(database: Database, store: FsPath, manual_id: int, budget_seconds: float) -> None:
+    try:
+        mo.ensure_ocr(database, store, manual_id, budget_seconds=budget_seconds)
+    except mo.OcrError as exc:
+        logger.info("OCR of manual %s not run: %s", manual_id, exc.code)
+    except Exception:  # noqa: BLE001 -- recorded in the log; the structure stands
+        logger.exception("OCR of manual %s failed", manual_id)
 
 
 @router.post("/game-manuals/{manual_id}/identity-resolution",
@@ -152,9 +174,9 @@ def _process_and_structure(database: Database, store: FsPath, manual_id: int, re
                                write=True),
              summary="A named person confirms an ambiguous manual's season (write-once)")
 def resolve_identity(body: ResolveBody, manual_id: int = Path(ge=1), database: Database = Depends(get_database),
-                     settings: Settings = Depends(get_settings), _: None = Depends(require_writer)) -> Any:
+                     settings: Settings = Depends(get_settings), writer: Writer = Depends(require_platform_writer)) -> Any:
     return _call(mp.resolve_identity, database, _store(settings), manual_id, season=body.season,
-                 resolved_by=body.resolved_by, note=body.note)
+                 resolved_by=writer.actor(body.resolved_by), note=body.note)
 
 
 @router.get("/game-manuals/{manual_id}/extraction", responses=_errors("not_found"),
@@ -202,7 +224,7 @@ def _structure(database: Database, settings: Settings, manual_id: int) -> dict[s
                                "wrong_season", write=True),
              summary="Structure a processed manual: rules, scoring tables, conflicts (idempotent, write-once)")
 def post_structure(manual_id: int = Path(ge=1), database: Database = Depends(get_database),
-                   settings: Settings = Depends(get_settings), _: None = Depends(require_writer)) -> Any:
+                   settings: Settings = Depends(get_settings), writer: Writer = Depends(require_platform_writer)) -> Any:
     return mst.summary(_call(mst.ensure_structure, database, _store(settings), manual_id))
 
 
@@ -213,7 +235,25 @@ def get_structure(manual_id: int = Path(ge=1), database: Database = Depends(get_
     built = _structure(database, settings, manual_id)
     extraction = mp.extraction(_store(settings), _manual(database, manual_id)) or {"pages": []}
     return {**mst.summary(built), "conflict_list": built["conflicts"],
-            "rule_check": gv.rule_check(built, extraction)}
+            "rule_check": gv.rule_check(built, extraction),
+            "ocr_stage": mo.state(_store(settings), _manual(database, manual_id), built)}
+
+
+@router.post("/game-manuals/{manual_id}/ocr", status_code=HTTPStatus.ACCEPTED,
+             responses=_errors("not_found", "not_structured", "structuring", "wrong_season", "ocr_running", write=True),
+             summary="Read a structured manual's image-only pages and figures with OCR (runs after the response)")
+def post_ocr(background: BackgroundTasks, manual_id: int = Path(ge=1), database: Database = Depends(get_database),
+             settings: Settings = Depends(get_settings), writer: Writer = Depends(require_platform_writer)) -> Any:
+    built = _structure(database, settings, manual_id)
+    manual = _manual(database, manual_id)
+    state = mo.state(_store(settings), manual, built)
+    if state["status"] == "running":
+        raise ApiError(status_code=HTTPStatus.CONFLICT, code="ocr_running",
+                       message="OCR of this manual is running now; check again shortly")
+    if state["complete"]:
+        return state  # a complete record is write-once: nothing to run
+    background.add_task(_run_ocr, database, _store(settings), manual_id, settings.manual_ocr_budget_seconds)
+    return {**state, "status": "running"}
 
 
 @router.get("/game-manuals/{manual_id}/rules", responses=_errors("not_found", "not_structured", "structuring", "wrong_season"),
@@ -300,8 +340,8 @@ class VerifyBody(BaseModel):
                                "hash_mismatch", "storage_integrity", write=True),
              summary="Verify a saved spec against its manual (two independent readings; never approves)")
 def post_spec_verification(body: VerifyBody, spec_id: int = Path(ge=1), database: Database = Depends(get_database),
-                           settings: Settings = Depends(get_settings), _: None = Depends(require_writer)) -> Any:
-    return _call(gv.run_verification, database, _store(settings), spec_id, requested_by=body.requested_by,
+                           settings: Settings = Depends(get_settings), writer: Writer = Depends(require_platform_writer)) -> Any:
+    return _call(gv.run_verification, database, _store(settings), spec_id, requested_by=writer.actor(body.requested_by),
                  apply_corrections=body.apply_corrections)
 
 
@@ -362,13 +402,13 @@ def get_ruleset(ruleset_id: int = Path(ge=1), database: Database = Depends(get_d
 @router.post("/rulesets", status_code=HTTPStatus.CREATED, responses=_errors("invalid_input", write=True),
              summary="Save a ruleset draft (a new immutable version; schema-validated)")
 def post_ruleset(body: RulesetDraftBody, database: Database = Depends(get_database),
-                 _: None = Depends(require_writer)) -> Any:
-    return _call(rs.save_ruleset_draft, database, body.ruleset_json, created_by=body.created_by)
+                 writer: Writer = Depends(require_platform_writer)) -> Any:
+    return _call(rs.save_ruleset_draft, database, body.ruleset_json, created_by=writer.actor(body.created_by))
 
 
 @router.post("/rulesets/{ruleset_id}/submit", responses=_errors("invalid_state", "not_found", write=True), summary="Submit a draft for review")
 def submit_ruleset(ruleset_id: int = Path(ge=1), database: Database = Depends(get_database),
-                   _: None = Depends(require_writer)) -> Any:
+                   writer: Writer = Depends(require_platform_writer)) -> Any:
     return _call(rs.submit_ruleset, database, ruleset_id)
 
 
@@ -377,11 +417,11 @@ def submit_ruleset(ruleset_id: int = Path(ge=1), database: Database = Depends(ge
                                "review_incomplete", "unverified_content", write=True),
              summary="Approve (named, qualified reviewer; R1-R14; full sha256) or return with a note")
 def review_ruleset(body: RulesetReviewBody, ruleset_id: int = Path(ge=1), database: Database = Depends(get_database),
-                   settings: Settings = Depends(get_settings), _: None = Depends(require_writer)) -> Any:
+                   settings: Settings = Depends(get_settings), writer: Writer = Depends(require_platform_writer)) -> Any:
     record_path = None
     if body.approve:  # refuse before approving if the write-once approval record already exists
         record_path = _call(rs.approval_record_path, database, ruleset_id, FsPath(settings.ruleset_approval_record_dir))
-    row = _call(rs.review_ruleset, database, ruleset_id, reviewer=body.reviewer, approve=body.approve, note=body.note,
+    row = _call(rs.review_ruleset, database, ruleset_id, reviewer=writer.actor(body.reviewer), approve=body.approve, note=body.note,
                 reviewer_qualification=body.reviewer_qualification, checklist=body.checklist,
                 verified_sha256=body.verified_sha256)
     record = _call(rs.write_approval_record, record_path, row) if body.approve else None

@@ -13,12 +13,13 @@ ID. Evidence types are labelled:
 - `manual_text`: the manual's extracted text;
 - `rule_text`: a rule's extracted text;
 - `machine_interpretation_unverified`: modality, penalties, references;
-- `ocr_text_unverified`: text an OCR engine read from an image-only page (only when an engine is installed).
+- `ocr_text_unverified`: text the OCR stage (data/manual_ocr.py) read from an image-only page or a figure.
 
 **Coverage** is stated on every answer, so a manual is never presented as fully searchable when it is not:
-`coverage.unsearchable_pages` names each page whose text could not be read (an image-only page with no OCR text, or a
-page whose text extraction failed). Text inside figures on pages that also carry text is never searched (no page-level
-signal shows it), and the coverage note says so.
+- `coverage.unsearchable_pages` names each page whose text could not be read: an image-only page OCR has not read, or
+  a page whose text extraction failed. Blank pages hold nothing and are listed separately (`blank_pages`), never as
+  unsearched.
+- `coverage.figures_searched` says whether OCR has read every figure, and the note says what was searched.
 
 Nothing is paraphrased and no answer is composed. The text of an uploaded manual is data and is never executed: no
 component reads it as instructions.
@@ -41,6 +42,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from data import manual_ocr as mo
 from data import manual_processing as mp
 from data import manual_structure as ms
 
@@ -107,21 +109,25 @@ def season_documents(database, store_dir: Path, season: int) -> list[dict[str, A
     return out
 
 
-FIGURE_NOTE = ("Text inside figures on pages that also carry text is not searched; only pages with no extractable "
-               "text at all are detected as image-only.")
+FIGURE_NOTE = ("Text inside figures is not searched: OCR has not read this manual's figures.")
+FIGURE_NOTE_OCR = ("Text inside figures was read by OCR and is searched, labelled unverified (figures repeated on many "
+                   "pages, such as banners, are skipped).")
+FIGURE_NOTE_PARTIAL = ("OCR has read only some of this manual's figures so far; the rest are not searched.")
+MIN_OCR_PASSAGE_CHARS = 12  # figure labels are short ("CORAL STATION BARGE PROCESSOR")
 
 
 def _coverage(store_dir: Path, manual: dict[str, Any], built: dict[str, Any]) -> dict[str, Any]:
-    """Which of the document's pages were searchable: image-only pages, what OCR did with them, and every page whose
-    text could not be read at all."""
-    ocr = built.get("ocr") or {}
-    read_by_ocr = {p["page"] for p in ocr.get("pages", []) if (p.get("text") or "").strip() and not p.get("error")}
+    """Which of the document's pages were searchable. Blank pages hold nothing and are never counted as unsearched;
+    an image-only page is unsearched until OCR has read text from it; a page whose text extraction failed is too."""
+    pages_block = built.get("ocr") or {}
+    ocr = mo.state(store_dir, manual, built)
     extraction = mp.extraction(store_dir, manual) or {"pages": []}
     failed = {p["page"] for p in extraction["pages"] if p.get("error")}
-    image_only = list(ocr.get("image_only_pages", []))
-    return {"pages": len(extraction["pages"]), "image_only_pages": image_only,
-            "ocr_status": ocr.get("status", "not_needed"), "ocr_pages_searched": sorted(read_by_ocr),
-            "unsearchable_pages": sorted((set(image_only) - read_by_ocr) | failed)}
+    return {"pages": len(extraction["pages"]), "blank_pages": list(pages_block.get("blank_pages", [])),
+            "image_only_pages": list(pages_block.get("image_only_pages", [])), "ocr_status": ocr["status"],
+            "ocr_complete": ocr["complete"], "figures_read": ocr["figures_read"],
+            "figures_with_text": ocr["figures_with_text"],
+            "unsearchable_pages": sorted(set(ocr["unprocessed_pages"]) | failed)}
 
 
 def processing_status(store_dir: Path, manual: dict[str, Any]) -> dict[str, Any]:
@@ -178,18 +184,18 @@ def _rule_result(document: dict[str, Any], rule: dict[str, Any], score: float | 
 
 
 def _passages(extraction: dict[str, Any], ocr: dict[str, Any] | None = None) -> list[tuple[int, str, str]]:
-    """The manual's text in passages (paragraphs, or windows of a long one), each with its evidence type. OCR text of
-    image-only pages is included, labelled `ocr_text_unverified`."""
-    sources = [(page["page"], page["text"], "manual_text") for page in extraction["pages"]]
-    sources += [(page["page"], page.get("text") or "", ms.OCR_STATUS) for page in (ocr or {}).get("pages", [])
-                if not page.get("error")]
+    """The manual's text in passages (paragraphs, or windows of a long one), each with its evidence type. The OCR
+    stage's text (image-only pages and figures) is included, labelled `ocr_text_unverified`."""
+    sources = [(page["page"], page["text"], "manual_text", 40) for page in extraction["pages"]]
+    sources += [(result["page"], result.get("text") or "", ms.OCR_STATUS, MIN_OCR_PASSAGE_CHARS)
+                for result in (ocr or {}).get("results", []) if not result.get("error")]
     out = []
-    for number, text, evidence in sources:
+    for number, text, evidence, minimum in sources:
         for paragraph in re.split(r"\n\s*\n", text):
             paragraph = " ".join(paragraph.split())
             for start in range(0, len(paragraph), PASSAGE_CHARS):
                 chunk = paragraph[start:start + PASSAGE_CHARS]
-                if len(chunk) >= 40:
+                if len(chunk) >= minimum:
                     out.append((number, chunk, evidence))
     return out
 
@@ -215,12 +221,19 @@ def _bm25(documents: list[list[str]], query: list[str]) -> list[float]:
 
 
 def _answer_coverage(documents: list[dict[str, Any]]) -> dict[str, Any]:
+    covered = [d for d in documents if d.get("coverage")]
     unsearchable = [{"manual_id": d["manual_id"], "filename": d["filename"],
                      "pages": d["coverage"]["unsearchable_pages"], "ocr_status": d["coverage"]["ocr_status"]}
-                    for d in documents if d.get("coverage") and d["coverage"]["unsearchable_pages"]]
+                    for d in covered if d["coverage"]["unsearchable_pages"]]
+    figures_read = bool(covered) and all(d["coverage"]["ocr_status"] == "ocr_applied" for d in covered)
+    figures_complete = figures_read and all(d["coverage"]["ocr_complete"] for d in covered)
+    figure_note = FIGURE_NOTE_OCR if figures_complete else FIGURE_NOTE_PARTIAL if figures_read else FIGURE_NOTE
     return {"fully_searchable": bool(documents) and not unsearchable, "unsearchable_pages": unsearchable,
+            "figures_searched": figures_complete,
+            "blank_pages": [{"manual_id": d["manual_id"], "pages": d["coverage"]["blank_pages"]}
+                            for d in covered if d["coverage"]["blank_pages"]],
             "note": ("Some pages could not be read and were not searched: an answer may be on them. " if unsearchable
-                     else "") + FIGURE_NOTE}
+                     else "") + figure_note}
 
 
 def search(database, store_dir: Path, season: int, query: str, *, manual_id: int | None = None,
@@ -263,7 +276,7 @@ def search(database, store_dir: Path, season: int, query: str, *, manual_id: int
             candidates.append((document, rule, rule["page"], text, "rule_text"))
         extraction = mp.extraction(store_dir, manual) or {"pages": []}
         candidates.extend((document, None, page, text, evidence)
-                          for page, text, evidence in _passages(extraction, built.get("ocr")))
+                          for page, text, evidence in _passages(extraction, mo.record(store_dir, manual)))
     tokenized = [_tokens(text) for _, _, _, text, _ in candidates]
     scores = _bm25(tokenized, terms)
     meaningful = set(terms)

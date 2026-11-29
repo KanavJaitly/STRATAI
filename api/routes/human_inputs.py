@@ -38,12 +38,13 @@ from api.errors import ApiError
 # The write-token mechanism moved to api.routes.common by P7-M5 (the coach-input writes use it too); these names
 # stay importable from here.
 from api.routes.common import (
-    CODE_WRITE_NOT_AUTHORIZED,
-    CODE_WRITES_DISABLED,
     WRITE_TOKEN_HEADER,
     problems_suffix,
-    require_writer,
+    Writer,
+    require_platform_writer,
+    write_refusals,
 )
+from data import durable_store
 from data import human_inputs as hi
 from data.config import Settings
 from database.connection import Database
@@ -67,7 +68,8 @@ def _errors(*codes: str, write: bool = True, extra: dict[int, list[str]] | None 
     for code in codes:
         declared.setdefault(int(_STATUS.get(code, HTTPStatus.UNPROCESSABLE_ENTITY)), []).append(code)
     if write:
-        declared.setdefault(int(HTTPStatus.FORBIDDEN), []).extend([CODE_WRITES_DISABLED, CODE_WRITE_NOT_AUTHORIZED])
+        for status, refusals in write_refusals().items():  # every write mode's refusals (token or session)
+            declared.setdefault(status, []).extend(refusals)
     for status, more in (extra or {}).items():
         declared.setdefault(int(status), []).extend(more)
     return error_responses(declared)
@@ -90,6 +92,8 @@ def _call(function, *args, **kwargs):
         return function(*args, **kwargs)
     except hi.HumanInputError as exc:
         raise _error(exc) from exc
+    except durable_store.StorageError as exc:  # durable storage full or unavailable: nothing was stored
+        raise ApiError(status_code=HTTPStatus.CONFLICT, code=exc.code, message=str(exc)) from exc
 
 
 # --- request bodies ------------------------------------------------------------------------------
@@ -153,7 +157,7 @@ class EstablishBody(BaseModel):
 async def upload_manual(request: Request, season: int = Query(ge=1992), game_name: str = Query(min_length=1),
                         filename: str = Query(min_length=1), uploaded_by: str = Query(min_length=1),
                         database: Database = Depends(get_database), settings: Settings = Depends(get_settings),
-                        _: None = Depends(require_writer)) -> Any:
+                        writer: Writer = Depends(require_platform_writer)) -> Any:
     if request.headers.get("content-type", "").split(";")[0].strip() != "application/pdf":
         raise ApiError(status_code=HTTPStatus.UNSUPPORTED_MEDIA_TYPE, code=CODE_UNSUPPORTED_MEDIA_TYPE,
                        message="Upload the manual as the request body with Content-Type: application/pdf.")
@@ -162,7 +166,7 @@ async def upload_manual(request: Request, season: int = Query(ge=1992), game_nam
     # never on the event loop.
     row, created = await run_in_threadpool(_call, hi.store_manual, database, FsPath(settings.artifact_store_dir),
                                            season=season, game_name=game_name, filename=filename, content=content,
-                                           uploaded_by=uploaded_by)
+                                           uploaded_by=writer.actor(uploaded_by))
     body = {"manual": {k: v for k, v in row.items() if k != "storage_path"}, "created": created}
     return body if created else Response(content=_json(body), status_code=HTTPStatus.OK, media_type="application/json")
 
@@ -215,8 +219,8 @@ def get_specs(season: int = Path(ge=1992), database: Database = Depends(get_data
              description="Never overwrites: every save is a new version. Incomplete drafts are kept with their "
                          "validation errors.")
 def post_spec(body: SpecDraftBody, season: int = Path(ge=1992), database: Database = Depends(get_database),
-              _: None = Depends(require_writer)) -> Any:
-    return _call(hi.save_spec_draft, database, season=season, spec_json=body.spec_json, created_by=body.created_by,
+              writer: Writer = Depends(require_platform_writer)) -> Any:
+    return _call(hi.save_spec_draft, database, season=season, spec_json=body.spec_json, created_by=writer.actor(body.created_by),
                  manual_id=body.manual_id, based_on_id=body.based_on_id)
 
 
@@ -224,7 +228,7 @@ def post_spec(body: SpecDraftBody, season: int = Path(ge=1992), database: Databa
                                                          "unverified_content"),
              summary="Send a complete draft for human review")
 def post_submit(spec_id: int = Path(ge=1), database: Database = Depends(get_database),
-                _: None = Depends(require_writer)) -> Any:
+                writer: Writer = Depends(require_platform_writer)) -> Any:
     return _call(hi.submit_spec, database, spec_id)
 
 
@@ -232,8 +236,8 @@ def post_submit(spec_id: int = Path(ge=1), database: Database = Depends(get_data
                                                          "unverified_content"),
              summary="Approve, or return for changes (named reviewer)")
 def post_review(body: ReviewBody, spec_id: int = Path(ge=1), database: Database = Depends(get_database),
-                _: None = Depends(require_writer)) -> Any:
-    return _call(hi.review_spec, database, spec_id, reviewer=body.reviewer, approve=body.approve, note=body.note)
+                writer: Writer = Depends(require_platform_writer)) -> Any:
+    return _call(hi.review_spec, database, spec_id, reviewer=writer.actor(body.reviewer), approve=body.approve, note=body.note)
 
 
 # --- capability profiles -------------------------------------------------------------------------
@@ -252,33 +256,33 @@ def get_profile_history(profile_key: str = Path(min_length=1), database: Databas
 @router.post("/capability-profiles", status_code=HTTPStatus.CREATED,
              responses=_errors("invalid_input", "not_found", "invalid_state", "conflict"),
              summary="Create a profile (landed raw-first, then validated)")
-def post_profile(body: ProfileBody, database: Database = Depends(get_database), _: None = Depends(require_writer)) -> Any:
+def post_profile(body: ProfileBody, database: Database = Depends(get_database), writer: Writer = Depends(require_platform_writer)) -> Any:
     return _call(hi.save_profile, database, profile_key=body.profile_key, payload=body.payload,
-                 created_by=body.created_by, new=True)
+                 created_by=writer.actor(body.created_by), new=True)
 
 
 @router.put("/capability-profiles/{profile_key}",
             responses=_errors("invalid_input", "not_found", "invalid_state", "conflict"), summary="Edit a profile (a new version)")
 def put_profile(body: ProfileEditBody, profile_key: str = Path(min_length=1), database: Database = Depends(get_database),
-                _: None = Depends(require_writer)) -> Any:
+                writer: Writer = Depends(require_platform_writer)) -> Any:
     return _call(hi.save_profile, database, profile_key=profile_key, payload=body.payload,
-                 created_by=body.created_by, new=False)
+                 created_by=writer.actor(body.created_by), new=False)
 
 
 @router.post("/capability-profiles/{profile_key}/duplicate", status_code=HTTPStatus.CREATED,
              responses=_errors("invalid_input", "not_found", "invalid_state", "conflict"),
              summary="Copy a profile under a new key")
 def post_duplicate(body: DuplicateBody, profile_key: str = Path(min_length=1),
-                   database: Database = Depends(get_database), _: None = Depends(require_writer)) -> Any:
+                   database: Database = Depends(get_database), writer: Writer = Depends(require_platform_writer)) -> Any:
     return _call(hi.duplicate_profile, database, profile_key=profile_key, new_key=body.new_key,
-                 created_by=body.created_by)
+                 created_by=writer.actor(body.created_by))
 
 
 @router.post("/capability-profiles/{profile_key}/archive",
              responses=_errors("invalid_input", "not_found", "invalid_state"), summary="Archive a profile")
 def post_archive(body: ArchiveBody, profile_key: str = Path(min_length=1), database: Database = Depends(get_database),
-                 _: None = Depends(require_writer)) -> Any:
-    return _call(hi.archive_profile, database, profile_key=profile_key, archived_by=body.archived_by)
+                 writer: Writer = Depends(require_platform_writer)) -> Any:
+    return _call(hi.archive_profile, database, profile_key=profile_key, archived_by=writer.actor(body.archived_by))
 
 
 @router.get("/capability-profiles/{profile_key}/recommendation",
@@ -309,15 +313,15 @@ def get_artifacts(season: int = Path(ge=1992), kind: str | None = Query(default=
              responses=_errors("invalid_input", "prerequisite_missing"),
              summary="Submit a codebook, coding, consensus coding, action map, rubric or mentor review")
 def post_artifact(body: ArtifactBody, season: int = Path(ge=1992), database: Database = Depends(get_database),
-                  _: None = Depends(require_writer)) -> Any:
-    return _call(hi.submit_artifact, database, kind=body.kind, season=season, author=body.author, payload=body.payload)
+                  writer: Writer = Depends(require_platform_writer)) -> Any:
+    return _call(hi.submit_artifact, database, kind=body.kind, season=season, author=writer.actor(body.author), payload=body.payload)
 
 
 @router.post("/artifacts/{artifact_id}/establish", responses=_errors("invalid_input", "not_found", "invalid_state"),
              summary="A named person establishes a submitted codebook, consensus coding, action map or rubric")
 def post_establish(body: EstablishBody, artifact_id: int = Path(ge=1), database: Database = Depends(get_database),
-                   _: None = Depends(require_writer)) -> Any:
-    return _call(hi.establish_artifact, database, artifact_id, established_by=body.established_by, note=body.note)
+                   writer: Writer = Depends(require_platform_writer)) -> Any:
+    return _call(hi.establish_artifact, database, artifact_id, established_by=writer.actor(body.established_by), note=body.note)
 
 
 @router.get("/seasons/{season}/kappa", responses=_READ_ERRORS, summary="Codebook agreement (Cohen's kappa) under P5-D13's gate")
@@ -332,12 +336,26 @@ def get_dm1_status(season: int = Path(ge=1992), database: Database = Depends(get
     return {**hi.dm1_status(database, season), "done_means": dm1()}  # DM1 comes from the write-once records only
 
 
-@router.get("/write-access", summary="Whether writes are enabled, and whether the supplied token is accepted")
+@router.get("/write-access", summary="Whether writes are enabled, and whether this caller may write")
 def get_write_access(request: Request, settings: Settings = Depends(get_settings)) -> Any:
+    """`token_accepted` keeps its meaning for the pages: this caller's writes would be accepted. Under a session write
+    mode it is true for a signed-in member holding platform_inputs (administrators), and `actor` is the name every
+    write will record. `storage` says where manual files are kept (durable in the database, or local disk only)."""
+    mode = settings.human_inputs_write_auth
     expected = settings.human_inputs_write_token
     supplied = request.headers.get(WRITE_TOKEN_HEADER, "")
-    return {"writes_enabled": bool(expected),
-            "token_accepted": bool(expected) and hmac.compare_digest(supplied.encode(), expected.encode())}
+    token_ok = bool(expected) and hmac.compare_digest(supplied.encode(), expected.encode())
+    base = {"auth_mode": mode, "storage": durable_store.status()}
+    if mode == "token":
+        return {**base, "writes_enabled": bool(expected), "token_accepted": token_ok, "actor": None}
+    from api.session import current_session
+
+    context = current_session(request) if settings.access_policy == "members" else None
+    member_ok = context is not None and context.can("platform_inputs")
+    enabled = settings.access_policy == "members" and (mode == "session" or bool(expected))
+    accepted = enabled and member_ok and (mode == "session" or token_ok)
+    return {**base, "writes_enabled": enabled, "token_accepted": accepted,
+            "actor": ((context.name or "").strip() or context.email) if context is not None else None}
 
 
 __all__ = ["router", "WRITE_TOKEN_HEADER"]

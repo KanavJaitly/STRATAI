@@ -35,6 +35,7 @@ import type {
   ScoringTable,
   SearchAnswer,
   SeasonDocument,
+  OcrStage,
   SeasonSummary,
   SpecVerification,
   SpecVerificationRun,
@@ -48,6 +49,7 @@ import { ApiRequestError, requestJson } from './http'
 
 export { ApiRequestError }
 export const WRITE_TOKEN_HEADER = 'X-StratAI-Write-Token'
+export const CSRF_HEADER = 'X-StratAI-CSRF'
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '/api'
 
 type Method = 'GET' | 'POST' | 'PUT'
@@ -98,6 +100,7 @@ export const ENDPOINTS = {
   manualDocuments: ['GET', '/human-inputs/seasons/{season}/manual-documents'],
   manualSearch: ['GET', '/human-inputs/seasons/{season}/manual-search'],
   verifySpec: ['POST', '/human-inputs/specs/{spec_id}/verification'],
+  ocrManual: ['POST', '/human-inputs/game-manuals/{manual_id}/ocr'],
   specVerification: ['GET', '/human-inputs/specs/{spec_id}/verification'],
   specVerificationStates: ['GET', '/human-inputs/seasons/{season}/spec-verification'],
 } as const satisfies Record<string, readonly [Method, string]>
@@ -164,6 +167,9 @@ async function call<T>(name: EndpointName, options: CallOptions = {}): Promise<T
     body = JSON.stringify(options.body)
   }
   if (method !== 'GET' && writeToken) headers[WRITE_TOKEN_HEADER] = writeToken
+  // Every write carries the CSRF header: under session write authorization the signed-in cookie authorizes it, and
+  // the API refuses a cookie-authorized write without it (api/session.py).
+  if (method !== 'GET') headers[CSRF_HEADER] = '1'
   if (name === 'writeAccess' && writeToken) headers[WRITE_TOKEN_HEADER] = writeToken
   // Only reads time out. A write is not idempotent: a client-side timeout could fire after the server stored it and
   // invite a duplicate on resubmission, so every write (and the manual upload) waits for the server's answer, as it
@@ -251,6 +257,7 @@ export const api = {
     call<{ documents: SeasonDocument[] }>('manualDocuments', { params: { season } }),
   manualSearch: (season: number, q: string, includeHistory = false) =>
     call<SearchAnswer>('manualSearch', { params: { season }, query: { q, include_history: includeHistory } }),
+  ocrManual: (manualId: number) => call<OcrStage>('ocrManual', { params: { manual_id: manualId } }),
   verifySpec: (specId: number, body: { requested_by: string; apply_corrections: boolean }) =>
     call<SpecVerificationRun>('verifySpec', { params: { spec_id: specId }, body }),
   specVerification: (specId: number) => call<SpecVerification>('specVerification', { params: { spec_id: specId } }),

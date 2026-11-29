@@ -15,8 +15,11 @@ How the pieces connect:
   makes a cross-origin request, so `CORS_ORIGINS` stays at its default and is not widened.
 - **Sign-in is required.** `ACCESS_POLICY=members`, so anonymous requests to the analytics routes answer 401.
   New members sign up at `/auth/signup` with the team join code (`TEAM_JOIN_CODE`).
-- **Writes are off.** `HUMAN_INPUTS_WRITE_TOKEN` is not set, so every write route answers 403
-  (`/human-inputs/write-access` reports `writes_enabled: false`).
+- **Game-manual writes need a signed-in administrator** (since 2026-11-29; section 6). The shared
+  `HUMAN_INPUTS_WRITE_TOKEN` is not set: with `HUMAN_INPUTS_WRITE_AUTH=session` an administrator's own session
+  authorizes uploads, processing, GameSpec drafts, verification and reviews, and every recorded name is the account's.
+  The coach-strategy write still needs the token, so it stays off. The files the manual system writes are kept in the
+  database (`ARTIFACT_PERSISTENCE=database`), because this plan's disk is wiped on every restart.
 - **Data is public only:** TBA match results and Statbotics EPA. The dump has no scouting observations, no
   human inputs and no accounts (only team 11's empty workspace, which sign-up needs). Every defense and feeding metric is cleared, so those show as unavailable.
 - **Three trained models are deployed** with the code (section 5): event rankings, win probability and the strategy
@@ -81,6 +84,12 @@ If Render gives the service a name other than `stratai-api.onrender.com`, change
 | `BREVO_API_KEY` | a Brevo API key (SMTP & API → API keys) | set by hand. Render's free plan blocks outgoing SMTP, so set this there: email then goes through Brevo's HTTPS API, from `SMTP_FROM`, which must be a verified sender in Brevo |
 | `AUTH_TRUSTED_PROXY_HOPS` | `2` (Vercel, then Render) | set by hand; without it every request shares the proxy's address for rate limiting |
 | `PUBLIC_APP_URL` | `https://mortstratai.vercel.app` (optional) | set by hand; named in reset emails |
+| `HUMAN_INPUTS_WRITE_AUTH` | `session` | `render.yaml` (section 6) |
+| `ARTIFACT_PERSISTENCE` | `database` | `render.yaml` (section 6) |
+| `ARTIFACT_STORE_DIR` | `/tmp/stratai/uploads` (the local cache) | `render.yaml` (section 6) |
+| `RULESET_APPROVAL_RECORD_DIR` | `/tmp/stratai/approval_records` | `render.yaml` (section 6) |
+| `ARTIFACT_DB_MAX_BYTES` | `157286400` (150 MB) | `render.yaml` (section 6) |
+| `MANUAL_OCR_BUDGET_SECONDS` | `900` | `render.yaml` (section 6) |
 
 **Vercel:** none. The web app calls `/api` on its own origin and reads everything else from `GET /auth/session`.
 
@@ -146,6 +155,61 @@ Render's free plan has no persistent disk, so the models ship with the code, in 
   public TBA and Statbotics data.
 - **Replacing a model:** commit the new folder and change its version tag and sha256 in `render.yaml` in the same
   commit. The test fails if they disagree.
+
+## 6. The game manual system (2026-11-29)
+
+The manual pages (`/manuals`, `/inputs/game`) let an administrator:
+- upload an official manual, which is then processed, structured and read by OCR;
+- search it;
+- draft a GameSpec from its worksheet and verify it against the manual;
+- have a named reviewer approve it.
+
+Nothing is approved automatically, and only an approved GameSpec is ever used for scoring
+(`docs/game_manual_system.md`).
+
+**How it is made to work on this host:**
+
+| Need | How (no new service) | Where |
+|---|---|---|
+| Files survive restarts (the free plan has no persistent disk) | Every file is also stored in Neon, in `stored_artifacts` (migration 0017). The local disk is a cache: every stored file except PDFs is restored at startup (a few MB), and a PDF is fetched on first read. Write-once rows are immutable and logs append-only, enforced by triggers. | `data/durable_store.py` |
+| Writes authorized securely | `HUMAN_INPUTS_WRITE_AUTH=session`: a signed-in member with `platform_inputs` (administrators), with the CSRF header. The token alone is refused. Every recorded name (uploader, author, reviewer, requester) is the account's, whatever the request says. | `api/routes/common.py` (`require_platform_writer`) |
+| OCR without a system package | Tesseract through the `tesserocr` wheel (the library is bundled) and the English model vendored in `deploy/tessdata`, sha256-pinned. Pages are rendered with `pypdfium2`. | `data/manual_ocr.py` |
+| Table values the text layer cannot place | `pypdfium2`'s glyph positions; the four held-back 2025 values are now placed | `data/manual_structure.py` |
+| Database space | `ARTIFACT_DB_MAX_BYTES` (150 MB) caps the stored files; a write past it is refused before anything is stored | `data/durable_store.py` |
+| Memory (512 MB) | OCR reads one image at a time, at most 4 megapixels; the peak measured locally over the four official manuals was 355 MB, with the API loaded | `data/manual_ocr.py` |
+
+**Fail-safe.** A production server (`ENV=production`) without `ARTIFACT_PERSISTENCE=database` refuses every manual-file
+write (`storage_unavailable`), and so does a server whose `stored_artifacts` table cannot be used (0017 not applied).
+The Manuals page then says so. Nothing is ever accepted onto a disk that the next restart wipes.
+
+**Deploying it (in order):**
+1. **Back up Neon** (Caveats, "Backups").
+2. **Apply migration 0017 alone.** It is additive (one table and its triggers), and the order does not matter for the
+   running API: until 0017 exists, manual writes are refused and nothing else changes. From a machine or shell with
+   the Neon direct connection string as `DATABASE_URL` (the Render Shell has it):
+
+   ```
+   python -m scripts.check_manual_system --apply-0017
+   ```
+
+   It refuses unless 0001-0016 are all recorded in `migrations_applied`. Do not run `database/migrate.py` for this:
+   it applies every migration not recorded, and 0015 deletes every account.
+3. **Merge to `main`.** Render installs the three new wheels (`pypdfium2`, `tesserocr`, `Pillow`) and redeploys;
+   Vercel redeploys the web app. A failed build leaves the previous deploy running.
+4. **Set the variables**, if Render did not take them from `render.yaml` (they appear under the service's
+   Environment). A dashboard-managed service needs them added by hand, with the table above.
+5. **Check it**, in the Render Shell: `python -m scripts.check_manual_system`. Expected: `"ok": true`, with the OCR
+   engine available, the model pinned, `pypdfium2` installed, and `migrations_not_recorded` empty. The command is
+   read-only.
+6. **Use it:** sign in as an administrator. The session bar says "writes authorized as <your name>". Upload the
+   season's manual on `/manuals`.
+
+**Limits:**
+- The free instance has 0.1 CPU. Processing and OCR run after the response, and OCR of a full manual takes minutes
+  there (about 12 s locally); the page shows the progress.
+- A sleeping instance restores the stored files when it wakes, which adds a few seconds to the first request.
+- Neon's 0.5 GB holds the data (229 MB on 2026-11-17) and up to 150 MB of manual files (a manual is 4-9 MB, plus about
+  2 MB of extracted JSON).
 
 ## Caveats
 

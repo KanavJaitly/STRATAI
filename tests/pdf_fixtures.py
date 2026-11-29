@@ -78,3 +78,45 @@ def make_positioned_pdf(pages: list[list[tuple[float, float, str]]]) -> bytes:
         out += f"{offset:010d} 00000 n \n".encode()
     out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
     return bytes(out)
+
+
+def _word_image(words: str, width: int = 1400, height: int = 260):
+    """A raster image of `words` in large black type on white (SYNTHETIC; for OCR tests)."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    image = Image.new("RGB", (width, height), "white")
+    draw = ImageDraw.Draw(image)
+    draw.text((40, 70), words, fill="black", font=ImageFont.load_default(size=96))
+    return image
+
+
+def with_images(pdf: bytes, *, image_pages: list[str] = (), figures: list[tuple[int, str]] = (),
+                banner_pages: list[int] = ()) -> bytes:
+    """`pdf` with images added through pypdfium2 (SYNTHETIC): a new page per `image_pages` entry holding only an image
+    of those words; a figure of the given words on each (page number, words) of `figures`; and one identical banner
+    image on every page of `banner_pages` (the kind of repeated image the OCR stage skips)."""
+    import io
+
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument(pdf)
+
+    def place(page, image, left: float, bottom: float, width: float, height: float) -> None:
+        obj = pdfium.PdfImage.new(document)
+        obj.set_bitmap(pdfium.PdfBitmap.from_pil(image))
+        obj.set_matrix(pdfium.PdfMatrix().scale(width, height).translate(left, bottom))
+        page.insert_obj(obj)
+        page.gen_content()
+
+    for words in image_pages:
+        page = document.new_page(612, 792)
+        place(page, _word_image(words), 60, 400, 490, 91)
+    for number, words in figures:
+        place(document[number - 1], _word_image(words), 60, 200, 490, 91)
+    banner = _word_image("BANNER", 900, 120)
+    for number in banner_pages:
+        place(document[number - 1], banner, 50, 730, 512, 60)
+    out = io.BytesIO()
+    document.save(out)
+    document.close()
+    return out.getvalue()

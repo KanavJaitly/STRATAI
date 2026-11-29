@@ -157,8 +157,9 @@ def platform_gate(request: Request) -> None:
 
     supplied = request.headers.get(WRITE_TOKEN_HEADER, "")
     expected = settings.human_inputs_write_token
-    if supplied and expected and hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
-        return
+    if settings.human_inputs_write_auth == "token" and supplied and expected \
+            and hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+        return  # under a session write mode the token alone never stands in for a signed-in administrator
     require_permission("platform_inputs")(request)
 
 

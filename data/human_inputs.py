@@ -39,6 +39,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
+from data import durable_store
 from data.design_reference import (
     Codebook,
     Coding,
@@ -120,15 +121,18 @@ def store_manual(database: Database, store_dir: Path, *, season: int, game_name:
         return existing[0], False
     path = Path(store_dir) / "game_manuals" / str(season) / f"{sha}.pdf"
     path.parent.mkdir(parents=True, exist_ok=True)
+    durable_store.ensure_local(path)  # a file kept in the database is checked like a local one
     if path.exists():
         if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
             # P10-M1 (Phase 7 R11 F7): the message reaches the client, so it names no server path (the log does).
             logger.error("storage_integrity: %s exists with different content", path)
             raise HumanInputError("storage_integrity", "a stored manual file with this checksum has different content")
     else:
+        durable_store.check_capacity(len(content))  # refused before anything is written when storage is full
         temporary = path.with_suffix(".tmp")
         temporary.write_bytes(content)
         os.replace(temporary, path)  # atomic: a manual file is never half-written
+    durable_store.persisted(path)
     with database.cursor() as cursor:
         cursor.execute(
             "INSERT INTO game_manuals (season, game_name, filename, media_type, byte_size, content_sha256, "
@@ -157,7 +161,7 @@ def manual_file(database: Database, manual_id: int) -> tuple[dict[str, Any], byt
         rows = _rows(cursor)
     if not rows:
         raise HumanInputError("not_found", f"no manual {manual_id}")
-    data = Path(rows[0]["storage_path"]).read_bytes()
+    data = durable_store.manual_pdf(rows[0]["storage_path"], rows[0]["season"], rows[0]["content_sha256"]).read_bytes()
     if hashlib.sha256(data).hexdigest() != rows[0]["content_sha256"]:
         raise HumanInputError("storage_integrity", f"manual {manual_id}'s file no longer matches its sha256")
     return rows[0], data

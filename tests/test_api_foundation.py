@@ -334,6 +334,7 @@ SEASON_PAGES_PATHS: frozenset[str] = frozenset({
     "/human-inputs/seasons/{season}/manual-search",
     "/human-inputs/specs/{spec_id}/verification",
     "/human-inputs/seasons/{season}/spec-verification",
+    "/human-inputs/game-manuals/{manual_id}/ocr",
     "/explorer/seasons",
     "/explorer/seasons/{season}/events",
     "/explorer/events/{event_key}/teams",

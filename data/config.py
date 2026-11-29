@@ -134,6 +134,22 @@ class Settings(BaseSettings):
     # - artifact_store_dir: where uploaded game-manual PDFs are kept write-once, named by sha256.
     human_inputs_write_token: str | None = None
     artifact_store_dir: str = str(PROJECT_ROOT.parent / "StratAI-artifacts" / "uploads")
+    # - manual_ocr_budget_seconds: how long one OCR run of a manual's figures may take before it stops and keeps what
+    #   it read (data/manual_ocr.py); a later run finishes the rest.
+    manual_ocr_budget_seconds: float = 900
+    # Durable storage for the manual system's files (data/durable_store.py, 2026-11-29):
+    # - artifact_persistence: "filesystem" keeps them on local disk only (development); "database" also keeps every
+    #   one in PostgreSQL (migration 0017), for a host whose disk is wiped on restart (Render's free plan).
+    # - artifact_db_max_bytes: the most the stored files may take in the database (Neon's free plan has 0.5 GB).
+    artifact_persistence: Literal["filesystem", "database"] = "filesystem"
+    artifact_db_max_bytes: int = Field(default=150 * 1024 * 1024, gt=0)
+    # How the platform human-input writes (manuals, specs, rulesets, profiles) are authorized (2026-11-29;
+    # api/routes/common.require_platform_writer; the coach-strategy write keeps the shared token):
+    # - "token": the shared X-StratAI-Write-Token (development and tools; the original behaviour);
+    # - "session": a signed-in member whose role holds the route's permission (administrators for the platform
+    #   routes), with the CSRF header; the token alone is never accepted, and every recorded name is the account's;
+    # - "session_and_token": both.
+    human_inputs_write_auth: Literal["token", "session", "session_and_token"] = "token"
     # Game Manual Manager (2026-10-11):
     # - phase6_dir: where the Phase 6 write-once records are read for the readiness report (read-only);
     # - ruleset_approval_record_dir: where a web-approved P6-M1 ruleset's write-once approval record (R15) is

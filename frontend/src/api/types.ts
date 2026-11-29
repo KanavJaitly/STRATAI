@@ -265,5 +265,13 @@ export interface Dm1Status {
 
 export interface WriteAccess {
   writes_enabled: boolean
+  /** This caller's writes would be accepted (the token under "token"; the signed-in administrator otherwise). */
   token_accepted: boolean
+  /** How writes are authorized (2026-11-29): the shared token, or the signed-in account (with or without it). */
+  auth_mode?: 'token' | 'session' | 'session_and_token'
+  /** Under a session mode: the account name every write records. */
+  actor?: string | null
+  /** Where manual files are kept: durable in the database, or local disk only. */
+  storage?: { persistence: 'filesystem' | 'database'; durable: boolean | null; stored_bytes?: number;
+    max_bytes?: number; problem?: string }
 }

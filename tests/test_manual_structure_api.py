@@ -21,6 +21,7 @@ from api import create_app
 from api.dependencies import get_database
 from api.routes.human_inputs import WRITE_TOKEN_HEADER
 from data import human_inputs as hi
+from data import manual_ocr as mo
 from data.config import Settings
 from data.game_spec_worksheet import has_marker
 from database.connection import Database, DatabaseConfig
@@ -154,15 +155,61 @@ def test_every_answer_states_its_coverage_and_never_claims_an_image_only_page_wa
     assert "figures" in answer["coverage"]["note"]  # the limit that no page-level signal can show
 
 
-def test_an_image_only_page_without_ocr_is_named_as_not_searched(client):
+def test_a_blank_page_is_listed_as_blank_and_never_as_unsearched(client):
     manual_id = _structured(client, synthetic_manual(blank_page=True))
     answer = client.get(f"/human-inputs/seasons/{SEASON}/manual-search", params={"q": "WIDGET scored"}).json()
-    assert answer["coverage"]["fully_searchable"] is False
+    assert answer["coverage"]["fully_searchable"] is True and answer["coverage"]["unsearchable_pages"] == []
+    assert answer["coverage"]["blank_pages"] == [{"manual_id": manual_id, "pages": [8]}]
+    assert "may be on them" not in answer["coverage"]["note"]
+
+
+def _no_ocr_engine(monkeypatch) -> None:
+    monkeypatch.setattr(mo, "default_engine", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mo, "_engine_installed", lambda *args: False)
+
+
+def test_an_image_only_page_is_named_as_unsearched_until_ocr_reads_it(client, monkeypatch):
+    _no_ocr_engine(monkeypatch)
+    manual_id = _structured(client, synthetic_manual(image_page="QUOKKA RAMP TOKEN"))
+    answer = client.get(f"/human-inputs/seasons/{SEASON}/manual-search", params={"q": "WIDGET scored"}).json()
     [entry] = answer["coverage"]["unsearchable_pages"]
     assert entry["manual_id"] == manual_id and entry["pages"] == [8] and entry["ocr_status"] == "ocr_unavailable"
-    assert "may be on them" in answer["coverage"]["note"]
-    documents = client.get(f"/human-inputs/seasons/{SEASON}/manual-documents").json()["documents"]
-    assert documents[0]["coverage"]["image_only_pages"] == [8]
+    assert answer["coverage"]["fully_searchable"] is False and "may be on them" in answer["coverage"]["note"]
+    summary = client.get(f"/human-inputs/game-manuals/{manual_id}/structure").json()
+    assert summary["ocr"]["image_only_pages"] == [8] and summary["ocr_stage"]["status"] == "ocr_unavailable"
+    nothing = client.get(f"/human-inputs/seasons/{SEASON}/manual-search", params={"q": "QUOKKA RAMP"}).json()
+    assert nothing["answer_status"] == "insufficient_evidence"  # nothing invented for the unread page
+    monkeypatch.undo()  # the engine is installed now
+    if not mo.engine_available():
+        pytest.skip("no OCR engine (tesserocr and deploy/tessdata) on this machine")
+    started = client.post(f"/human-inputs/game-manuals/{manual_id}/ocr", headers=W)
+    assert started.status_code == 202 and started.json()["status"] == "running"  # it ran after the response
+    stage = client.get(f"/human-inputs/game-manuals/{manual_id}/structure").json()["ocr_stage"]
+    assert stage["status"] == "ocr_applied" and stage["complete"] is True and stage["unprocessed_pages"] == []
+    found = client.get(f"/human-inputs/seasons/{SEASON}/manual-search", params={"q": "QUOKKA RAMP"}).json()
+    assert found["answer_status"] == "found"
+    hit = found["results"][0]
+    assert hit["evidence_type"] == "ocr_text_unverified" and hit["citation"]["page"] == 8
+    assert found["coverage"]["fully_searchable"] is True and found["coverage"]["figures_searched"] is True
+    again = client.post(f"/human-inputs/game-manuals/{manual_id}/ocr", headers=W)
+    assert again.status_code == 202 and again.json()["complete"] is True  # complete: write-once, nothing re-run
+    assert client.post(f"/human-inputs/game-manuals/{manual_id}/ocr").status_code == 403  # the write token
+
+
+def test_ocr_runs_automatically_after_structuring_when_an_engine_is_installed(client):
+    if not mo.engine_available():
+        pytest.skip("no OCR engine (tesserocr and deploy/tessdata) on this machine")
+    manual_id = _structured(client, synthetic_manual(image_page="SPIN ZONE MARKER"))
+    stage = client.get(f"/human-inputs/game-manuals/{manual_id}/structure").json()["ocr_stage"]
+    assert stage["status"] == "ocr_applied" and stage["complete"] is True
+    found = client.get(f"/human-inputs/seasons/{SEASON}/manual-search", params={"q": "SPIN ZONE MARKER"}).json()
+    assert found["answer_status"] == "found" and found["results"][0]["evidence_type"] == "ocr_text_unverified"
+
+
+def test_ocr_needs_a_structured_manual(client):
+    manual_id = _upload(client, synthetic_manual())
+    refused = client.post(f"/human-inputs/game-manuals/{manual_id}/ocr", headers=W)
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "not_structured"
 
 
 def test_search_never_crosses_seasons(client):
@@ -463,7 +510,35 @@ def test_the_official_2025_manual_runs_through_the_pipeline(client, database):
         sheet = client.get(f"/human-inputs/game-manuals/{manual_id}/game-spec-worksheet").json()
         actions = {(a["name"], a["period"]): a["points"] for a in sheet["spec_json"]["scoring_actions"]}
         assert actions[("LEAVE", "auto")] == 3 and actions[("CORAL scored on L2 BRANCH", "teleop")] == 3
-        assert actions[("CORAL scored on L4 BRANCH", "teleop")] is None  # placed by order: entered by a person
-        assert any("shallow CAGE" in (r["row"] or "") for r in sheet["needs_attention"])
+        # placed by its glyph positions, so prefilled (still marked, and still checked by a person)
+        assert actions[("CORAL scored on L4 BRANCH", "teleop")] == 5
+        assert actions[("BARGE off-the-ground via shallow CAGE", "teleop")] == 6
+        assert not [r for r in sheet["needs_attention"] if r.get("flags")]  # no row of the 2025 table is held back
     finally:
         _cleanup(database, sha)
+
+
+def test_an_incomplete_ocr_run_is_kept_and_a_later_run_finishes_it(database, tmp_path):
+    if not mo.engine_available():
+        pytest.skip("no OCR engine (tesserocr and deploy/tessdata) on this machine")
+
+    def app(budget: float):
+        built = create_app(Settings(human_inputs_write_token=TOKEN, artifact_store_dir=str(tmp_path / "store"),
+                                    ruleset_approval_record_dir=str(tmp_path / "records"),
+                                    manual_ocr_budget_seconds=budget))
+        built.dependency_overrides[get_database] = lambda: database
+        return built
+
+    with TestClient(app(-1)) as short:  # a budget already spent: nothing is read
+        manual_id = _structured(short, synthetic_manual(image_page="QUOKKA RAMP TOKEN"))
+        stage = short.get(f"/human-inputs/game-manuals/{manual_id}/structure").json()["ocr_stage"]
+        assert stage["complete"] is False and stage["unprocessed_pages"] == [8]
+        answer = short.get(f"/human-inputs/seasons/{SEASON}/manual-search", params={"q": "WIDGET"}).json()
+        assert answer["coverage"]["unsearchable_pages"][0]["pages"] == [8]
+    stage_dir = next((tmp_path / "store" / "manual_processing").glob(f"*/{mo.STAGE_VERSION}"))
+    assert (stage_dir / "ocr.partial.json").exists() and not (stage_dir / "ocr.json").exists()
+    with TestClient(app(600)) as enough:
+        assert enough.post(f"/human-inputs/game-manuals/{manual_id}/ocr", headers=W).status_code == 202
+        stage = enough.get(f"/human-inputs/game-manuals/{manual_id}/structure").json()["ocr_stage"]
+        assert stage["complete"] is True and stage["unprocessed_pages"] == []
+    assert (stage_dir / "ocr.json").exists() and not (stage_dir / "ocr.partial.json").exists()

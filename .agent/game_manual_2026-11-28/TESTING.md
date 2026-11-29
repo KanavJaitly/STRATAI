@@ -106,3 +106,35 @@ cells, and the frontend for all of them (`docs/game_manual_system.md` sections 3
   disabled. Upload, structuring and verification cannot run hosted.
 - No migration, no dependency change (`requirements.txt` and `package.json` unchanged; pypdf 6.20 supports layout
   mode).
+
+## Production readiness (2026-11-29)
+
+Added: glyph-position table reading (`pypdfium2`), blank-page detection, the OCR stage (`data/manual_ocr.py`;
+`tesserocr` with a vendored, sha256-pinned model), durable storage in PostgreSQL (`data/durable_store.py`,
+migration 0017), session write authorization (`require_platform_writer`), the production fail-safe, the deployment
+helper (`scripts/check_manual_system.py`), and the frontend for all of them.
+
+### New and changed tests
+
+| File | What it proves |
+|---|---|
+| `tests/test_manual_ocr.py` (8, new) | Blank pages are never read. Image-only pages and figures are read once each. A banner repeated on 3 or more pages is skipped. The budget stops a run and lists what was not read. One failing item never stops the rest. An unknown model is never used, and the vendored one is the pinned one. The real engine reads "QUOKKA RAMP TOKEN" and "SPIN ZONE MARKER". Records are deterministic. |
+| `tests/test_game_manual_production.py` (11, new) | A restart onto an empty disk restores everything from the database (PDF on first read). Write-once rows are immutable and logs append-only, in the database itself. A write past the limit stores nothing. An unusable table refuses writes. A tampered stored file is refused. A production server without durable storage refuses file writes. Session mode: an administrator writes with no token, and every recorded name is the account's. Anonymous callers, base members, a missing CSRF header and the token alone are refused. session_and_token needs both. The session modes need the members policy. The 0017 helper refuses unless 0001-0016 are recorded. |
+| `tests/test_manual_structure.py` | Glyph positions place the 2025 values the visitor could not: shallow CAGE 6, the Coopertition Bonus under COOPERTITION, AUTO RP 1, BARGE RP 1, NET, L1, L4. The missed "Coopertition Points" column is found. No row of the four official tables is held back. A number inside a sentence is never a value. Without pdfium the old hold-backs stand. Blank pages vs image-only pages, with no page assumed blank without pdfium. OCR passages are searched with their label. Coverage never counts a blank page. |
+| `tests/test_game_spec_verification.py` | The 2025 NET row is now verified by both readings. Without glyph positions it is held for a person. The Coopertition Bonus is placed, or held back without pdfium. |
+| `tests/test_manual_structure_api.py` | A blank page is listed as blank, never unsearched. An image-only page is unsearched until OCR reads it: without an engine nothing is invented, and with one the search cites the OCR text on p. 8. OCR runs automatically after structuring. An incomplete run is kept and a later run finishes it. OCR needs a structured manual. |
+| `frontend/src/pages/ManualProduction.test.tsx` (8, new) | The session bar shows the account as the writer with no token field. The gate asks for sign-in, not a token. The storage warning. The OCR status: what was read, the unsearchable pages, the finish button behind the gate, no button without an engine, and polling while running. |
+| `frontend/src/api/client.phase8.test.ts` | Every write carries the CSRF header; no read does. `ocrManual` is a write like the others. |
+| `tests/test_phase10_hardening.py` | The upload test's dependency override returns a `Writer`, the dependency's type. |
+
+### Results
+
+| Check | Result |
+|---|---|
+| Frontend vitest | 305 passed, 6 skipped (38 files) |
+| `tsc -b` / oxlint / build | 0 / 8 warnings (the baseline files only) / 0 |
+| `phase7_contract_lock check`, `phase8_generate_api_types --check`, `phase9_zero_llm_audit` | pass (the new `POST .../ocr` classified NOT_OUTPUT) |
+| Independent transcription, compared again | 2023 13 of 13 (plus the kept text cell), 2024 12 of 14 (the two known pairing artifacts), **2025 16 of 16**, 2026 10 of 10 |
+| Memory (local, the API loaded, OCR of the four manuals) | peak 355 MB (447 MB before capping figures at 4 megapixels) |
+| Real browser, production configuration (`stratai_dev_fresh`, recreated empty first; members-only; session writes; durable storage; OCR) | **22 of 22 steps**: the administrator's account authorizes writes with no token field; upload through the page; processing, structure and OCR run by themselves; the uploader and the spec author are recorded as the account, not the typed names; the OCR text is searched, labelled; the spec is machine-verified on the page; after a restart onto an emptied disk the structure, OCR record and verification report are restored, the PDF is fetched from the database on first read, and the search still works; a base member cannot open or write; the token alone (401) and a missing CSRF header (403) are refused |
+| Full backend suite, `stratai_test_audit` | **3,664 passed, 4 skipped, 1 xfailed, 0 failed** (4 parts, each under 45 minutes, plus test_config): part 1 979 passed (4 skipped), part 2 817, part 3 974 (1 xfailed, the strict P7-M8 check, as before), part 4 884, test_config 10. No backend code changed after it started. |

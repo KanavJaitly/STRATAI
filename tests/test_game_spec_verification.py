@@ -24,7 +24,7 @@ from data import manual_processing as mp
 from data import manual_structure as ms
 from data.game_spec import GameSpec
 from data.game_spec_worksheet import build_worksheet
-from tests.test_manual_structure import OFFICIAL, OFFICIAL_FILES, synthetic_manual
+from tests.test_manual_structure import OFFICIAL, OFFICIAL_FILES, structure_without_char_positions, synthetic_manual
 
 MANUAL = {"id": 1, "season": 2099, "game_name": "SYNTHETICA", "filename": "m.pdf", "content_sha256": "0" * 64}
 SUGGESTIONS = [{"rule": "auto_seconds", "value": 15, "page": 1}, {"rule": "teleop_seconds", "value": 135, "page": 1}]
@@ -41,7 +41,7 @@ def _extraction(content: bytes, season: int, suggestions=()) -> dict:
 def synthetic() -> dict:
     content = synthetic_manual()
     extraction = _extraction(content, 2099, SUGGESTIONS)
-    return {"content": content, "extraction": extraction, "built": ms.build_structure(content, extraction, None)}
+    return {"content": content, "extraction": extraction, "built": ms.build_structure(content, extraction)}
 
 
 def clean_worksheet_spec(worksheet_spec: dict) -> dict:
@@ -210,7 +210,7 @@ def official() -> dict:
         content = path.read_bytes()
         extraction = _extraction(content, season)
         out[season] = {"content": content, "extraction": extraction,
-                       "built": ms.build_structure(content, extraction, None)}
+                       "built": ms.build_structure(content, extraction)}
     return out
 
 
@@ -227,8 +227,17 @@ def test_official_2023_ranking_rows_continued_on_the_next_page_are_read_and_mark
     assert win["values"] == {"QUAL": 2} and activation["values"] == {"QUAL": 1}  # the manual's 2 and 1 RP
 
 
-def test_official_2025_coopertition_bonus_is_held_back_when_its_label_names_another_column(official):
+def test_official_2025_coopertition_bonus_is_placed_in_its_own_column_by_character_positions(official):
     [coop] = [r for r in _official_rows(official[2025]["built"]) if r["group"] == "Coopertition"]
+    assert coop["values"] == {"COOPERTITION": 1} and "placed_by_character_position" in coop["flags"]
+
+
+def test_official_2025_coopertition_bonus_is_held_back_without_character_positions():
+    path = OFFICIAL / OFFICIAL_FILES[2025]
+    if not path.exists():
+        pytest.skip("the official 2025 manual is not in C:/Dev/StratAI-artifacts/manuals/official")
+    built = structure_without_char_positions(path.read_bytes(), 2025)
+    [coop] = [r for r in _official_rows(built) if r["group"] == "Coopertition"]
     assert coop["values"] == {} and coop["unassigned_values"] == ["1"]
     assert {"column_ambiguous", "column_label_mismatch"} <= set(coop["flags"])
 
@@ -258,12 +267,16 @@ def test_official_2025_values_are_verified_by_both_readings_and_a_deliberate_err
     spec = _official_2025_spec()
     report = gv.verify_spec(spec, manual, data["built"], data["extraction"], data["content"])
     points = {v["item"].split()[1].split(".")[0] for v in report["verified"] if v["item"].endswith(".points")}
-    assert points == {"leave_auto", "l2_teleop"}, report
-    # The NET row's values are placed by printed order, not by position: correct here (4 and 4), but a by-order
-    # placement is never machine-verified, so a person checks it on the page.
-    held = {a["item"].split()[1].split(".")[0]: a for a in report["ambiguous"] if a["item"].endswith(".points")}
+    # NET is placed by its glyph positions (both 4s), so it is verified like the others.
+    assert points == {"leave_auto", "net_auto", "net_teleop", "l2_teleop"}, report
+    assert not [a for a in report["ambiguous"] if a["item"].endswith(".points")]
+    # Without character positions the NET row is placed only by printed order: never machine-verified then.
+    path = OFFICIAL / OFFICIAL_FILES[2025]
+    visitor_only = structure_without_char_positions(path.read_bytes(), 2025)
+    report_b = gv.verify_spec(spec, manual, visitor_only, data["extraction"], data["content"])
+    held = {a["item"].split()[1].split(".")[0]: a for a in report_b["ambiguous"] if a["item"].endswith(".points")}
     assert set(held) == {"net_auto", "net_teleop"} and held["net_auto"]["flags"] == ["column_by_order"]
-    assert held["net_auto"]["page"] == 50 and report["recommended_corrections"] == []
+    assert held["net_auto"]["page"] == 50 and report_b["recommended_corrections"] == []
     wrong = copy.deepcopy(spec)
     wrong["scoring_actions"][0]["points"] = 2  # a deliberate error: the 2025 manual prints LEAVE as 3 points
     report = gv.verify_spec(wrong, manual, data["built"], data["extraction"], data["content"])

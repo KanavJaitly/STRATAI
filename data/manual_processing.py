@@ -41,6 +41,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from data import durable_store
+
 PROCESSOR_VERSION = "manual-proc-v1"
 MAX_PAGES = 1000
 MIN_TEXT_PAGE_SHARE = 0.5  # below this, the PDF is mostly images: extraction is refused as unreviewable
@@ -84,11 +86,13 @@ def _write_once(path: Path, content: bytes) -> None:
         if path.read_bytes() != content:
             raise ManualProcessingError("storage_integrity", f"{path.name} exists with different content: "
                                                              "processing artifacts are write-once")
+        durable_store.persisted(path)  # already local: make sure the durable copy exists too
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_bytes(content)
     os.replace(temporary, path)
+    durable_store.persisted(path)
 
 
 def ledger_dir(store_dir: Path, sha256: str) -> Path:
@@ -123,6 +127,7 @@ def _append_attempt(directory: Path, entry: dict[str, Any]) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / "attempts.jsonl").open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, sort_keys=True, default=str) + "\n")
+    durable_store.appended(directory / "attempts.jsonl")
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:

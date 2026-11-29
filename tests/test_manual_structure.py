@@ -24,7 +24,7 @@ from data import manual_processing as mp
 from data import manual_structure as ms
 from data.game_spec import GameSpec
 from data.game_spec_worksheet import MARKER, build_worksheet, has_marker
-from tests.pdf_fixtures import make_positioned_pdf
+from tests.pdf_fixtures import make_positioned_pdf, with_images
 
 OFFICIAL = Path("C:/Dev/StratAI-artifacts/manuals/official")
 OFFICIAL_FILES = {2023: "2023_2023FRCGameManual.pdf", 2024: "2024_2024GameManual.pdf",
@@ -41,10 +41,11 @@ def _text_page(lines: list[str], footer: str | None) -> list[tuple[float, float,
 
 def synthetic_manual(*, version: str = "TU03", g102: str = "G102 Score fairly. A ROBOT must not hold more than 1 "
                      "GAME PIECE, see G101 and G999.", high_points: str = "5", duplicate: bool = True,
-                     periods: bool = False, blank_page: bool = False) -> bytes:
+                     periods: bool = False, blank_page: bool = False, image_page: str | None = None) -> bytes:
     """A SYNTHETIC miniature manual: six text pages of rules with a repeated footer, then a positioned points table.
     `periods` adds two period-length sentences to the notes page (no page number moves), for the verification tests;
-    `blank_page` adds a page with no text after the table (page 8), as an image-only page reads."""
+    `blank_page` adds a page with nothing on it after the table (page 8); `image_page` adds a page holding only an
+    image of those words (after the blank page, if any), which only OCR can read."""
     footer = FOOTER.format(version=version)
     rules = [
         "7 Game Rules", "7.1 General Safety",
@@ -75,15 +76,16 @@ def synthetic_manual(*, version: str = "TU03", g102: str = "G102 Score fairly. A
              (60, 580, "SPIN in AUTO 3 6"),
              (60, 560, "WIN RP"), (495, 560, "2"),
              (60, 520, "7.9 After the table"), (60, 30, footer)]
-    return make_positioned_pdf([*pages, table, *([[]] if blank_page else [])])
+    content = make_positioned_pdf([*pages, table, *([[]] if blank_page else [])])
+    return with_images(content, image_pages=[image_page]) if image_page else content
 
 
-def _structure(content: bytes, season: int = 2099, ocr=None) -> dict:
+def _structure(content: bytes, season: int = 2099) -> dict:
     pages = mp.extract_pages(content)
     extraction = {"pages": pages, "manual_sha256": hashlib.sha256(content).hexdigest(), "season": season,
                   "processor_version": mp.PROCESSOR_VERSION,
                   "identity": {**mp.detect_identity(pages), "declared_season": season}}
-    return ms.build_structure(content, extraction, ocr)
+    return ms.build_structure(content, extraction)
 
 
 @pytest.fixture(scope="module")
@@ -200,21 +202,28 @@ def test_values_without_a_position_are_ordered_or_left_unassigned_never_guessed(
 # --- OCR, determinism and failure --------------------------------------------------------------------------------
 
 
-def test_image_only_pages_are_listed_and_never_invented_without_an_ocr_engine():
-    content = make_positioned_pdf([[(50, 700, "2099 FIRST Robotics Competition Game Manual")], [], []])
-    pages = mp.extract_pages(content)
-    result = ms.ocr_pages(content, pages, None)
-    assert result == {"image_only_pages": [2, 3], "status": "ocr_unavailable", "pages": [],
-                      "note": "no OCR engine is installed; these pages' content is not searchable and was not invented"}
+def test_a_page_with_nothing_drawn_is_blank_and_a_page_with_only_an_image_needs_ocr():
+    base = make_positioned_pdf([[(50, 700, "2099 FIRST Robotics Competition Game Manual")], []])
+    content = with_images(base, image_pages=["HOVER ABOVE THE PAD"])  # page 3: only an image
+    result = ms.classify_pages(content, mp.extract_pages(content))
+    assert result["blank_pages"] == [2] and result["image_only_pages"] == [3]
+    assert result["status"] == "needs_ocr" and result["classified_by"] == "pdfium_page_objects"
 
 
-def test_an_ocr_engine_is_used_when_available_and_its_text_labelled_unverified():
+def test_without_pdfium_no_page_is_assumed_blank(monkeypatch):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_pdfium(name, *args, **kwargs):
+        if name == "pypdfium2":
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
     content = make_positioned_pdf([[(50, 700, "text")], []])
-    calls = []
-    result = ms.ocr_pages(content, mp.extract_pages(content), lambda image: calls.append(image) or ("x", 0.9))
-    assert result["status"] == "ocr_applied" and result["image_only_pages"] == [2]
-    assert result["pages"][0]["status"] == ms.OCR_STATUS and result["pages"][0]["text"] == ""  # no images to read
-    assert calls == []
+    monkeypatch.setattr(builtins, "__import__", no_pdfium)
+    result = ms.classify_pages(content, mp.extract_pages(content))
+    assert result["blank_pages"] == [] and result["image_only_pages"] == [2]  # counted as needing OCR, never blank
 
 
 def test_structure_artifacts_are_write_once_and_safe_for_a_second_identical_writer(tmp_path):
@@ -344,9 +353,66 @@ def test_official_point_values_are_read_in_their_columns(official, season, label
         assert any(r["values"] == values for r in rows), [r["values"] for r in rows]
 
 
-def test_an_official_value_whose_column_cannot_be_read_is_held_back(official):
-    shallow = next(r for t in official[2025]["scoring_tables"] for r in t["rows"] if "shallow CAGE" in r["label"])
+def structure_without_char_positions(content: bytes, season: int) -> dict:
+    """The structure as the text visitor alone reads it: what a deployment without pypdfium2 serves."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ms, "_char_words", lambda *_: None)
+        return _structure(content, season)
+
+
+@pytest.fixture(scope="module")
+def official_2025_visitor_only() -> dict:
+    path = OFFICIAL / OFFICIAL_FILES[2025]
+    if not path.exists():
+        pytest.skip("the official 2025 manual is not in C:/Dev/StratAI-artifacts/manuals/official")
+    return structure_without_char_positions(path.read_bytes(), 2025)
+
+
+def _row_2025(built: dict, text: str) -> dict:
+    return next(r for t in built["scoring_tables"] for r in t["rows"] if text in r["label"] or r["group"] == text)
+
+
+def test_a_value_the_visitor_cannot_place_is_held_back_without_character_positions(official_2025_visitor_only):
+    shallow = _row_2025(official_2025_visitor_only, "shallow CAGE")
     assert shallow["values"] == {} and shallow["unassigned_values"] == ["6"] and "column_ambiguous" in shallow["flags"]
+    net = _row_2025(official_2025_visitor_only, "scored in NET")
+    assert "column_by_order" in net["flags"]
+    assert official_2025_visitor_only["scoring_tables"][0]["method"] == "pdf_text_positions"
+
+
+@pytest.mark.parametrize(("text", "values"), [  # the 2025 manual's own values, p. 50 (Table 6-2)
+    ("shallow CAGE", {"TELEOP": 6}),
+    ("Coopertition", {"COOPERTITION": 1}),
+    ("AUTO RP", {"RANKING_POINTS": 1}),
+    ("*BARGE RP", {"RANKING_POINTS": 1}),
+    ("scored in NET", {"AUTO": 4, "TELEOP": 4}),
+    ("CORAL scored on L4 BRANCH", {"AUTO": 7, "TELEOP": 5}),
+    ("CORAL scored in trough (L1)", {"AUTO": 3, "TELEOP": 2}),
+])
+def test_character_positions_place_the_values_the_visitor_could_not(official, text, values):
+    row = _row_2025(official[2025], text)
+    assert row["values"] == values and row["unassigned_values"] == []
+    assert "placed_by_character_position" in row["flags"] and not set(row["flags"]) & ms.UNCERTAIN_ROW_FLAGS
+
+
+def test_character_positions_find_the_column_the_visitor_missed_and_hold_nothing_back(official):
+    table = official[2025]["scoring_tables"][0]
+    assert table["columns"] == ["AUTO", "TELEOP", "RANKING_POINTS", "COOPERTITION"]  # "Coopertition Points"
+    assert table["method"] == "pdf_text_positions+pdfium_character_positions"
+    for season in (2023, 2024, 2025, 2026):
+        held = [r["label"] for t in official[season]["scoring_tables"] for r in t["rows"]
+                if set(r["flags"]) & ms.UNCERTAIN_ROW_FLAGS]
+        assert held == [], (season, held)
+
+
+def test_a_number_inside_a_sentence_is_never_read_as_a_value(official):
+    coral_rp = _row_2025(official[2025], "If Coopertition achieved")  # "...scored on each of 3 levels" crosses columns
+    assert coral_rp["values"] == {"RANKING_POINTS": 1}
+
+
+def test_the_synthetic_ambiguous_rows_stay_held_where_the_digits_are_drawn_inside_the_label(synthetic):
+    hover = _row(synthetic, "HOVER")
+    assert hover["values"] == {} and "column_ambiguous" in hover["flags"]  # "HOVER above PAD 7": one run, one line
 
 
 def test_an_official_worksheet_is_marked_and_names_what_is_missing(official):
@@ -367,22 +433,33 @@ def test_ocr_text_is_searched_labelled_unverified_and_a_failed_ocr_page_is_not()
     from data import manual_search as msr
 
     extraction = {"pages": [{"page": 1, "text": "WIDGETS are scored in the GOAL during AUTO for points.", "chars": 52}]}
-    ocr = {"status": "ocr_applied", "image_only_pages": [2, 3], "pages": [
-        {"page": 2, "text": "A HOVER above the PAD earns points once per MATCH.", "error": None, "status": ms.OCR_STATUS},
-        {"page": 3, "text": "", "error": "OSError: unreadable image", "status": ms.OCR_STATUS}]}
+    ocr = {"status": "ocr_applied", "results": [
+        {"kind": "page", "page": 2, "text": "A HOVER above the PAD earns points once per MATCH.", "error": None},
+        {"kind": "figure", "page": 4, "text": "SPIN ZONE MARKER", "error": None},  # a short figure label is kept
+        {"kind": "page", "page": 3, "text": "", "error": "OSError: unreadable image"}]}
     passages = msr._passages(extraction, ocr)  # noqa: SLF001
-    assert [(page, evidence) for page, _, evidence in passages] == [(1, "manual_text"), (2, ms.OCR_STATUS)]
+    assert [(page, evidence) for page, _, evidence in passages] == [(1, "manual_text"), (2, ms.OCR_STATUS),
+                                                                    (4, ms.OCR_STATUS)]
 
 
-def test_coverage_names_every_page_that_was_not_searched(tmp_path):
+def test_coverage_names_every_page_that_was_not_searched_and_never_a_blank_one(tmp_path):
+    from data import manual_ocr as mo
     from data import manual_search as msr
 
-    manual = {"content_sha256": "0" * 64}  # no stored extraction: only the structure's OCR record is used
-    unavailable = {"ocr": {"status": "ocr_unavailable", "image_only_pages": [2, 3], "pages": []}}
-    assert msr._coverage(tmp_path, manual, unavailable)["unsearchable_pages"] == [2, 3]  # noqa: SLF001
-    partial = {"ocr": {"status": "ocr_applied", "image_only_pages": [2, 3], "pages": [
-        {"page": 2, "text": "read", "error": None}, {"page": 3, "text": "", "error": None}]}}
-    coverage = msr._coverage(tmp_path, manual, partial)  # noqa: SLF001
-    assert coverage["ocr_pages_searched"] == [2] and coverage["unsearchable_pages"] == [3]
-    assert msr._coverage(tmp_path, manual, {"ocr": {"status": "not_needed", "image_only_pages": [],  # noqa: SLF001
-                                                    "pages": []}})["unsearchable_pages"] == []
+    manual = {"content_sha256": "0" * 64}  # no stored extraction: the structure's page classification and OCR record
+    built = {"ocr": {"blank_pages": [4], "image_only_pages": [2, 3], "status": "needs_ocr"}}
+    before = msr._coverage(tmp_path, manual, built)  # noqa: SLF001
+    assert before["unsearchable_pages"] == [2, 3] and before["blank_pages"] == [4] and before["ocr_status"] == "not_run"
+    record = {"status": "ocr_applied", "complete": True, "image_only_pages": [2, 3], "blank_pages": [4],
+              "figures_found": 1, "unprocessed": [], "skipped": [],
+              "results": [{"kind": "page", "page": 2, "text": "read", "error": None},
+                          {"kind": "page", "page": 3, "text": "", "error": None},
+                          {"kind": "figure", "page": 5, "text": "LABEL", "error": None}]}
+    directory = mo.stage_dir(tmp_path, manual["content_sha256"])
+    directory.mkdir(parents=True)
+    (directory / "ocr.json").write_text(json.dumps(record), encoding="utf-8")
+    after = msr._coverage(tmp_path, manual, built)  # noqa: SLF001
+    assert after["unsearchable_pages"] == [3] and after["figures_with_text"] == 1 and after["ocr_complete"] is True
+    nothing = msr._coverage(tmp_path, {"content_sha256": "1" * 64},  # noqa: SLF001
+                            {"ocr": {"blank_pages": [], "image_only_pages": [], "status": "not_needed"}})
+    assert nothing["unsearchable_pages"] == []

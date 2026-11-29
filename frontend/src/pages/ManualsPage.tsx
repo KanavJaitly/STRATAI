@@ -281,8 +281,17 @@ function PipelineState({ document }: { document: SeasonDocument }) {
   )
 }
 
+function StorageNotice() {
+  const { access } = useSession()
+  const storage = access?.storage
+  if (!storage || storage.persistence !== 'database' || storage.durable !== false) return null
+  return <p className="notice notice-error" role="alert">Durable storage for manual files is not available on this
+    server, so uploading, processing and verifying are refused until it is fixed (docs/DEPLOYMENT.md). Nothing already
+    stored is affected.</p>
+}
+
 export function ManualsPage() {
-  const { season } = useSession()
+  const { season, accountWrites } = useSession()
   const manuals = useLoad<Manual[]>(() => api.listManuals(season), [season])
   const [selected, setSelected] = useState<number | null>(null)
   const current = manuals.data?.find((m) => m.id === selected) ?? manuals.data?.[manuals.data.length - 1] ?? null
@@ -312,7 +321,9 @@ export function ManualsPage() {
           <li>Download the season's official game manual (PDF) from{' '}
             <a href="https://www.firstinspires.org/resource-library/frc/competition-manual-qa-system" target="_blank"
               rel="noreferrer">FIRST's game manual page</a>.</li>
-          <li>Enter your name and the write token at the top of the page (uploading is off without them).</li>
+          <li>{accountWrites ? 'Sign in as an administrator: your account authorizes the upload and its name is '
+            + 'recorded.' : 'Enter your name and the write token at the top of the page (uploading is off without '
+            + 'them).'}</li>
           <li>Choose the PDF, type the game's name and press <strong>Upload and process</strong>.</li>
           <li>Wait for processing to show “succeeded”, then use the extracted sections and page references below to
             fill in the <Link to="/game">game spec</Link> and the <Link to="/rulesets">season ruleset</Link>.</li>
@@ -320,6 +331,7 @@ export function ManualsPage() {
         <p className="small muted">STRATAI keeps the original file unchanged. Processing reads the page text, the
           season and revision, and builds a section index with suggestions; the suggestions are unverified, and
           nothing is approved until a named reviewer approves the game spec and ruleset.</p>
+        <StorageNotice />
         <Upload season={season} onUploaded={(m) => { setSelected(m.id); void manuals.reload() }} />
       </Section>
       <Section title="Uploaded versions">

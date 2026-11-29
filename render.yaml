@@ -1,7 +1,10 @@
 # Render Blueprint for the STRATAI API (docs/DEPLOYMENT.md). The database is on Neon since 2026-11-17, not Render:
 # DATABASE_URL is set by hand in the dashboard (the Neon direct connection string).
 # The web app is hosted on Vercel and reaches this API through a same-origin /api rewrite (frontend/vercel.json),
-# so CORS is not widened. Writes stay disabled: HUMAN_INPUTS_WRITE_TOKEN is deliberately not set.
+# so CORS is not widened. The shared HUMAN_INPUTS_WRITE_TOKEN is deliberately not set: game-manual writes are
+# authorized by a signed-in administrator's account (HUMAN_INPUTS_WRITE_AUTH=session), and the files they produce
+# are kept in the database (ARTIFACT_PERSISTENCE=database, migration 0017), because this plan's disk is wiped on every
+# restart. See docs/DEPLOYMENT.md section 6.
 services:
   - type: web
     name: stratai-api
@@ -54,3 +57,17 @@ services:
         sync: false
       - key: BREVO_API_KEY   # reset-code email over HTTPS (Render free blocks SMTP); sender SMTP_FROM
         sync: false
+      # Game manual system (2026-11-29; docs/DEPLOYMENT.md section 6). Needs migration 0017 on the database first
+      # (python -m scripts.check_manual_system --apply-0017); until then manual writes are refused, nothing else.
+      - key: HUMAN_INPUTS_WRITE_AUTH   # writes need a signed-in administrator; the token alone is never accepted
+        value: session
+      - key: ARTIFACT_PERSISTENCE      # every manual file is also kept in Postgres; the local disk is only a cache
+        value: database
+      - key: ARTIFACT_STORE_DIR        # the cache, rebuilt from the database at startup (PDFs on first read)
+        value: /tmp/stratai/uploads
+      - key: RULESET_APPROVAL_RECORD_DIR
+        value: /tmp/stratai/approval_records
+      - key: ARTIFACT_DB_MAX_BYTES     # 150 MB of the free plan's 512 MB (the data was 229 MB on 2026-11-17)
+        value: "157286400"
+      - key: MANUAL_OCR_BUDGET_SECONDS # one OCR run's limit; a later run finishes what it did not read
+        value: "900"

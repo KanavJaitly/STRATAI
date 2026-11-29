@@ -736,6 +736,20 @@ application.
   → a membership of the same workspace, checked at commit (0014), so a workspace's deletion cascades through its log
   while an author cannot be deleted on their own.
 
+#### `stored_artifacts` (migration 0017, game manual system)
+
+The durable copy of the game manual system's files for a host whose disk is wiped on restart (Render's free plan):
+uploaded PDFs, processing ledgers, structures, OCR records, GameSpec verification reports and ruleset approval records
+(`data/durable_store.py`). Used only with `ARTIFACT_PERSISTENCE=database`; locally the files stay on disk.
+
+- **PK** `relpath` (`<root>/<path under it>`: `artifacts/...` or `approval_records/...`; no `..`). **Columns:** `kind` ∈
+  {write_once, append_log, replaceable}, `content` (bytea), `sha256`, `byte_size` (= the content's length),
+  `created_at`, `updated_at`.
+- **Triggers:** a write-once row is never changed or deleted; an append-log row only grows (its new content starts
+  with the old); only a replaceable row (an incomplete OCR record) may be replaced or deleted; no row changes kind.
+- Every file restored from it is checked against its sha256. `ARTIFACT_DB_MAX_BYTES` caps the total (Neon's free plan
+  has 0.5 GB).
+
 ---
 
 ## 5. Incremental state
@@ -1201,10 +1215,11 @@ DELETE FROM source_watermarks WHERE scope_key = '2024casj';
 | `0014_draft_author_fk_deferred.sql` | Phase 11 fix: checks `draft_records_author_fk` and `draft_actions_author_fk` at commit (`DEFERRABLE INITIALLY DEFERRED`), so deleting a workspace cascades through its draft history as 0013 intends; removing an author without its workspace is still refused |
 | `0015_single_team_auth.sql` | Single-team accounts for Team 11: deletes every account and team-private row; drops `invitations`, `password_reset_tokens`, `workspace_role_permissions` and `workspaces.setup_password_hash`; roles become admin and base; creates `password_reset_codes`; creates the one workspace (team 11) and allows no second (section 4.5) |
 | `0016_more_team_roles.sql` | Three more team roles: widens the `team_memberships` role CHECK to admin, base, strategy, drive and scout; changes no row. What each role may do is fixed in code (`workspaces/permissions.py` `ROLE_GRANTS`) |
+| `0017_stored_artifacts.sql` | `stored_artifacts`: the durable copy of the game manual system's files (PDFs, ledgers, structures, OCR records, verification reports, ruleset approval records) for a host with an ephemeral filesystem (`data/durable_store.py`, `ARTIFACT_PERSISTENCE=database`). Triggers keep write-once rows immutable and logs append-only. Additive: changes no existing row |
 
 Migrations are plain SQL applied in filename order and recorded in `migrations_applied`.
 **There is no Alembic and none should be added.** To add one, create
-`database/migrations/0016_<name>.sql` and run `database/migrate.py`.
+`database/migrations/0018_<name>.sql` and run `database/migrate.py`.
 
 ### 8.7 Watching a live event
 

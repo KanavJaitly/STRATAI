@@ -73,6 +73,8 @@ from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
+
+from data import durable_store
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -525,10 +527,11 @@ def write_approval_record(path: Path, row: dict[str, Any]) -> dict[str, Any]:
               "R15": "this write-once file, written at approval; the reviewer commits it",
               "control": ".agent/phase6/decisions/P6_M1_REVIEW_CONTROL.md"}
     path = Path(path)
-    if path.exists():
+    if durable_store.ensure_local(path):
         raise RulesetError("invalid_state", f"{path} exists: approval records are write-once")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    durable_store.persisted(path)
     return record
 
 

@@ -150,6 +150,7 @@ OPERATION_CLASSES = {
     "POST /human-inputs/specs/{spec_id}/verification": NOT_OUTPUT,
     "GET /human-inputs/specs/{spec_id}/verification": NOT_OUTPUT,
     "GET /human-inputs/seasons/{season}/spec-verification": NOT_OUTPUT,
+    "POST /human-inputs/game-manuals/{manual_id}/ocr": NOT_OUTPUT,
     # Team workspaces (classified 2026-11-02, docs/team_workspaces.md): accounts, Team Management and each team's
     # private scouting. All of it is account and membership bookkeeping, or a team's own recorded scouting; none
     # produces an engine output. The scouting summary is Phase 3's deterministic aggregation of the team's own

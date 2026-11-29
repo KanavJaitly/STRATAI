@@ -29,6 +29,7 @@ from collections import Counter
 from typing import Any
 
 from data.game_spec import SCHEMA_VERSION
+from data.manual_structure import UNCERTAIN_ROW_FLAGS
 
 MARKER = "UNVERIFIED (machine-extracted"
 PERIODS = {"AUTO": "auto", "TELEOP": "teleop", "ENDGAME": "endgame"}
@@ -65,16 +66,17 @@ def build_worksheet(manual: dict[str, Any], extraction: dict[str, Any], built: d
     attention: list[dict[str, Any]] = []
     used: set[str] = set()
     for table in tables:
-        where = f"Table {table['table']}, p. {table['page']}"
         for row in table["rows"]:
+            where = f"Table {table['table']}, p. {row.get('page', table['page'])}"
             label = " ".join(filter(None, [row["group"] if row["group"] and row["group"] not in row["label"] else None,
                                            row["label"]])).strip()
-            if row["flags"] or row["unassigned_values"]:
-                attention.append({"row": label, "page": table["page"], "table": table["table"], "flags": row["flags"],
+            if set(row["flags"]) & UNCERTAIN_ROW_FLAGS or row["unassigned_values"]:
+                attention.append({"row": label, "page": row.get("page", table["page"]), "table": table["table"],
+                                  "flags": row["flags"],
                                   "values": row["values"], "unassigned_values": row["unassigned_values"],
                                   "reason": "the table reader could not place every value reliably; enter this row "
                                             "from the manual"})
-                if "column_ambiguous" in row["flags"]:
+                if set(row["flags"]) & (UNCERTAIN_ROW_FLAGS - {"column_by_order"}):
                     continue
             by_order = "column_by_order" in row["flags"]
             for column, period in PERIODS.items():

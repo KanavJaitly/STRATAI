@@ -67,7 +67,7 @@ export function Section({ title, children, actions }: { title: string; children:
 
 /** Shown in place of write controls when this browser cannot write, with the reason. */
 export function WriteGate({ children }: { children: ReactNode }) {
-  const { access, canWrite, actor } = useSession()
+  const { access, canWrite, actor, accountWrites } = useSession()
   const { signedIn, role } = useAuth()
   // A signed-in member who is not an administrator cannot enter the platform write token (only the administrators'
   // session bar takes it), so the check is not asked for and the reason is said plainly. The API still refuses any
@@ -82,7 +82,11 @@ export function WriteGate({ children }: { children: ReactNode }) {
   let reason = 'Checking write access…'
   if (access && !access.writes_enabled) reason = 'Writes are disabled on this server: no write token is configured. '
     + 'This site is read-only. To add or change anything, run StratAI with HUMAN_INPUTS_WRITE_TOKEN set (see docs/DEPLOYMENT.md).'
-  else if (access && !access.token_accepted) reason = 'Enter a valid write token (top of the page) to make changes.'
+  else if (access && !access.token_accepted) reason = accountWrites
+    ? (access.auth_mode === 'session_and_token'
+      ? 'Sign in as an administrator and enter the write token (top of the page) to make changes.'
+      : 'Sign in as an administrator to make changes: writes are authorized by your account.')
+    : 'Enter a valid write token (top of the page) to make changes.'
   else if (access && !actor.trim()) reason = 'Enter your name (top of the page): every change records who made it.'
   else if (!access) reason = 'The API is unreachable, so changes cannot be made.'
   return <p className="notice notice-info">{reason}</p>

@@ -7,7 +7,8 @@ import { Link } from 'react-router-dom'
 
 import { api, ApiRequestError } from '../api/client'
 import type {
-  GameSpecWorksheet, RevisionComparison, RuleDetail, ScoringTable, SearchAnswer, SeasonDocument, StructureSummary,
+  GameSpecWorksheet, OcrStage, RevisionComparison, RuleDetail, ScoringTable, SearchAnswer, SeasonDocument,
+  StructureSummary,
 } from '../api/managerTypes'
 import type { Manual } from '../api/types'
 import { ErrorNotice, LoadState, StateBadge, WriteGate, useAction, useLoad } from '../components/common'
@@ -66,6 +67,7 @@ export function StructurePanel({ manual }: { manual: Manual }) {
   return (
     <div>
       <p className="notice notice-warn small">{UNVERIFIED_NOTE}</p>
+      {data.ocr_stage && <OcrStatus manualId={manual.id} stage={data.ocr_stage} onChanged={() => void summary.reload()} />}
       <p className="small">
         Document: {data.document.document_type.replace('_', ' ')} · version{' '}
         <strong>{data.document.version ?? 'not stated as one version'}</strong>
@@ -210,8 +212,8 @@ function ChecksView({ manual, summary }: { manual: Manual; summary: StructureSum
           {summary.rule_check.problems.length > 0 && <> · {summary.rule_check.problems.length} problems:{' '}
             {summary.rule_check.problems.slice(0, 10).map((p) => `${p.rule_id} (${p.problem})`).join(', ')}</>}.</p>
       )}
-      <p className="small">Image-only pages: {summary.ocr.image_only_pages.join(', ') || 'none'} · OCR {summary.ocr.status}
-        {summary.ocr.note && <> — {summary.ocr.note}</>}</p>
+      <p className="small">Pages without text: blank {summary.ocr.blank_pages?.join(', ') || 'none'} (nothing to read) ·
+        image-only {summary.ocr.image_only_pages.join(', ') || 'none'}.</p>
     </div>
   )
 }
@@ -273,6 +275,45 @@ export function ManualSearch({ season }: { season: number }) {
   )
 }
 
+const OCR_LABELS: Record<string, string> = {
+  ocr_unavailable: 'image-only, no OCR engine installed', not_run: 'image-only, OCR not run yet',
+  running: 'image-only, OCR running', ocr_applied: 'image-only, OCR found no text',
+}
+
+export function OcrStatus({ manualId, stage, onChanged }: { manualId: number; stage: OcrStage; onChanged: () => void }) {
+  const run = useAction()
+  useEffect(() => { // OCR runs after the response: poll until it finishes
+    if (stage.status !== 'running') return undefined
+    const timer = window.setInterval(onChanged, 3000)
+    return () => window.clearInterval(timer)
+  }, [stage.status, onChanged])
+  const figures = stage.status === 'ocr_applied'
+    ? `${stage.figures_read} figures read (${stage.figures_with_text} with text)${stage.complete ? '' : ', not all yet'}`
+    : null
+  const label = stage.status === 'ocr_applied' ? (stage.complete ? 'read' : 'partly read')
+    : stage.status === 'running' ? 'running…' : stage.status === 'ocr_unavailable' ? 'no OCR engine installed'
+      : 'not run yet'
+  return (
+    <div className="small" aria-label="OCR">
+      <p>OCR (unverified text from images): <strong>{label}</strong>
+        {figures && <> · {figures}</>}
+        {stage.status === 'ocr_applied' && stage.image_only_pages.some((n) => !stage.unprocessed_pages.includes(n)) && (
+          <> · image-only pages read: {stage.image_only_pages.filter((n) => !stage.unprocessed_pages.includes(n)).join(', ')}</>
+        )}
+        {stage.unprocessed_pages.length > 0 && <> · <strong>pages not searchable: {stage.unprocessed_pages.join(', ')}</strong></>}
+        {stage.blank_pages.length > 0 && <> · blank pages {stage.blank_pages.join(', ')} (nothing to read)</>}</p>
+      {!stage.complete && stage.status !== 'running' && stage.status !== 'ocr_unavailable' && (
+        <WriteGate>
+          <button type="button" className="secondary" disabled={run.busy}
+            onClick={() => void run.run(async () => { await api.ocrManual(manualId); onChanged() })}>
+            {stage.status === 'ocr_applied' ? 'Finish reading with OCR' : 'Read images with OCR'}</button>
+        </WriteGate>
+      )}
+      <ErrorNotice error={run.error} />
+    </div>
+  )
+}
+
 function CoverageNotice({ answer }: { answer: SearchAnswer }) {
   const coverage = answer.coverage
   if (!coverage) return null
@@ -280,7 +321,7 @@ function CoverageNotice({ answer }: { answer: SearchAnswer }) {
   return (
     <p className="notice notice-warn small" role="status" aria-label="Search coverage">Not every page was searched:{' '}
       {coverage.unsearchable_pages.map((d) => `${d.filename} pages ${d.pages.join(', ')} (${
-        d.ocr_status === 'ocr_unavailable' ? 'image-only, no OCR engine installed' : d.ocr_status})`).join('; ')}.{' '}
+        OCR_LABELS[d.ocr_status] ?? d.ocr_status})`).join('; ')}.{' '}
       {coverage.note}</p>
   )
 }

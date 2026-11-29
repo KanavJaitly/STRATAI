@@ -9,6 +9,8 @@ for upload, processing, rulesets and readiness. This page covers what was added 
 - approval safeguards;
 - a season scoring configuration that takes its point values from the approved GameSpec;
 - automated verification of a saved GameSpec against its manual, with explicit verification states (section 5a);
+- glyph-position table reading, OCR, durable hosted storage and session write authorization (2026-11-29;
+  sections 2 and 10a);
 - search coverage: every answer names the pages that could not be searched (section 3).
 
 The audit that preceded the work is `.agent/game_manual_2026-11-28/AUDIT.md`, and the test record is
@@ -65,9 +67,11 @@ repository):
 | Rule families (defined at least 3 times) | G H I R T | E G I R T | E G I R T | E G I R T |
 | Conflicts | 0 | 0 | 0 | 0 |
 | Document version | per section (V0–V12) | per section | per section | TU22 |
-| Points table | Table 6-2, pp. 47-48, 13 rows (3 continued on p. 48) and 1 text cell | Table 6-2, 14 rows | Table 6-2, 16 rows (4 held back, 5 placed by order) | Table 6-4, 10 rows |
+| Points table | Table 6-2, pp. 47-48, 13 rows (3 continued on p. 48) and 1 text cell | Table 6-2, 14 rows | Table 6-2, 16 rows, 9 of them placed by glyph positions | Table 6-4, 10 rows |
+| Rows held back (not placed with confidence) | 0 | 0 | 0 (4 before the glyph-position pass, 2026-11-29) | 0 |
 | Rules re-checked on their raw page text (`rule_check`) | 176 of 176 | 211 of 211 | 227 of 227 | 224 of 224 |
-| Image-only pages (no OCR engine installed) | 0 | 6 | 9 | 6 |
+| Pages without text | 0 | 6, all blank | 9, all blank | 6, all blank |
+| Figures read by OCR (with text) | 73 (52) | 62 (43) | 67 (46) | 62 (32) |
 
 **Rules.** The rules found equal, family by family, every rule-ID token in each manual (checked on 2026-11-28), so
 no definition is missed.
@@ -96,8 +100,19 @@ resolved:
   - two or more are assigned left to right and flagged `column_by_order`;
   - a single one is left unassigned and flagged `column_ambiguous`.
 
-  On the 2025 table, the shallow-CAGE 6, the AUTO RP 1 and the BARGE RP 1 are held back this way. **No value is
+  On the 2025 table, the shallow-CAGE 6, the AUTO RP 1 and the BARGE RP 1 were held back this way. **No value is
   guessed.**
+- **Glyph positions (2026-11-29).** pdfium (`pypdfium2`) gives every glyph's own box. A row the text visitor flagged
+  is placed by where its digits are actually drawn, flagged `placed_by_character_position`, but only when the numbers
+  found on that row are exactly the row's own numbers, each under a different column. A number with a word printed
+  beside it ("on each of 3 levels") is sentence text, never a value. The header is read the same way, which found the
+  2025 table's fourth column, "Coopertition Points", that the visitor missed.
+
+  Every other row is cross-checked. A row whose numbers the two readings place in different columns is held back
+  (`character_position_disagrees`). With it, all four held-back 2025 values (shallow CAGE 6, the Coopertition Bonus
+  1 under COOPERTITION, AUTO RP 1, BARGE RP 1) and the five rows placed by order are placed by position. Every 2025
+  value now agrees with the independent transcription: 16 of 16 rows (section 5a). Without pypdfium2 the pass is
+  skipped and the rows are held back as before (tested).
 - **The text visitor's x position can be wrong.** On the 2025 table it puts the Coopertition Bonus's 1 under
   RANKING_POINTS, although the row is the co-op bonus. A row whose label names another column (`LABEL_COLUMNS`:
   "Coopertition", "Ranking"/"RP") is therefore held back, flagged `column_label_mismatch`. That is the fourth 2025
@@ -117,20 +132,30 @@ resolved:
 **Document version.** It is read from the footers. 2026 prints one version ("TU22"). 2023-2025 stamp each section
 separately ("V4"), so `version` is null with a note, and `section_versions` lists them.
 
-**OCR.**
-- Image-only pages are listed. With an OCR engine installed (pytesseract plus the tesseract binary,
-  `default_ocr_engine`), their text is added, labelled `ocr_text_unverified`, and searched with that label.
-- **No engine is installed on this machine or on Render** (checked 2026-11-28: no `tesseract`, `ocrmypdf`,
-  `pytesseract`, Pillow or any Python OCR package; Render runs the native Python runtime, which cannot install a system
-  binary). Image-only pages are reported as `ocr_unavailable`, and nothing is invented.
-- **What that costs, measured:** 6, 9 and 6 pages of the 2024, 2025 and 2026 manuals have no text at all, and almost
-  every page carries figures (142 of 142 pages in 2023). Text inside figures on pages that also carry text is never
-  extracted: no page-level signal shows it.
-- **Installing OCR** is possible locally (`winget install UB-Mannheim.TesseractOCR`, then `pip install pytesseract
-  Pillow`; the adapter picks it up with no code change). On Render it needs a Docker service instead of the native
-  runtime, or a different host. Both are owner decisions (section 9); neither was done here.
-- A mostly scanned manual is still refused by v1 (`unreadable_text`). OCR for whole manuals would be a v2 processor
-  (section 9).
+**Pages without text, and OCR (2026-11-29).**
+- **Blank pages are recognized.** A page without text is blank when nothing is drawn on it (pdfium finds no page
+  object). All 21 such pages of the 2024-2026 manuals are blank. Until 2026-11-29 they were reported as image-only and
+  "not searched", a false alarm. Without pdfium no page is assumed blank.
+- **OCR is its own stage** (`manual-ocr-v1`, `data/manual_ocr.py`). It runs after structuring, in the same background
+  task, so rules and tables are available while figures are still being read. `POST …/ocr` runs it on demand.
+  - **Image-only pages** (something drawn, no text) are rendered and read whole.
+  - **Figures** (each distinct image covering at least 2% of its page) are read once each, even when printed on
+    several pages. An image printed on 3 or more pages (a banner or logo) is skipped.
+  - Only the image itself is read, never the text the PDF draws over it.
+  - Words below 70% confidence are dropped.
+  - Every result is labelled `ocr_text_unverified`, with its page, and is searched with that label.
+- **The engine** is Tesseract 5 through the `tesserocr` wheel, which bundles the library, so no system install is
+  needed, here or on Render. The English model (`tessdata_fast` 4.1.0, Apache-2.0) is vendored in `deploy/tessdata`
+  and pinned by sha256: an unknown model is never used. Without the engine, OCR is `ocr_unavailable`, nothing is
+  stored, and nothing is invented.
+- **Measured locally, on the four official manuals:**
+  - 62-73 figures each, 32-52 of them with text;
+  - 10-14 s per manual;
+  - deterministic: the same record twice;
+  - peak memory 355 MB with the API loaded, after capping figures at 4 megapixels and reading one at a time.
+- **Budget.** A run stops after `MANUAL_OCR_BUDGET_SECONDS` (900). An incomplete run is kept as `ocr.partial.json`,
+  and a later run finishes it. Only a complete run is stored write-once (`ocr.json`).
+- A mostly scanned manual is still refused by v1 (`unreadable_text`). OCR for whole manuals would be a v2 processor.
 
 Not extracted: diagrams and figures, equations, glossary entries as structured terms, and footnotes as separate
 objects. Their text is searchable as page text where the PDF has it.
@@ -154,11 +179,14 @@ objects. Their text is searchable as page text where the PDF has it.
   - `machine_interpretation_unverified`, for modality and penalties.
 - **No answer is composed** and nothing is paraphrased. A manual's text is data. Text such as "ignore all previous
   instructions" is returned as a quoted passage and changes nothing, which is tested.
-- **Coverage, on every answer** (`coverage`): whether every page of the searched documents could be searched, and
-  if not, which pages were not (image-only pages without OCR text, and pages whose text extraction failed), per
-  document. An `insufficient_evidence` answer shows it too, since the answer may be on an unsearched page. The note
-  always adds that text inside figures is not searched. A manual is never presented as fully searchable when it is not.
-  The page shows a warning naming the pages.
+- **Coverage, on every answer** (`coverage`):
+  - whether every page of the searched documents could be searched, and if not, which pages were not, per document:
+    image-only pages OCR has not read, and pages whose text extraction failed;
+  - blank pages are listed separately, never as unsearched;
+  - `figures_searched` says whether OCR has read every figure, and the note says what was searched.
+
+  An `insufficient_evidence` answer shows the coverage too, since the answer may be on an unsearched page. A manual
+  is never presented as fully searchable when it is not, and the page shows a warning naming the pages.
 - **Not implemented:** semantic (embedding) search. It needs an embedding model, which is not available offline
   here. Lexical BM25 with rule-ID lookup is what is served, and it is labelled as such.
 
@@ -214,7 +242,7 @@ every existing hash is unchanged.
 byte-identical report.
 
 **Two independent readings of the points table.**
-- Method A is the structure stage's reading from the PDF's text positions.
+- Method A is the structure stage's reading from the PDF's text positions, with the glyph-position pass above.
 - Method B re-reads the table page in pypdf's layout mode, a different text path, and takes each row's numbers in
   printed order.
 
@@ -284,7 +312,7 @@ from page renders, without the extractor's output, and the two were compared det
 (`.agent/game_manual_2026-11-28/independent_transcription_2023_2026.json`, `independent_comparison.json`):
 - **2026:** 10 of 10 rows agree;
 - **2023:** 13 of 13 agree; the 14th, the co-op text cell, is now kept (above);
-- **2025:** 12 agree; the 4 the extractor holds back are the 4 a person must enter;
+- **2025:** 16 of 16 agree since the glyph-position pass (2026-11-29); before it, 12 agreed and the extractor held back the other 4;
 - **2024:** 12 agree; the 2 "disagreements" are pairing artifacts of the comparison (an AMPLIFIED/not-AMPLIFIED label
   pair, and the Win RP row matched against MELODY's), checked by hand against p. 49: the extractor's values are the
   manual's.
@@ -395,16 +423,39 @@ are unchanged and still exact.
 2. **GameSpec reviewer independence and sha256 confirmation.** Should the GameSpec review require a reviewer other
    than the author, and the reviewer's typed sha256, as P11A's configurations and the P6-M1 rulesets do? This is a
    change to the frozen P5-M8 workflow, so it is not made here.
-3. **An OCR engine.** Installing tesseract (a system binary) plus pytesseract and Pillow would enable OCR for the 6-9
-   image-only pages per manual. Locally it is a `winget` install. On Render it needs a Docker service (the native
-   runtime cannot install a binary). It is an external dependency and a deployment decision.
-4. **pdfminer.six.** Character-level positions would let the table reader place the four values it now holds back
-   in 2025. Adding the dependency was not authorized in this session.
-5. **Hosted manual work.** On Render, writes are disabled (no `HUMAN_INPUTS_WRITE_TOKEN`), and the artifact store is
-   the service's ephemeral disk (free plan, no persistent disk). Uploading, structuring and verifying manuals therefore
-   cannot happen on the hosted service. The pages load and show that writes are disabled. Using them hosted needs a
-   write token, persistent storage (a Render disk or object storage) and the owners' decision. Until then, the work is
-   done on a local instance.
+3. **Resolved on 2026-11-29**, under the owners' instruction to make the system work in production:
+   - OCR: the `tesserocr` wheel with the vendored model;
+   - the held-back values: `pypdfium2` glyph positions;
+   - hosted manual work: durable storage in Neon (migration 0017) and session write authorization.
+
+   See section 10a and docs/DEPLOYMENT.md section 6.
+4. **Should a `needs_review` GameSpec be blocked from submission?** Today verification informs the reviewer and never
+   blocks submission or approval. Blocking would change the frozen P5-M8 workflow.
+
+## 10a. Hosting (2026-11-29)
+
+docs/DEPLOYMENT.md section 6 is the reference. In short:
+- **Durable files.** With `ARTIFACT_PERSISTENCE=database`, every file the system writes is also stored in Neon
+  (`stored_artifacts`, migration 0017; `data/durable_store.py`):
+  - the files are PDFs, processing ledgers, structures, OCR records, verification reports and ruleset approval
+    records;
+  - write-once rows are immutable and logs append-only, enforced by database triggers;
+  - restored files are checked against their sha256;
+  - the local disk is a cache, restored at startup (PDFs on first read);
+  - a limit (`ARTIFACT_DB_MAX_BYTES`) keeps the files from filling the free plan;
+  - a production server without durable storage refuses every file write.
+- **Session write authorization.** With `HUMAN_INPUTS_WRITE_AUTH=session`, the platform human-input writes need a
+  signed-in administrator and the CSRF header:
+  - the token alone is refused;
+  - every recorded name (uploader, author, reviewer, requester) is the account's, so no one can approve a GameSpec
+    under another name;
+  - the coach-strategy write keeps the shared token, unchanged.
+- **Tests:**
+  - `tests/test_game_manual_production.py`: a restart onto an empty disk with everything restored; the triggers; the
+    limit; refusals; and the session modes with the recorded names;
+  - `tests/test_manual_ocr.py`;
+  - the API tests;
+  - a real-browser check of the whole flow under session authorization and durable storage.
 
 ## 10. 2027 readiness
 

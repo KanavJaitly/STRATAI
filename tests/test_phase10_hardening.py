@@ -221,7 +221,7 @@ def test_the_manual_upload_stores_off_the_event_loop(monkeypatch):
 
     monkeypatch.setattr(route.hi, "store_manual", store)
     app = create_app(Settings(api_prefix=""))
-    app.dependency_overrides[route.require_writer] = lambda: None
+    app.dependency_overrides[route.require_platform_writer] = lambda: route.Writer()
     app.dependency_overrides[get_database] = lambda: None
     with TestClient(app) as test_client:
         response = test_client.post("/human-inputs/game-manuals", content=b"%PDF-1.7",
