@@ -1,0 +1,99 @@
+{
+  "_method": "Pages rendered to PNG with the Windows built-in Windows.Data.Pdf API (no install) and read visually; cross-checked against xpdf pdftotext -layout output for exact wording and dash characters. Nothing in the StratAI repository was read or run.",
+  "2023": {
+    "table": "6-2",
+    "title": "Table 6-2 CHARGED UP points",
+    "page": 47,
+    "continues_to_page": 48,
+    "columns": ["AUTO", "TELEOP", "QUAL", "PLAYOFF"],
+    "printed_headers": {"group": "Award", "label": "Awarded for...", "AUTO": "AUTO", "TELEOP": "TELEOP", "QUAL": "Qual.", "PLAYOFF": "Playoff"},
+    "rows": [
+      {"group": "MOBILITY", "label": "each ROBOT whose BUMPERS have completely left its COMMUNITY at any point during AUTO", "values": {"AUTO": 3, "TELEOP": null, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "GAME PIECES", "label": "scored on a bottom ROW", "values": {"AUTO": 3, "TELEOP": 2, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "GAME PIECES", "label": "scored on a middle ROW", "values": {"AUTO": 4, "TELEOP": 3, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "GAME PIECES", "label": "scored on a top ROW", "values": {"AUTO": 6, "TELEOP": 5, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "LINK", "label": "3 adjacent NODES in a ROW contain scored GAME PIECES.", "values": {"AUTO": null, "TELEOP": 5, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "DOCKED and not ENGAGED", "label": "Each ROBOT (1 ROBOT max in AUTO)", "values": {"AUTO": 8, "TELEOP": 6, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "DOCKED and ENGAGED", "label": "Each ROBOT (1 ROBOT max in AUTO)", "values": {"AUTO": 12, "TELEOP": 10, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "PARK", "label": "Each ROBOT whose BUMPERS are completely contained within its COMMUNITY but does not meet the criteria for DOCKED.", "values": {"AUTO": null, "TELEOP": 2, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "SUPERCHARGED NODE", "label": "each SUPERCHARGED NODE in a completed set of ALLIANCE GRIDS", "values": {"AUTO": null, "TELEOP": 3, "QUAL": null, "PLAYOFF": null}, "uncertain": false, "note": ""},
+      {"group": "SUSTAINABILITY BONUS", "label": "At least 6 LINKS scored.", "values": {"AUTO": null, "TELEOP": null, "QUAL": "1 Ranking Point", "PLAYOFF": null}, "uncertain": false, "note": "Qual. cell printed as '1 Ranking Point' on three lines."},
+      {"group": "COOPERTITION BONUS", "label": "At least 3 GAME PIECES scored on each ALLIANCE'S CO-OP GRID", "values": {"AUTO": null, "TELEOP": null, "QUAL": null, "PLAYOFF": null}, "merged_cell": {"columns": ["AUTO", "TELEOP", "QUAL", "PLAYOFF"], "text": "The SUSTAINABILITY BONUS threshold is reduced to 5 LINKS for both ALLIANCES"}, "uncertain": false, "note": "Page 48. No numeric value: a single merged cell spanning AUTO through Playoff carries the text in merged_cell. Label printed with a curly apostrophe (ALLIANCE’S)."},
+      {"group": "ACTIVATION BONUS", "label": "At least 26 total CHARGE STATION points earned in AUTO and/or ENDGAME.", "values": {"AUTO": null, "TELEOP": null, "QUAL": "1 Ranking Point", "PLAYOFF": null}, "uncertain": false, "note": "Page 48."},
+      {"group": "Tie", "label": "Completing a MATCH with the same number of MATCH points as your opponent.", "values": {"AUTO": null, "TELEOP": null, "QUAL": "1 Ranking Point", "PLAYOFF": null}, "uncertain": false, "note": "Page 48."},
+      {"group": "Win", "label": "Completing a MATCH with more MATCH points than your opponent.", "values": {"AUTO": null, "TELEOP": null, "QUAL": "2 Ranking Points", "PLAYOFF": null}, "uncertain": false, "note": "Page 48."}
+    ],
+    "text_after_table": "An ALLIANCE can earn up to 4 Ranking Points (RP) per Qualification MATCH, as described in Table 6-2. There are no Ranking Points in Playoff MATCHES."
+  },
+  "2024": {
+    "table": "6-2",
+    "title": "Table 6-2 CRESCENDO point values",
+    "page": 49,
+    "columns": ["AUTO", "TELEOP", "RANKING_POINTS", "COOPERTITION"],
+    "printed_headers": {"AUTO": "MATCH points / AUTO", "TELEOP": "MATCH points / TELEOP", "RANKING_POINTS": "Ranking Points", "COOPERTITION": "Coopertition Points"},
+    "rows": [
+      {"group": null, "label": "LEAVE", "values": {"AUTO": 2, "TELEOP": null, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": "LEAVE spans the group and label columns."},
+      {"group": "NOTES", "label": "AMP NOTE", "values": {"AUTO": 2, "TELEOP": 1, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "NOTES", "label": "SPEAKER NOTE (not AMPLIFIED)", "values": {"AUTO": 5, "TELEOP": 2, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "NOTES", "label": "SPEAKER NOTE (AMPLIFIED)", "values": {"AUTO": null, "TELEOP": 5, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": "AUTO is part of one empty merged cell covering this row and all STAGE rows."},
+      {"group": "STAGE", "label": "PARK", "values": {"AUTO": null, "TELEOP": 1, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "STAGE", "label": "ONSTAGE (not SPOTLIT)", "values": {"AUTO": null, "TELEOP": 3, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "STAGE", "label": "ONSTAGE (SPOTLIT)", "values": {"AUTO": null, "TELEOP": 4, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "STAGE", "label": "HARMONY", "values": {"AUTO": null, "TELEOP": 2, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "STAGE", "label": "NOTE in TRAP (max. 1/TRAP)", "values": {"AUTO": null, "TELEOP": 5, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": null, "label": "Coopertition Bonus", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": null, "COOPERTITION": 1}, "uncertain": false, "note": "The label cell spans from the left edge through the Ranking Points column; 1 is in the Coopertition Points column."},
+      {"group": "MELODY", "label": "at least • 18 (15 if Coopertition Bonus) AMP & SPEAKER NOTES* for Regional & District level events or • 21 (18 if Coopertition Bonus) AMP & SPEAKER NOTES for District Championship events, or • 25 (21 if Coopertition Bonus) AMP & SPEAKER NOTES for the FIRST Championship", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1, "COOPERTITION": null}, "uncertain": false, "note": "Description is printed as 'at least' followed by three bullets; the description cell spans the AUTO and TELEOP columns."},
+      {"group": "ENSEMBLE", "label": "At least 10 STAGE points and at least 2 ONSTAGE ROBOTS*", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "Tie", "label": "completing a MATCH with the same number of MATCH points as your opponent", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "Win", "label": "completing a MATCH with more MATCH points than your opponent", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 2, "COOPERTITION": null}, "uncertain": false, "note": ""}
+    ],
+    "footnote": "*For District Championship and/or FIRST Championship events, the MELODY and ENSEMBLE requirements may increase."
+  },
+  "2025": {
+    "table": "6-2",
+    "title": "Table 6-2 REEFSCAPE point values",
+    "page": 50,
+    "columns": ["AUTO", "TELEOP", "RANKING_POINTS", "COOPERTITION"],
+    "printed_headers": {"AUTO": "MATCH points / AUTO", "TELEOP": "MATCH points / TELEOP", "RANKING_POINTS": "Ranking Points", "COOPERTITION": "Coopertition Points"},
+    "rows": [
+      {"group": null, "label": "LEAVE", "values": {"AUTO": 3, "TELEOP": null, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": "LEAVE spans the group and label columns."},
+      {"group": "CORAL", "label": "CORAL scored in trough (L1)", "values": {"AUTO": 3, "TELEOP": 2, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "CORAL", "label": "CORAL scored on L2 BRANCH", "values": {"AUTO": 4, "TELEOP": 3, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "CORAL", "label": "CORAL scored on L3 BRANCH", "values": {"AUTO": 6, "TELEOP": 4, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "CORAL", "label": "CORAL scored on L4 BRANCH", "values": {"AUTO": 7, "TELEOP": 5, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "ALGAE", "label": "scored in PROCESSOR", "values": {"AUTO": 6, "TELEOP": 6, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "ALGAE", "label": "scored in NET", "values": {"AUTO": 4, "TELEOP": 4, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "BARGE", "label": "PARK in the BARGE ZONE", "values": {"AUTO": null, "TELEOP": 2, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": "AUTO is one empty merged cell covering all three BARGE rows."},
+      {"group": "BARGE", "label": "off-the-ground via shallow CAGE", "values": {"AUTO": null, "TELEOP": 6, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "BARGE", "label": "off-the-ground via deep CAGE", "values": {"AUTO": null, "TELEOP": 12, "RANKING_POINTS": null, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": null, "label": "Coopertition Bonus – at least 2 ALGAE scored in each PROCESSOR", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": null, "COOPERTITION": 1}, "uncertain": false, "note": "Printed with an en dash after 'Coopertition Bonus'; the label spans through the TELEOP column; Ranking Points cell is empty."},
+      {"group": null, "label": "AUTO RP - all non-BYPASSED ROBOTS LEAVE and at least 1 CORAL scored in AUTO", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1, "COOPERTITION": null}, "uncertain": false, "note": "Hyphen, not en dash."},
+      {"group": null, "label": "*CORAL RP - If at least 7 CORAL scored on each level. If Coopertition achieved, at least 7 CORAL must be scored on each of 3 levels.", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1, "COOPERTITION": null}, "uncertain": false, "note": "Printed as two paragraphs."},
+      {"group": null, "label": "*BARGE RP - at least 16 BARGE points are scored", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "Win", "label": "completing a MATCH with more MATCH points than your opponent", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 3, "COOPERTITION": null}, "uncertain": false, "note": ""},
+      {"group": "Tie", "label": "completing a MATCH with the same number of MATCH points as your opponent", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1, "COOPERTITION": null}, "uncertain": false, "note": ""}
+    ],
+    "footnote": "*For District Championship and/or FIRST Championship events, the CORAL or BARGE RP requirement may increase."
+  },
+  "2026": {
+    "table": "6-4",
+    "title": "Table 6-4 REBUILT point values",
+    "page": 47,
+    "columns": ["AUTO", "TELEOP", "RANKING_POINTS"],
+    "printed_headers": {"AUTO": "MATCH points / AUTO", "TELEOP": "MATCH points / TELEOP", "RANKING_POINTS": "Ranking Points"},
+    "rows": [
+      {"group": "FUEL", "label": "FUEL scored in an active HUB", "values": {"AUTO": 1, "TELEOP": 1, "RANKING_POINTS": null}, "uncertain": false, "note": ""},
+      {"group": "FUEL", "label": "FUEL scored in an inactive HUB", "values": {"AUTO": "-", "TELEOP": "-", "RANKING_POINTS": null}, "uncertain": false, "note": ""},
+      {"group": "TOWER", "label": "Each ROBOT at LEVEL 1 (2 ROBOTS max in AUTO)", "values": {"AUTO": 15, "TELEOP": 10, "RANKING_POINTS": null}, "uncertain": false, "note": ""},
+      {"group": "TOWER", "label": "Each ROBOT at LEVEL 2", "values": {"AUTO": "-", "TELEOP": 20, "RANKING_POINTS": null}, "uncertain": false, "note": "AUTO: a single merged cell covering the LEVEL 2 and LEVEL 3 rows, with one '-' printed (vertically between them)."},
+      {"group": "TOWER", "label": "Each ROBOT at LEVEL 3", "values": {"AUTO": "-", "TELEOP": 30, "RANKING_POINTS": null}, "uncertain": false, "note": "AUTO: same merged '-' cell as LEVEL 2; the dash is printed once for both rows."},
+      {"group": null, "label": "*ENERGIZED RP – The amount of FUEL scored in an active HUB is at or above threshold.", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1}, "uncertain": false, "note": "En dash. Label spans through the TELEOP column."},
+      {"group": null, "label": "*SUPERCHARGED RP – The amount of FUEL scored in an active HUB is at or above threshold.", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1}, "uncertain": false, "note": "En dash."},
+      {"group": null, "label": "*TRAVERSAL RP – The amount of TOWER points scored during the MATCH is at or above threshold.", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1}, "uncertain": false, "note": "En dash."},
+      {"group": "Win", "label": "completing a MATCH with more MATCH points than your opponent", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 3}, "uncertain": false, "note": ""},
+      {"group": "Tie", "label": "completing a MATCH with the same number of MATCH points as your opponent", "values": {"AUTO": null, "TELEOP": null, "RANKING_POINTS": 1}, "uncertain": false, "note": ""}
+    ],
+    "footnote": "*See Table 6-5 for threshold values. For District Championship and/or FIRST Championship events, the BONUS RP (ENERGIZED RP, SUPERCHARGED RP, and TRAVERSAL RP) requirement thresholds may increase. (page 48)",
+    "related_table_not_requested": {"table": "6-5", "title": "Table 6-5: REBUILT BONUS RP thresholds", "page": 48, "rows": {"ENERGIZED RP": {"Regional/District Events": 100, "District Championships": 240, "FIRST Championship": 360}, "SUPERCHARGED RP": {"Regional/District Events": 360, "District Championships": 360, "FIRST Championship": 500}, "TRAVERSAL RP": {"Regional/District Events": 50, "District Championships": 50, "FIRST Championship": 50}}, "box_note": "BONUS RP thresholds for District Championships and FIRST Championship will be announced in Team Updates."}
+  }
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { api } from '../api/client'
+import type { SpecVerification, VerificationItem, VerificationState } from '../api/managerTypes'
 import type { Manual, SpecState, SpecVersion } from '../api/types'
 import {
   ErrorNotice, LoadState, Section, Sha, StateBadge, SuccessNotice, When, WriteGate, useAction, useLoad,
@@ -100,6 +101,15 @@ function SpecEditor({ season, manuals, base, onSaved }: {
   const set = (patch: Partial<SpecForm>) => setForm((f) => ({ ...f, ...patch }))
   const elementIds = form.field_elements.map((e) => e.element_id).filter(Boolean)
 
+  const [prefill, setPrefill] = useState<string | null>(null)
+  const fillFromWorksheet = () => action.run(async () => {
+    const sheet = await api.gameSpecWorksheet(Number(manualId))
+    setForm(fromSpecJson(sheet.spec_json as SpecVersion['spec_json']))
+    setPrefill(`Filled from manual #${manualId}'s worksheet: ${sheet.markers} values are marked UNVERIFIED and ` +
+      `${sheet.needs_attention.length} rows need attention. Check every value on its cited page and replace each ` +
+      'marker before submitting; a spec with a marker left cannot be submitted or approved.')
+  })
+
   const save = () => action.run(async () => {
     const saved = await api.saveSpec(season, {
       spec_json: toSpecJson(form), created_by: actor, manual_id: manualId ? Number(manualId) : null,
@@ -125,10 +135,15 @@ function SpecEditor({ season, manuals, base, onSaved }: {
             {manuals.map((m) => <option key={m.id} value={m.id}>#{m.id} {m.filename}</option>)}
           </select>
         </label>
+        {manualId && (
+          <button type="button" className="secondary" disabled={action.busy}
+            onClick={() => void fillFromWorksheet()}>Fill from this manual's worksheet</button>
+        )}
         <label>Auto (s)<input value={form.auto_seconds} inputMode="numeric" onChange={(e) => set({ auto_seconds: e.target.value })} aria-label="Auto seconds" /></label>
         <label>Teleop incl. endgame (s)<input value={form.teleop_seconds} inputMode="numeric" onChange={(e) => set({ teleop_seconds: e.target.value })} aria-label="Teleop seconds" /></label>
         <label>Endgame (s)<input value={form.endgame_seconds} inputMode="numeric" onChange={(e) => set({ endgame_seconds: e.target.value })} aria-label="Endgame seconds" /></label>
       </div>
+      {prefill && <p className="notice notice-warn small" role="status">{prefill}</p>}
       <datalist id="element-ids">{elementIds.map((id) => <option key={id} value={id} />)}</datalist>
       <RowsEditor<ElementRow> label="Field elements" rows={form.field_elements} newRow={emptyElement}
         onChange={(rows) => set({ field_elements: rows })}
@@ -214,6 +229,90 @@ function VersionDetail({ spec, onChanged, onEdit }: { spec: SpecVersion; onChang
       </WriteGate>
       <ErrorNotice error={action.error} />
       <SuccessNotice message={action.message} />
+      <VerificationPanel spec={spec} onChanged={onChanged} />
+    </div>
+  )
+}
+
+const STATE_TONE: Record<VerificationState, string> = {
+  draft: 'draft', machine_verified: 'computed', needs_review: 'incomplete', rejected: 'missing',
+  awaiting_review: 'awaiting_review', approved: 'approved', superseded: 'superseded',
+}
+const STATE_LABEL: Record<VerificationState, string> = {
+  draft: 'draft (not verified)', machine_verified: 'machine-verified (not approved)', needs_review: 'needs review',
+  rejected: 'returned by reviewer', awaiting_review: 'awaiting human review', approved: 'approved by a reviewer',
+  superseded: 'superseded',
+}
+
+export function VerificationBadge({ state }: { state: VerificationState }) {
+  return <StateBadge state={STATE_TONE[state]} label={STATE_LABEL[state]} />
+}
+
+function Items({ title, items, manualId }: { title: string; items: VerificationItem[]; manualId: number | null }) {
+  if (!items.length) return null
+  return (
+    <details open={title !== 'Verified'}>
+      <summary>{title} ({items.length})</summary>
+      <ul className="small">{items.map((item, i) => (
+        <li key={i}><code>{item.item}</code>
+          {item.spec !== undefined && <> · spec {String(item.spec)}</>}
+          {item.source !== undefined && <> · manual {String(item.source)}</>}
+          {item.value !== undefined && <> · {String(item.value)}</>}
+          {item.condition && <> · condition “{item.condition}”</>}
+          {typeof item.text_cell === 'string' && <> · printed as text “{item.text_cell}”</>}
+          {item.page && manualId && <> · <a href={`${api.manualFileUrl(manualId)}#page=${item.page}`} target="_blank"
+            rel="noreferrer">p. {item.page}</a></>}
+          {item.correction && <> · <strong>proposed correction: {String(item.correction.to)}</strong></>}
+          {item.note && <span className="muted"> — {item.note}</span>}</li>
+      ))}</ul>
+    </details>
+  )
+}
+
+function VerificationPanel({ spec, onChanged }: { spec: SpecVersion; onChanged: () => void }) {
+  const { actor } = useSession()
+  const data = useLoad<SpecVerification>(() => api.specVerification(spec.id), [spec.id])
+  const [correct, setCorrect] = useState(false)
+  const run = useAction()
+  const report = data.data?.report
+  return (
+    <div className="card" aria-label="Automated verification">
+      <h4>Automated verification {data.data && <VerificationBadge state={data.data.state} />}</h4>
+      <p className="small muted">Every machine-checkable value compared with the linked manual, by two independent
+        readings of its points table. Machine-verified is not approved: only a named reviewer approves a spec, and only
+        an approved spec is ever used for scoring.</p>
+      <LoadState loading={data.loading} error={data.error} />
+      {!spec.manual_id && <p className="notice notice-warn small">This version is not linked to a manual, so it cannot be
+        verified. Save a new version with “Entered from manual” set.</p>}
+      {spec.manual_id && (
+        <WriteGate>
+          <div className="actions">
+            <label className="check"><input type="checkbox" checked={correct} onChange={(e) => setCorrect(e.target.checked)} />
+              save unambiguous corrections as a new draft version</label>
+            <button type="button" className="secondary" disabled={run.busy}
+              onClick={() => void run.run(async () => {
+                const result = await api.verifySpec(spec.id, { requested_by: actor, apply_corrections: correct })
+                await data.reload()
+                onChanged() // the versions table's Verification column, and the corrected draft when one was saved
+                return result
+              }, 'Verification recorded.')}>Verify against the manual</button>
+          </div>
+        </WriteGate>
+      )}
+      <ErrorNotice error={run.error} />
+      <SuccessNotice message={run.message} />
+      {report && (
+        <>
+          <p className="small">Verified {report.counts.verified} · discrepancies {report.counts.discrepancies} · ambiguous{' '}
+            {report.counts.ambiguous} · missing {report.counts.missing} · interpretations for the reviewer{' '}
+            {report.counts.unsupported_interpretations}{report.markers_remaining && <> · <strong>markers remain</strong></>}</p>
+          <Items title="Discrepancies" items={report.discrepancies} manualId={spec.manual_id} />
+          <Items title="Ambiguous" items={report.ambiguous} manualId={spec.manual_id} />
+          <Items title="Missing information" items={report.missing} manualId={spec.manual_id} />
+          <Items title="Interpretations for the reviewer" items={report.unsupported_interpretations} manualId={spec.manual_id} />
+          <Items title="Verified" items={report.verified} manualId={spec.manual_id} />
+        </>
+      )}
     </div>
   )
 }
@@ -223,9 +322,13 @@ export function GameSpecPage() {
   const workflow = useLoad(() => api.workflow(season), [season])
   const manuals = useLoad(() => api.listManuals(season), [season])
   const specs = useLoad(() => api.listSpecs(season), [season])
+  const states = useLoad(() => api.specVerificationStates(season), [season])
+  const stateOf = new Map((states.data?.versions ?? []).map((v) => [v.spec_id, v.state]))
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<{ base: SpecVersion | null; key: number } | null>(null)
-  const reloadAll = async () => { await Promise.all([workflow.reload(), manuals.reload(), specs.reload()]) }
+  const reloadAll = async () => {
+    await Promise.all([workflow.reload(), manuals.reload(), specs.reload(), states.reload()])
+  }
   const current = specs.data?.find((s) => s.id === selected) ?? null
   const state = workflow.data?.spec_state
 
@@ -280,12 +383,13 @@ export function GameSpecPage() {
         {specs.data && specs.data.length === 0 && <p className="muted">No structured specification yet.</p>}
         {specs.data && specs.data.length > 0 && (
           <table className="grid">
-            <thead><tr><th>Version</th><th>Status</th><th>Complete</th><th>Entered by</th><th>Reviewed by</th><th>sha256</th><th /></tr></thead>
+            <thead><tr><th>Version</th><th>Status</th><th>Verification</th><th>Complete</th><th>Entered by</th><th>Reviewed by</th><th>sha256</th><th /></tr></thead>
             <tbody>
               {[...specs.data].reverse().map((s) => (
                 <tr key={s.id} className={s.id === selected ? 'selected' : ''}>
                   <td>{s.version}</td>
                   <td><StateBadge state={s.status} /></td>
+                  <td>{stateOf.has(s.id) ? <VerificationBadge state={stateOf.get(s.id)!} /> : <span className="muted">…</span>}</td>
                   <td>{s.complete ? 'yes' : `no (${s.validation_errors.length})`}</td>
                   <td>{s.created_by}</td>
                   <td>{s.reviewed_by ?? '—'}</td>

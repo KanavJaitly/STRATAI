@@ -320,9 +320,23 @@ levels (0–3), and notes for constraints.
     named, qualified reviewer, R1-R14, the full sha256, then the write-once R15 record);
   - review aids: `GET /human-inputs/ruleset-review-checklist`, `GET /human-inputs/seasons/{season}/ruleset-worksheet`;
   - `GET /human-inputs/seasons/{season}/readiness`.
+- Game manual structure, search and revisions (2026-11-28; `docs/game_manual_system.md`). Machine-extracted and
+  unverified: no LLM, nothing approved:
+  - structure: `POST /human-inputs/game-manuals/{manual_id}/structure` (write-once; it also runs automatically after
+    processing succeeds), `GET /human-inputs/game-manuals/{manual_id}/structure`;
+  - rules: `GET /human-inputs/game-manuals/{manual_id}/rules`, `GET /human-inputs/game-manuals/{manual_id}/rules/{rule_id}`;
+  - scoring tables: `GET /human-inputs/game-manuals/{manual_id}/scoring-tables`;
+  - the GameSpec worksheet (never saved): `GET /human-inputs/game-manuals/{manual_id}/game-spec-worksheet`;
+  - revisions: `GET /human-inputs/seasons/{season}/manual-documents`,
+    `GET /human-inputs/game-manuals/{old_id}/compare/{new_id}`;
+  - search, one season at a time, with citations: `GET /human-inputs/seasons/{season}/manual-search?q=`.
+  - automated GameSpec verification (never approves): `POST /human-inputs/specs/{spec_id}/verification`,
+    `GET /human-inputs/specs/{spec_id}/verification`, `GET /human-inputs/seasons/{season}/spec-verification`.
 
 **Error codes:** `invalid_input`, `not_found`, `invalid_state`, `conflict`, `prerequisite_missing`,
-`spec_incomplete`, `storage_integrity`, `writes_disabled`, `write_not_authorized`, `unsupported_media_type`.
+`spec_incomplete`, `storage_integrity`, `writes_disabled`, `write_not_authorized`, `unsupported_media_type`,
+`unverified_content` (a spec still holding a worksheet marker; 2026-11-28), and `not_processed`, `not_structured`,
+`structuring`, `wrong_season` (the structure routes).
 
 **The web app** (`frontend/`, React and TypeScript, Vite; see `frontend/README.md`) has four Phase 5 pages. The
 Manuals, Rulesets, Readiness and Explorer pages were added on 2026-10-12 (`docs/game_manual_manager.md`).

@@ -25,7 +25,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from ml.alliance.optimizer.config import ComponentRule, ConfigError, SeasonScoringConfig
+from ml.alliance.optimizer.config import ConfigError, ResolvedComponent, ResolvedScoring
 
 
 @dataclass(frozen=True)
@@ -83,7 +83,7 @@ def _p_at_least(mean: float, variance: float, threshold: float) -> float:
     return 1.0 - _cdf((threshold - mean) / math.sqrt(variance))
 
 
-def _component(rule: ComponentRule, parts: Sequence[tuple[float, float]]) -> tuple[float, float, float]:
+def _component(rule: ResolvedComponent, parts: Sequence[tuple[float, float]]) -> tuple[float, float, float]:
     """(expected value, mean of the counted sum, its variance) for one component from (mean, variance) per robot."""
     if rule.kind == "best_k":
         parts = sorted(parts, key=lambda p: p[0], reverse=True)[: rule.k]
@@ -95,7 +95,7 @@ def _component(rule: ComponentRule, parts: Sequence[tuple[float, float]]) -> tup
     return mean, mean, variance
 
 
-def _assignments(robots: Sequence[RobotProfile], config: SeasonScoringConfig):
+def _assignments(robots: Sequence[RobotProfile], config: ResolvedScoring):
     """Every way to put robots in roles they can play, within each role's limit (None = scoring normally)."""
     options = [[None, *[r.name for r in config.roles if r.name in robot.role_contributions]] for robot in robots]
     limits = {r.name: r.max_per_alliance for r in config.roles}
@@ -105,7 +105,7 @@ def _assignments(robots: Sequence[RobotProfile], config: SeasonScoringConfig):
             yield combo
 
 
-def evaluate_lineup(robots: Sequence[RobotProfile], config: SeasonScoringConfig) -> LineupValue:
+def evaluate_lineup(robots: Sequence[RobotProfile], config: ResolvedScoring) -> LineupValue:
     """The best value of these robots playing together, over every allowed role assignment."""
     if not robots:
         raise ConfigError("a lineup needs at least one robot")

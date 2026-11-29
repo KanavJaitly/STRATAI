@@ -94,6 +94,9 @@ describe('Phase 5 client on the shared core', () => {
     submitRuleset: () => api.submitRuleset(1),
     reviewRuleset: () => api.reviewRuleset(1, { reviewer: 'r', approve: false, note: 'n', reviewer_qualification: '',
       checklist: null, verified_sha256: '' }),
+    // Game manual structuring (2026-11-28): builds the write-once structure; the same guarantees.
+    structureManual: () => api.structureManual(1),
+    verifySpec: () => api.verifySpec(1, { requested_by: 'x', apply_corrections: false }),
   }
 
   it('covers every Phase 5 write operation', () => {

@@ -222,6 +222,17 @@ def _spec(cursor, spec_id: int) -> dict[str, Any]:
     return rows[0]
 
 
+def _refuse_unverified(spec: dict[str, Any]) -> None:
+    """A spec drafted from the machine-prefilled worksheet (data.game_spec_worksheet) carries a marker on every value a
+    person has not yet checked against the manual. Such a spec cannot go to review or be approved (2026-11-28; the
+    same rule the season-ruleset workflow applies to its carried values)."""
+    from data.game_spec_worksheet import MARKER, has_marker
+
+    if has_marker(spec["spec_json"]):
+        raise HumanInputError("unverified_content", f"the spec still contains '{MARKER}' markers: replace each with "
+                                                     "the manual section after checking the value against the manual")
+
+
 def submit_spec(database: Database, spec_id: int) -> dict[str, Any]:
     """draft -> awaiting_review, only when the spec is complete."""
     with database.cursor() as cursor:
@@ -231,6 +242,7 @@ def submit_spec(database: Database, spec_id: int) -> dict[str, Any]:
         if not spec["complete"]:
             raise HumanInputError("spec_incomplete", "an incomplete spec cannot go to review",
                                   spec["validation_errors"])
+        _refuse_unverified(spec)
         cursor.execute("UPDATE game_spec_versions SET status = 'awaiting_review', submitted_at = %s WHERE id = %s "
                        "RETURNING *", (_now(), spec_id))
         return _rows(cursor)[0]
@@ -251,6 +263,7 @@ def review_spec(database: Database, spec_id: int, *, reviewer: str, approve: boo
             cursor.execute("UPDATE game_spec_versions SET status = 'draft', reviewed_by = %s, reviewed_at = %s, "
                            "review_note = %s WHERE id = %s RETURNING *", (reviewer, now, note, spec_id))
             return _rows(cursor)[0]
+        _refuse_unverified(spec)
         cursor.execute("UPDATE game_spec_versions SET status = 'superseded' WHERE season = %s AND status = "
                        "'approved'", (spec["season"],))
         cursor.execute("UPDATE game_spec_versions SET status = 'approved', reviewed_by = %s, reviewed_at = %s, "
@@ -265,11 +278,20 @@ def list_specs(database: Database, season: int) -> list[dict[str, Any]]:
 
 
 def approved_spec(database: Database, season: int) -> GameSpec | None:
+    """The season's approved spec, verified against the sha256 recorded when it was saved (fail-closed: content that
+    no longer matches what the reviewer approved is never returned)."""
     with database.cursor() as cursor:
-        cursor.execute("SELECT spec_json FROM game_spec_versions WHERE season = %s AND status = 'approved'",
-                       (season,))
+        cursor.execute("SELECT id, spec_json, spec_sha256 FROM game_spec_versions WHERE season = %s AND "
+                       "status = 'approved'", (season,))
         row = cursor.fetchone()
-    return None if row is None else GameSpec.model_validate(row[0])
+    if row is None:
+        return None
+    spec = GameSpec.model_validate(row[1])
+    if spec.sha256() != row[2]:
+        logger.error("storage_integrity: game spec version %s does not match its recorded sha256", row[0])
+        raise HumanInputError("storage_integrity", f"the approved {season} spec no longer matches the sha256 "
+                                                   "recorded when it was saved")
+    return spec
 
 
 def season_workflow(database: Database, season: int) -> dict[str, Any]:
@@ -626,13 +648,13 @@ def export_dm1_inputs(database: Database, reveal_season: int, out_dir: Path) -> 
     paths["catalog"].mkdir(parents=True, exist_ok=True)
     paths["spec"].write_text(spec.model_dump_json(), encoding="utf-8")
     with database.cursor() as cursor:
-        cursor.execute("SELECT season, spec_json FROM game_spec_versions WHERE status = 'approved' AND season < %s",
+        cursor.execute("SELECT season FROM game_spec_versions WHERE status = 'approved' AND season < %s",
                        (reveal_season,))
-        catalog = cursor.fetchall()
+        catalog = [row[0] for row in cursor.fetchall()]
     if not catalog:
         raise HumanInputError("prerequisite_missing", "no approved catalog spec before the reveal season")
-    for season, body in catalog:
-        (paths["catalog"] / f"{season}.json").write_text(GameSpec.model_validate(body).model_dump_json(),
+    for season in catalog:  # the same sha256-verified read as the reveal season's spec
+        (paths["catalog"] / f"{season}.json").write_text(approved_spec(database, season).model_dump_json(),
                                                           encoding="utf-8")
     write_catalog_manifest(paths["catalog"])
     for kind, name in (("codebook", "codebook"), ("consensus_coding", "consensus"),

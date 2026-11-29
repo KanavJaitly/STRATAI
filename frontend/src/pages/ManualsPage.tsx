@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
-import type { Extraction, PageText, ProcessingState } from '../api/managerTypes'
+import type { Extraction, PageText, ProcessingState, SeasonDocument } from '../api/managerTypes'
 import type { Manual } from '../api/types'
 import {
   ErrorNotice, LoadState, Section, Sha, StateBadge, SuccessNotice, When, WriteGate, useAction, useLoad,
@@ -12,6 +12,7 @@ import { checkManualFile } from '../lib/manualChecks'
 import { sha256Hex } from '../lib/sha256'
 import { formatValue } from '../lib/format'
 import { useSession } from '../state/session'
+import { ManualSearch, RevisionBadge, RevisionCompare, StructurePanel } from './ManualStructure'
 
 const PROCESSING_TONE: Record<string, string> = {
   succeeded: 'approved', running: 'awaiting_review', failed: 'missing', needs_resolution: 'incomplete',
@@ -268,6 +269,18 @@ function DependentFeatures({ season }: { season: number }) {
   )
 }
 
+/** Where a document stands: uploaded is not processed, processed is not structured, and nothing here is approved. */
+function PipelineState({ document }: { document: SeasonDocument }) {
+  return (
+    <span className="small">
+      <StateBadge state={PROCESSING_TONE[document.processing_status] ?? 'draft'} label={document.processing_status.replace('_', ' ')} />{' '}
+      {document.structured
+        ? <><StateBadge state="computed" label={`structured: ${document.rules} rules`} /> <RevisionBadge status={document.revision_status} /></>
+        : <StateBadge state="draft" label="not structured" />}
+    </span>
+  )
+}
+
 export function ManualsPage() {
   const { season } = useSession()
   const manuals = useLoad<Manual[]>(() => api.listManuals(season), [season])
@@ -284,6 +297,12 @@ export function ManualsPage() {
     const timer = window.setInterval(() => void reload(), 1500)
     return () => window.clearInterval(timer)
   }, [state?.status, reload])
+  const documents = useLoad<{ documents: SeasonDocument[] }>(() => api.manualDocuments(season), [season])
+  const reloadDocuments = documents.reload
+  useEffect(() => { // a finished run changes what is structured and which revision is current
+    if (state?.status === 'succeeded' || state?.status === 'failed') void reloadDocuments()
+  }, [state?.status, reloadDocuments])
+  const byId = new Map((documents.data?.documents ?? []).map((d) => [d.manual_id, d]))
   const refresh = () => void reload()
 
   return (
@@ -309,11 +328,15 @@ export function ManualsPage() {
         {manuals.data && manuals.data.length > 0 && (
           <div className="table-scroll">
             <table className="grid compact">
-              <thead><tr><th>#</th><th>File</th><th>Game</th><th>sha256</th><th>Uploaded</th><th /></tr></thead>
+              <thead><tr><th>#</th><th>File</th><th>Game</th><th>Version</th><th>Pipeline</th><th>sha256</th>
+                <th>Uploaded</th><th /></tr></thead>
               <tbody>
                 {manuals.data.map((m) => (
                   <tr key={m.id} className={m.id === current?.id ? 'selected' : undefined}>
-                    <td>{m.id}</td><td>{m.filename}</td><td>{m.game_name}</td><td><Sha value={m.content_sha256} /></td>
+                    <td>{m.id}</td><td>{m.filename}</td><td>{m.game_name}</td>
+                    <td>{byId.get(m.id)?.version ?? <span className="muted">—</span>}</td>
+                    <td>{byId.has(m.id) ? <PipelineState document={byId.get(m.id)!} /> : <span className="muted">…</span>}</td>
+                    <td><Sha value={m.content_sha256} /></td>
                     <td>{m.uploaded_by} · <When value={m.uploaded_at} /></td>
                     <td><button type="button" className="link" onClick={() => setSelected(m.id)}>Open</button></td>
                   </tr>
@@ -334,6 +357,20 @@ export function ManualsPage() {
       {current && state?.status === 'succeeded' && state.manual_id === current.id && (
         <Section title="Extracted structure (review aid)">
           <ExtractionView manual={current} />
+        </Section>
+      )}
+      {current && state?.status === 'succeeded' && state.manual_id === current.id && (
+        <Section title="Rules, scoring tables and checks (review aid)">
+          <StructurePanel manual={current} />
+        </Section>
+      )}
+      <Section title={`Search the ${season} manual`}>
+        <ManualSearch season={season} />
+      </Section>
+      {documents.data && documents.data.documents.filter((d) => d.structured).length > 1 && (
+        <Section title="Compare revisions">
+          <RevisionCompare key={`${season}-${documents.data.documents.map((d) => d.manual_id).join(',')}`}
+            documents={documents.data.documents} />
         </Section>
       )}
       <Section title="What this manual feeds">

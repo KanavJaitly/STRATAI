@@ -1,0 +1,93 @@
+{
+ "2023": {
+  "independent_rows": 14,
+  "agree": 13,
+  "disagree": [],
+  "held_back_by_ours": [],
+  "not_found_in_ours": [
+   "COOPERTITION BONUS At least 3 GAME PIECES scored on each ALLIANCE'S CO"
+  ]
+ },
+ "2024": {
+  "independent_rows": 14,
+  "agree": 12,
+  "disagree": [
+   [
+    "NOTES SPEAKER NOTE (AMPLIFIED)",
+    {
+     "TELEOP": 5
+    },
+    {
+     "AUTO": 5,
+     "TELEOP": 2
+    }
+   ],
+   [
+    "Win completing a MATCH with more MATCH points than",
+    {
+     "RANKING_POINTS": 2
+    },
+    {
+     "RANKING_POINTS": 1
+    }
+   ]
+  ],
+  "held_back_by_ours": [],
+  "not_found_in_ours": []
+ },
+ "2025": {
+  "independent_rows": 16,
+  "agree": 12,
+  "disagree": [],
+  "held_back_by_ours": [
+   [
+    "BARGE off-the-ground via shallow CAGE",
+    {
+     "TELEOP": 6
+    },
+    {},
+    [
+     "6"
+    ]
+   ],
+   [
+    "Coopertition Bonus \u2013 at least 2 ALGAE scored in ea",
+    {
+     "COOPERTITION": 1
+    },
+    {},
+    [
+     "1"
+    ]
+   ],
+   [
+    "AUTO RP - all non-BYPASSED ROBOTS LEAVE and at lea",
+    {
+     "RANKING_POINTS": 1
+    },
+    {},
+    [
+     "1"
+    ]
+   ],
+   [
+    "*BARGE RP - at least 16 BARGE points are scored",
+    {
+     "RANKING_POINTS": 1
+    },
+    {},
+    [
+     "1"
+    ]
+   ]
+  ],
+  "not_found_in_ours": []
+ },
+ "2026": {
+  "independent_rows": 10,
+  "agree": 10,
+  "disagree": [],
+  "held_back_by_ours": [],
+  "not_found_in_ours": []
+ }
+}

@@ -114,6 +114,22 @@ Processing writes nothing to any canonical table, model, registry or Phase 6 rec
 
 ---
 
+### Structuring, search and revisions (2026-11-28)
+
+When processing succeeds, a second stage, `manual-struct-v1` (`data/manual_structure.py`), runs automatically. It
+writes `manual_processing/<sha256>/manual-struct-v1/structure.json`, write-once and deterministic, holding:
+- the rules, with text, violations, penalties, pages, sections and cross-references;
+- the points tables, value by column, with ambiguous values held back;
+- conflicts, the document version and the image-only pages.
+
+The Manuals page then adds:
+- **Rules, scoring tables and checks**, and a **GameSpec worksheet** (never saved; every value marked unverified);
+- **cited search** for the selected season;
+- **Compare revisions**.
+
+Everything there is machine-extracted and unverified. Architecture, measured reliability on the 2023-2026 manuals,
+the routes and 2027 readiness are in `docs/game_manual_system.md`.
+
 ## 3. From manual to approved ruleset (Rulesets page, `/rulesets`)
 
 1. **Worksheet.**

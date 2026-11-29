@@ -50,3 +50,31 @@ def manual_pages(season: int = 2027, game: str = "SYNTHETICA") -> list[str]:
         "11 Tournaments\n11.1 Alliance Selection\nEight (8) ALLIANCES are formed in Alliance Selection.\n11.2 "
         "Playoffs\nThe playoff tournament is double-elimination with Finals best-of-three.",
     ]
+
+
+def make_positioned_pdf(pages: list[list[tuple[float, float, str]]]) -> bytes:
+    """A PDF whose text runs are drawn at given points: one (x, y, text) per run, y measured from the bottom. For
+    tables, whose columns are known only by position. SYNTHETIC, like every fixture here."""
+    objects: list[bytes] = []
+    page_ids = [4 + 2 * i for i in range(len(pages))]
+    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
+    kids = " ".join(f"{pid} 0 R" for pid in page_ids)
+    objects.append(f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode())
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    for i, runs in enumerate(pages):
+        stream = " ".join(f"BT /F1 10 Tf {x} {y} Td ({_escape(text)}) Tj ET" for x, y, text in runs)
+        content = stream.encode("latin-1")
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> "
+                       f">> /Contents {page_ids[i] + 1} 0 R >>".encode())
+        objects.append(b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream")
+    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for offset in offsets:
+        out += f"{offset:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)

@@ -83,14 +83,24 @@ the configuration's `approval.sources`.
 
 ## 3. Configuration format
 
+**Since 2026-11-28 a configuration names the season's approved GameSpec and never writes a point value**, which is
+P11A's rule; see `docs/game_manual_system.md` section 6.
+- A cap is `cap_count` × the points of a GameSpec scoring action.
+- A bonus's value is the points of a GameSpec action.
+- `resolve(config, spec)` checks the season, the hash and every action reference, and the evaluator reads only its
+  result. `resolve_approved(database, config)` uses the season's approved, sha256-verified GameSpec.
+
 ```json
 {
   "season": 2027,
   "version": "2027-draft-1",
-  "components": [{"name": "<component>", "kind": "additive"},
-                 {"name": "<component>", "kind": "capped", "cap": "<from the manual>"},
-                 {"name": "<component>", "kind": "best_k", "k": "<from the manual>"}],
-  "bonuses": [{"name": "<bonus>", "component": "<component>", "threshold": "<manual>", "value": "<decided>"}],
+  "game_spec_sha256": "<the approved 2027 GameSpec's sha256>",
+  "components": [{"name": "<component>", "kind": "additive", "citation": "<manual section>"},
+                 {"name": "<component>", "kind": "capped", "cap_action_id": "<GameSpec action>",
+                  "cap_count": "<from the manual>", "period": "teleop", "citation": "<manual section>"},
+                 {"name": "<component>", "kind": "best_k", "k": "<from the manual>", "citation": "<manual section>"}],
+  "bonuses": [{"name": "<bonus>", "component": "<component>", "threshold": "<manual>",
+               "bonus_action_id": "<GameSpec action>", "citation": "<manual section>"}],
   "roles": [{"name": "defense", "max_per_alliance": "<manual or 3>"}],
   "alliance": {"active_robots": 3, "roster_size": 4, "lineup_choice": true, "short_handed": "plays_with_available"},
   "approval": {"status": "draft", "approved_by": null, "approved_on": null,

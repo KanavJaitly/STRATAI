@@ -16,6 +16,7 @@ web app polls its status.
 
 from __future__ import annotations
 
+import logging
 from http import HTTPStatus
 from pathlib import Path as FsPath
 from typing import Any
@@ -28,19 +29,25 @@ from api.contract import error_responses
 from api.dependencies import get_database, get_settings
 from api.errors import ApiError
 from api.routes.common import CODE_WRITE_NOT_AUTHORIZED, CODE_WRITES_DISABLED, require_writer  # P7-M5
+from data import game_spec_verification as gv
 from data import manual_processing as mp
+from data import manual_search as msr
+from data import manual_structure as mst
 from data import readiness as rd
 from data import rulesets as rs
 from data.config import Settings
 from database.connection import Database
 
 router = APIRouter(prefix="/human-inputs", tags=["game manual manager and season rulesets"])
+logger = logging.getLogger(__name__)
 
 _STATUS = {"invalid_input": HTTPStatus.UNPROCESSABLE_ENTITY, "not_found": HTTPStatus.NOT_FOUND,
            "invalid_state": HTTPStatus.CONFLICT, "storage_integrity": HTTPStatus.CONFLICT,
            "wrong_season": HTTPStatus.CONFLICT, "hash_mismatch": HTTPStatus.CONFLICT,
            "review_incomplete": HTTPStatus.CONFLICT, "invalid_stored_ruleset": HTTPStatus.CONFLICT,
-           "unverified_content": HTTPStatus.CONFLICT, "not_approved": HTTPStatus.NOT_FOUND}
+           "unverified_content": HTTPStatus.CONFLICT, "not_approved": HTTPStatus.NOT_FOUND,
+           "not_processed": HTTPStatus.CONFLICT, "not_structured": HTTPStatus.CONFLICT,
+           "structuring": HTTPStatus.CONFLICT, "no_source_manual": HTTPStatus.CONFLICT}
 
 
 def _errors(*codes: str, write: bool = False, validates_input: bool = True) -> dict[int | str, Any]:
@@ -67,11 +74,13 @@ CHECKLIST_TITLES = {
 def _call(function, *args, **kwargs):
     try:
         return function(*args, **kwargs)
-    except (mp.ManualProcessingError, rs.RulesetError) as exc:
+    except (mp.ManualProcessingError, rs.RulesetError, mst.StructureError, msr.SearchError,
+            gv.VerificationError) as exc:
         message = str(exc)
-        if isinstance(exc.details, list) and exc.details:
+        details = getattr(exc, "details", None)
+        if isinstance(details, list) and details:
             message += " -- " + "; ".join(str(d.get("field", "")) + ": " + str(d.get("message", d))
-                                          if isinstance(d, dict) else str(d) for d in exc.details[:12])
+                                          if isinstance(d, dict) else str(d) for d in details[:12])
         raise ApiError(status_code=_STATUS.get(exc.code, HTTPStatus.UNPROCESSABLE_ENTITY), code=exc.code,
                        message=message) from exc
 
@@ -104,7 +113,7 @@ class ResolveBody(BaseModel):
 @router.get("/game-manuals/{manual_id}/processing", responses=_errors("not_found"), summary="A manual's processing status")
 def get_processing(manual_id: int = Path(ge=1), database: Database = Depends(get_database),
                    settings: Settings = Depends(get_settings)) -> Any:
-    return mp.status(_store(settings), _manual(database, manual_id))
+    return msr.processing_status(_store(settings), _manual(database, manual_id))
 
 
 @router.post("/game-manuals/{manual_id}/processing", status_code=HTTPStatus.ACCEPTED,
@@ -115,9 +124,27 @@ def start_processing(body: ProcessBody, background: BackgroundTasks, manual_id: 
                      _: None = Depends(require_writer)) -> Any:
     state = _call(mp.start, database, _store(settings), manual_id, requested_by=body.requested_by)
     if state["claimed"]:
-        background.add_task(mp.run, database, _store(settings), manual_id, requested_by=body.requested_by.strip())
+        background.add_task(_process_and_structure, database, _store(settings), manual_id, body.requested_by.strip())
         state = {**state, "status": "running"}
     return state
+
+
+def _process_and_structure(database: Database, store: FsPath, manual_id: int, requested_by: str) -> None:
+    """The processing run, then (when it succeeded) the structuring stage (2026-11-28). The structuring lock is
+    claimed before processing starts, so the page sees "structuring", never a gap that invites a second run. A
+    structuring failure is logged and leaves the processing result intact; POST .../structure retries it."""
+    sha = mp.manual_meta(database, manual_id)["content_sha256"]
+    held = mst.acquire_lock(store, sha, f"processing of manual {manual_id}")
+    try:
+        result = mp.run(database, store, manual_id, requested_by=requested_by)
+        if result["status"] == "succeeded":
+            try:
+                mst.ensure_structure(database, store, manual_id, lock_held=held)
+            except Exception:  # noqa: BLE001 -- recorded in the log; the extraction itself stands
+                logger.exception("structuring manual %s failed", manual_id)
+    finally:
+        if held:
+            mst.release_lock(store, sha)
 
 
 @router.post("/game-manuals/{manual_id}/identity-resolution",
@@ -149,6 +176,149 @@ def get_pages(manual_id: int = Path(ge=1), first: int = Query(ge=1), last: int =
         raise ApiError(status_code=HTTPStatus.UNPROCESSABLE_ENTITY, code="invalid_input",
                        message=f"request 1 to {MAX_PAGES_PER_REQUEST} pages, first <= last")
     return _call(mp.pages, _store(settings), _manual(database, manual_id), first, last)
+
+
+# --- structure, search, revisions and the GameSpec worksheet (2026-11-28) ----------------------------------------
+
+RULE_ID_PATTERN = r"^[A-Za-z]{1,2}\d{3}$"
+
+
+def _structure(database: Database, settings: Settings, manual_id: int) -> dict[str, Any]:
+    """The structure built for this upload's own season, or a 409 that says why there is none."""
+    manual = _manual(database, manual_id)
+    state, built = mst.structure_state(_store(settings), manual)
+    if state == "structured":
+        return built
+    messages = {
+        "structuring": "the manual is being structured now; check again shortly",
+        "wrong_season": f"this file was processed as the {(built or {}).get('season')} manual, not {manual['season']}; "
+                        "its rules are never served as this season's: upload the season's own manual",
+        "not_structured": "the manual has not been structured yet (POST .../structure after processing)"}
+    raise ApiError(status_code=HTTPStatus.CONFLICT, code=state, message=messages[state])
+
+
+@router.post("/game-manuals/{manual_id}/structure",
+             responses=_errors("not_found", "not_processed", "hash_mismatch", "storage_integrity", "structuring",
+                               "wrong_season", write=True),
+             summary="Structure a processed manual: rules, scoring tables, conflicts (idempotent, write-once)")
+def post_structure(manual_id: int = Path(ge=1), database: Database = Depends(get_database),
+                   settings: Settings = Depends(get_settings), _: None = Depends(require_writer)) -> Any:
+    return mst.summary(_call(mst.ensure_structure, database, _store(settings), manual_id))
+
+
+@router.get("/game-manuals/{manual_id}/structure", responses=_errors("not_found", "not_structured", "structuring", "wrong_season"),
+            summary="The structure's summary: document version, rule families, tables, conflicts, checks")
+def get_structure(manual_id: int = Path(ge=1), database: Database = Depends(get_database),
+                  settings: Settings = Depends(get_settings)) -> Any:
+    built = _structure(database, settings, manual_id)
+    extraction = mp.extraction(_store(settings), _manual(database, manual_id)) or {"pages": []}
+    return {**mst.summary(built), "conflict_list": built["conflicts"],
+            "rule_check": gv.rule_check(built, extraction)}
+
+
+@router.get("/game-manuals/{manual_id}/rules", responses=_errors("not_found", "not_structured", "structuring", "wrong_season"),
+            summary="The manual's extracted rules (machine-extracted, unverified)")
+def get_rules(manual_id: int = Path(ge=1), family: str | None = Query(default=None, pattern=r"^[A-Za-z]{1,2}$"),
+              flagged: bool = Query(default=False), database: Database = Depends(get_database),
+              settings: Settings = Depends(get_settings)) -> Any:
+    built = _structure(database, settings, manual_id)
+    rules = [r for r in built["rules"] if (family is None or r["family"] == family.upper())
+             and (not flagged or set(r["flags"]) - {"spans_pages"})]
+    return {"manual_id": manual_id, "season": built["season"], "count": len(rules), "status": built["status"],
+            "rules": [{k: r[k] for k in ("rule_id", "family", "title", "page", "pages", "section", "penalty_terms",
+                                         "periods", "references", "referenced_by", "flags", "confidence")}
+                      for r in rules]}
+
+
+@router.get("/game-manuals/{manual_id}/rules/{rule_id}", responses=_errors("not_found", "not_structured", "structuring", "wrong_season"),
+            summary="One extracted rule, with its text, violation, relations and page references")
+def get_rule(manual_id: int = Path(ge=1), rule_id: str = Path(pattern=RULE_ID_PATTERN),
+             database: Database = Depends(get_database), settings: Settings = Depends(get_settings)) -> Any:
+    built = _structure(database, settings, manual_id)
+    rule = next((r for r in built["rules"] if r["rule_id"] == rule_id.upper()), None)
+    if rule is None:
+        raise ApiError(status_code=HTTPStatus.NOT_FOUND, code="not_found",
+                       message=f"manual {manual_id} defines no rule {rule_id.upper()}")
+    return {**rule, "manual_id": manual_id, "season": built["season"],
+            "document_version": built["document"]["version"]}
+
+
+@router.get("/game-manuals/{manual_id}/scoring-tables", responses=_errors("not_found", "not_structured", "structuring", "wrong_season"),
+            summary="The manual's points tables, value by column, with every flag (machine-extracted, unverified)")
+def get_scoring_tables(manual_id: int = Path(ge=1), database: Database = Depends(get_database),
+                       settings: Settings = Depends(get_settings)) -> Any:
+    built = _structure(database, settings, manual_id)
+    return {"manual_id": manual_id, "season": built["season"], "tables": built["scoring_tables"],
+            "status": built["status"], "note": built["note"]}
+
+
+@router.get("/seasons/{season}/manual-documents", responses=_errors(),
+            summary="The season's uploaded documents: versions, processing and structuring, which is current")
+def get_manual_documents(season: int = Path(ge=1992), database: Database = Depends(get_database),
+                         settings: Settings = Depends(get_settings)) -> Any:
+    return {"season": season, "documents": _call(msr.season_documents, database, _store(settings), season)}
+
+
+@router.get("/seasons/{season}/manual-search", responses=_errors("invalid_input", "not_found", "not_structured"),
+            summary="Cited evidence from the season's manual: a rule ID, or words (no LLM; one season only)")
+def get_manual_search(season: int = Path(ge=1992), q: str = Query(min_length=1, max_length=300),
+                      manual_id: int | None = Query(default=None, ge=1), include_history: bool = Query(default=False),
+                      limit: int = Query(default=10, ge=1, le=50), database: Database = Depends(get_database),
+                      settings: Settings = Depends(get_settings)) -> Any:
+    return _call(msr.search, database, _store(settings), season, q, manual_id=manual_id,
+                 include_history=include_history, limit=limit)
+
+
+@router.get("/game-manuals/{old_id}/compare/{new_id}", responses=_errors("not_found", "not_structured", "structuring", "wrong_season"),
+            summary="What changed between two structured documents: rules, scoring rows, specs to review")
+def get_compare(old_id: int = Path(ge=1), new_id: int = Path(ge=1), database: Database = Depends(get_database),
+                settings: Settings = Depends(get_settings)) -> Any:
+    return _call(msr.compare, database, _store(settings), old_id, new_id)
+
+
+@router.get("/game-manuals/{manual_id}/game-spec-worksheet", responses=_errors("not_found", "not_structured", "structuring", "wrong_season"),
+            summary="A GameSpec draft prefilled from the manual, every value marked unverified (never saved)")
+def get_game_spec_worksheet(manual_id: int = Path(ge=1), database: Database = Depends(get_database),
+                            settings: Settings = Depends(get_settings)) -> Any:
+    from data.game_spec_worksheet import build_worksheet
+
+    manual = _manual(database, manual_id)
+    built = _structure(database, settings, manual_id)
+    return build_worksheet(manual, mp.extraction(_store(settings), manual) or {}, built)
+
+
+# --- automated GameSpec verification (2026-11-28) ---------------------------------------------------------------
+
+
+class VerifyBody(BaseModel):
+    requested_by: str = Field(min_length=1)
+    apply_corrections: bool = False
+
+
+@router.post("/specs/{spec_id}/verification",
+             responses=_errors("invalid_input", "not_found", "no_source_manual", "wrong_season", "not_structured",
+                               "hash_mismatch", "storage_integrity", write=True),
+             summary="Verify a saved spec against its manual (two independent readings; never approves)")
+def post_spec_verification(body: VerifyBody, spec_id: int = Path(ge=1), database: Database = Depends(get_database),
+                           settings: Settings = Depends(get_settings), _: None = Depends(require_writer)) -> Any:
+    return _call(gv.run_verification, database, _store(settings), spec_id, requested_by=body.requested_by,
+                 apply_corrections=body.apply_corrections)
+
+
+@router.get("/specs/{spec_id}/verification", responses=_errors("not_found"),
+            summary="A spec version's verification state and latest report")
+def get_spec_verification(spec_id: int = Path(ge=1), database: Database = Depends(get_database),
+                          settings: Settings = Depends(get_settings)) -> Any:
+    return _call(gv.spec_verification, database, _store(settings), spec_id)
+
+
+@router.get("/seasons/{season}/spec-verification", responses=_errors(),
+            summary="Every spec version's state: draft, machine_verified, needs_review, rejected or the review states")
+def get_season_spec_states(season: int = Path(ge=1992), database: Database = Depends(get_database),
+                           settings: Settings = Depends(get_settings)) -> Any:
+    return {"season": season, "versions": _call(gv.season_states, database, _store(settings), season),
+            "note": "machine_verified is not approval: only a named reviewer approves a spec, and only an approved "
+                    "spec is ever used for scoring."}
 
 
 # --- season rulesets (P6-M1 data entry and review) ---------------------------------------------------------------

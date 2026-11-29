@@ -57,7 +57,7 @@ CODE_UNSUPPORTED_MEDIA_TYPE = "unsupported_media_type"
 _STATUS = {"invalid_input": HTTPStatus.UNPROCESSABLE_ENTITY, "not_found": HTTPStatus.NOT_FOUND,
            "invalid_state": HTTPStatus.CONFLICT, "conflict": HTTPStatus.CONFLICT,
            "prerequisite_missing": HTTPStatus.CONFLICT, "spec_incomplete": HTTPStatus.CONFLICT,
-           "storage_integrity": HTTPStatus.CONFLICT}
+           "storage_integrity": HTTPStatus.CONFLICT, "unverified_content": HTTPStatus.CONFLICT}
 
 
 def _errors(*codes: str, write: bool = True, extra: dict[int, list[str]] | None = None) -> dict[int | str, Any]:
@@ -220,14 +220,16 @@ def post_spec(body: SpecDraftBody, season: int = Path(ge=1992), database: Databa
                  manual_id=body.manual_id, based_on_id=body.based_on_id)
 
 
-@router.post("/specs/{spec_id}/submit", responses=_errors("not_found", "invalid_state", "spec_incomplete"),
+@router.post("/specs/{spec_id}/submit", responses=_errors("not_found", "invalid_state", "spec_incomplete",
+                                                         "unverified_content"),
              summary="Send a complete draft for human review")
 def post_submit(spec_id: int = Path(ge=1), database: Database = Depends(get_database),
                 _: None = Depends(require_writer)) -> Any:
     return _call(hi.submit_spec, database, spec_id)
 
 
-@router.post("/specs/{spec_id}/review", responses=_errors("invalid_input", "not_found", "invalid_state"),
+@router.post("/specs/{spec_id}/review", responses=_errors("invalid_input", "not_found", "invalid_state",
+                                                         "unverified_content"),
              summary="Approve, or return for changes (named reviewer)")
 def post_review(body: ReviewBody, spec_id: int = Path(ge=1), database: Database = Depends(get_database),
                 _: None = Depends(require_writer)) -> Any:

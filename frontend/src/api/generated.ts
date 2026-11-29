@@ -1247,6 +1247,11 @@ export interface Validation {
   status: string
 }
 
+export interface VerifyBody {
+  apply_corrections?: boolean
+  requested_by: string
+}
+
 export interface ViolationOut {
   code: string
   message: string

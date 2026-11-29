@@ -19,12 +19,12 @@ from __future__ import annotations
 import itertools
 from collections.abc import Sequence
 
-from ml.alliance.optimizer.config import ConfigError, SeasonScoringConfig
+from ml.alliance.optimizer.config import ConfigError, ResolvedScoring
 from ml.alliance.optimizer.evaluator import RobotProfile, evaluate_lineup
 
 
 def _lineup_value(available: Sequence[RobotProfile], roster: Sequence[RobotProfile],
-                  config: SeasonScoringConfig) -> float:
+                  config: ResolvedScoring) -> float:
     shape = config.alliance
     if not available:
         return 0.0
@@ -37,7 +37,7 @@ def _lineup_value(available: Sequence[RobotProfile], roster: Sequence[RobotProfi
     return evaluate_lineup(playing, config).total
 
 
-def roster_value(roster: Sequence[RobotProfile], config: SeasonScoringConfig) -> float:
+def roster_value(roster: Sequence[RobotProfile], config: ResolvedScoring) -> float:
     """The expected value of a roster over every pattern of which of its robots can play."""
     if len(roster) > config.alliance.roster_size:
         raise ConfigError(f"{len(roster)} robots exceed the roster size {config.alliance.roster_size}")
@@ -55,7 +55,7 @@ def roster_value(roster: Sequence[RobotProfile], config: SeasonScoringConfig) ->
     return expected
 
 
-def backup_value(active: Sequence[RobotProfile], backup: RobotProfile, config: SeasonScoringConfig) -> float:
+def backup_value(active: Sequence[RobotProfile], backup: RobotProfile, config: ResolvedScoring) -> float:
     """What adding `backup` to the roster `active` is worth (never negative when lineups are chosen)."""
     return roster_value([*active, backup], config) - roster_value(active, config)
 

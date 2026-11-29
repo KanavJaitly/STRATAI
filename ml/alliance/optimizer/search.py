@@ -17,6 +17,9 @@ model of how other captains pick; that model, and its validation, are open (docs
 **Backup pick** (when `roster_size` exceeds `active_robots`): each candidate is worth its backup value
 (backup.py), which needs every robot's availability.
 
+Every function takes a `ResolvedScoring` (config.resolve): the configuration checked against the GameSpec it
+names, with every point value taken from that GameSpec, and refused unless approved (or explicitly allowed by a test).
+
 Every result carries `status = not_validated` and `stage = foundation_inactive`: this is architecture with synthetic
 tests, not an evaluated method, and nothing calls it from the API or the live draft.
 """
@@ -28,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from ml.alliance.optimizer.backup import backup_value
-from ml.alliance.optimizer.config import ConfigError, SeasonScoringConfig
+from ml.alliance.optimizer.config import ConfigError, ResolvedScoring
 from ml.alliance.optimizer.evaluator import RobotProfile, evaluate_lineup
 
 STATUS = "not_validated"
@@ -86,18 +89,16 @@ def _profiles(teams: Sequence[int], profiles: Mapping[int, RobotProfile]) -> lis
     return [profiles[t] for t in teams]
 
 
-def _ranking(pick: str, config: SeasonScoringConfig, ranked: list[RankedCandidate],
+def _ranking(pick: str, config: ResolvedScoring, ranked: list[RankedCandidate],
              assumptions: tuple[str, ...]) -> PickRanking:
     ranked.sort(key=lambda c: (-c.value, c.team))  # ties: lower team number first, so the order is reproducible
     return PickRanking(pick=pick, config_season=config.season, config_version=config.version,
-                       config_approval=config.approval.status, candidates=tuple(ranked), assumptions=assumptions)
+                       config_approval=config.approval_status, candidates=tuple(ranked), assumptions=assumptions)
 
 
 def rank_first_picks(captain: int, candidates: Sequence[int], profiles: Mapping[int, RobotProfile],
-                     config: SeasonScoringConfig, availability: AvailabilityModel, *, top_partners: int = 3,
-                     allow_unapproved: bool = False) -> PickRanking:
+                     config: ResolvedScoring, availability: AvailabilityModel, *, top_partners: int = 3) -> PickRanking:
     """Each candidate's expected value as a first pick, completing the alliance with the second pick it leads to."""
-    config.require_usable(allow_unapproved=allow_unapproved)
     if config.alliance.active_robots != 3:
         raise ConfigError("the first-pick search is written for three active robots")
     pool = [t for t in dict.fromkeys(candidates) if t != captain]
@@ -121,9 +122,8 @@ def rank_first_picks(captain: int, candidates: Sequence[int], profiles: Mapping[
 
 
 def rank_second_picks(captain: int, first: int, candidates: Sequence[int], profiles: Mapping[int, RobotProfile],
-                      config: SeasonScoringConfig, *, allow_unapproved: bool = False) -> PickRanking:
+                      config: ResolvedScoring) -> PickRanking:
     """Each available candidate's value completing the alliance (captain, first)."""
-    config.require_usable(allow_unapproved=allow_unapproved)
     pool = [d for d in dict.fromkeys(candidates) if d not in (captain, first)]
     cap, one, *_ = _profiles([captain, first, *pool], profiles)
     ranked = [RankedCandidate(team=d, value=evaluate_lineup([cap, one, profiles[d]], config).total) for d in pool]
@@ -131,9 +131,8 @@ def rank_second_picks(captain: int, first: int, candidates: Sequence[int], profi
 
 
 def rank_backup_picks(active: Sequence[int], candidates: Sequence[int], profiles: Mapping[int, RobotProfile],
-                      config: SeasonScoringConfig, *, allow_unapproved: bool = False) -> PickRanking:
+                      config: ResolvedScoring) -> PickRanking:
     """Each available candidate's backup value for the alliance's active robots."""
-    config.require_usable(allow_unapproved=allow_unapproved)
     if config.alliance.roster_size <= config.alliance.active_robots:
         raise ConfigError("this season's configuration has no backup robot")
     pool = [b for b in dict.fromkeys(candidates) if b not in active]

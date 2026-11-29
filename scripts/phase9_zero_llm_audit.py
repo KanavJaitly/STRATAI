@@ -136,6 +136,20 @@ OPERATION_CLASSES = {
     "GET /human-inputs/ruleset-review-checklist": NOT_OUTPUT,
     "GET /human-inputs/seasons/{season}/ruleset-worksheet": NOT_OUTPUT,
     "GET /human-inputs/seasons/{season}/readiness": NOT_OUTPUT,
+    # Game manual structuring, search and revisions (2026-11-28): deterministic pattern extraction from the manual's
+    # own text, BM25 search with citations, and a never-saved GameSpec worksheet. No LLM, no model output.
+    "POST /human-inputs/game-manuals/{manual_id}/structure": NOT_OUTPUT,
+    "GET /human-inputs/game-manuals/{manual_id}/structure": NOT_OUTPUT,
+    "GET /human-inputs/game-manuals/{manual_id}/rules": NOT_OUTPUT,
+    "GET /human-inputs/game-manuals/{manual_id}/rules/{rule_id}": NOT_OUTPUT,
+    "GET /human-inputs/game-manuals/{manual_id}/scoring-tables": NOT_OUTPUT,
+    "GET /human-inputs/game-manuals/{manual_id}/game-spec-worksheet": NOT_OUTPUT,
+    "GET /human-inputs/game-manuals/{old_id}/compare/{new_id}": NOT_OUTPUT,
+    "GET /human-inputs/seasons/{season}/manual-documents": NOT_OUTPUT,
+    "GET /human-inputs/seasons/{season}/manual-search": NOT_OUTPUT,
+    "POST /human-inputs/specs/{spec_id}/verification": NOT_OUTPUT,
+    "GET /human-inputs/specs/{spec_id}/verification": NOT_OUTPUT,
+    "GET /human-inputs/seasons/{season}/spec-verification": NOT_OUTPUT,
     # Team workspaces (classified 2026-11-02, docs/team_workspaces.md): accounts, Team Management and each team's
     # private scouting. All of it is account and membership bookkeeping, or a team's own recorded scouting; none
     # produces an engine output. The scouting summary is Phase 3's deterministic aggregation of the team's own

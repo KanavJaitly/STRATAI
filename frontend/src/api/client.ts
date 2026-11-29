@@ -24,12 +24,23 @@ import type {
   EventSummary,
   EventTeam,
   Extraction,
+  GameSpecWorksheet,
   PageText,
   ProcessingState,
   Readiness,
+  RevisionComparison,
+  RuleDetail,
+  RuleSummary,
   RulesetVersion,
+  ScoringTable,
+  SearchAnswer,
+  SeasonDocument,
   SeasonSummary,
+  SpecVerification,
+  SpecVerificationRun,
+  StructureSummary,
   TeamSeason,
+  VerificationState,
   Worksheet,
 } from './managerTypes'
 
@@ -77,6 +88,18 @@ export const ENDPOINTS = {
   rulesetChecklist: ['GET', '/human-inputs/ruleset-review-checklist'],
   rulesetWorksheet: ['GET', '/human-inputs/seasons/{season}/ruleset-worksheet'],
   readiness: ['GET', '/human-inputs/seasons/{season}/readiness'],
+  structureManual: ['POST', '/human-inputs/game-manuals/{manual_id}/structure'],
+  structure: ['GET', '/human-inputs/game-manuals/{manual_id}/structure'],
+  rules: ['GET', '/human-inputs/game-manuals/{manual_id}/rules'],
+  rule: ['GET', '/human-inputs/game-manuals/{manual_id}/rules/{rule_id}'],
+  scoringTables: ['GET', '/human-inputs/game-manuals/{manual_id}/scoring-tables'],
+  gameSpecWorksheet: ['GET', '/human-inputs/game-manuals/{manual_id}/game-spec-worksheet'],
+  compareManuals: ['GET', '/human-inputs/game-manuals/{old_id}/compare/{new_id}'],
+  manualDocuments: ['GET', '/human-inputs/seasons/{season}/manual-documents'],
+  manualSearch: ['GET', '/human-inputs/seasons/{season}/manual-search'],
+  verifySpec: ['POST', '/human-inputs/specs/{spec_id}/verification'],
+  specVerification: ['GET', '/human-inputs/specs/{spec_id}/verification'],
+  specVerificationStates: ['GET', '/human-inputs/seasons/{season}/spec-verification'],
 } as const satisfies Record<string, readonly [Method, string]>
 
 // The historical explorer (Kanav, 2026-10-11): read-only GETs of season data and the existing analysis endpoints,
@@ -212,6 +235,28 @@ export const api = {
   rulesetChecklist: () => call<ChecklistInfo>('rulesetChecklist'),
   rulesetWorksheet: (season: number) => call<Worksheet>('rulesetWorksheet', { params: { season } }),
   readiness: (season: number) => call<Readiness>('readiness', { params: { season } }),
+  structureManual: (manualId: number) => call<StructureSummary>('structureManual', { params: { manual_id: manualId } }),
+  structure: (manualId: number) => call<StructureSummary>('structure', { params: { manual_id: manualId } }),
+  rules: (manualId: number, family?: string) =>
+    call<{ count: number; rules: RuleSummary[] }>('rules', { params: { manual_id: manualId }, query: { family } }),
+  rule: (manualId: number, ruleId: string) =>
+    call<RuleDetail>('rule', { params: { manual_id: manualId, rule_id: ruleId } }),
+  scoringTables: (manualId: number) =>
+    call<{ tables: ScoringTable[] }>('scoringTables', { params: { manual_id: manualId } }),
+  gameSpecWorksheet: (manualId: number) =>
+    call<GameSpecWorksheet>('gameSpecWorksheet', { params: { manual_id: manualId } }),
+  compareManuals: (oldId: number, newId: number) =>
+    call<RevisionComparison>('compareManuals', { params: { old_id: oldId, new_id: newId } }),
+  manualDocuments: (season: number) =>
+    call<{ documents: SeasonDocument[] }>('manualDocuments', { params: { season } }),
+  manualSearch: (season: number, q: string, includeHistory = false) =>
+    call<SearchAnswer>('manualSearch', { params: { season }, query: { q, include_history: includeHistory } }),
+  verifySpec: (specId: number, body: { requested_by: string; apply_corrections: boolean }) =>
+    call<SpecVerificationRun>('verifySpec', { params: { spec_id: specId }, body }),
+  specVerification: (specId: number) => call<SpecVerification>('specVerification', { params: { spec_id: specId } }),
+  specVerificationStates: (season: number) =>
+    call<{ versions: { spec_id: number; version: number; status: string; state: VerificationState }[] }>(
+      'specVerificationStates', { params: { season } }),
 }
 
 /** Read-only historical season data and the existing analysis endpoints (never writes). */
