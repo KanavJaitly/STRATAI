@@ -2,21 +2,23 @@
   "consecutive_contract_failures": 0,
   "escalation_reason": null,
   "last_check": {
-    "checked_at": "2026-11-29T22:14:51.862355+00:00",
-    "detail": "HTTP 503",
-    "elapsed_ms": 6282,
-    "epa_total": null,
-    "failed_stage": "A",
-    "failure_code": "http_status",
-    "http_status": 503,
-    "matches_played": null,
-    "ready": false,
-    "stage_a_passed": false,
-    "stage_b_passed": false,
+    "checked_at": "2026-12-01T06:02:07.361092+00:00",
+    "detail": "real EPA data retrieved and accepted by the production parse path",
+    "elapsed_ms": 324,
+    "epa_total": 49.22,
+    "failed_stage": null,
+    "failure_code": null,
+    "http_status": 200,
+    "matches_played": 17,
+    "ready": true,
+    "stage_a_passed": true,
+    "stage_b_passed": true,
     "url": "https://api.statbotics.io/v3/team_event/1678/2024casj"
   },
-  "pass_dates": [],
+  "pass_dates": [
+    "2026-12-01"
+  ],
   "recovery_confirmed_at": null,
   "schema_version": 1,
-  "status": "WAITING"
+  "status": "RECOVERY_PENDING"
 }
