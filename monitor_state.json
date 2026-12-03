@@ -2,9 +2,9 @@
   "consecutive_contract_failures": 0,
   "escalation_reason": null,
   "last_check": {
-    "checked_at": "2026-12-02T13:14:17.496251+00:00",
+    "checked_at": "2026-12-03T17:26:40.643260+00:00",
     "detail": "real EPA data retrieved and accepted by the production parse path",
-    "elapsed_ms": 1404,
+    "elapsed_ms": 3254,
     "epa_total": 49.22,
     "failed_stage": null,
     "failure_code": null,
@@ -17,7 +17,8 @@
   },
   "pass_dates": [
     "2026-12-01",
-    "2026-12-02"
+    "2026-12-02",
+    "2026-12-03"
   ],
   "recovery_confirmed_at": "2026-12-02T13:14:17.496251+00:00",
   "schema_version": 1,
