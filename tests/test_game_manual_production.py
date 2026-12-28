@@ -334,6 +334,23 @@ def test_the_0017_helper_refuses_unless_every_earlier_migration_is_recorded(monk
     assert any("CREATE TABLE IF NOT EXISTS stored_artifacts" in sql for sql in ready.executed)
 
 
+def test_the_0018_helper_applies_only_0018_and_only_after_0017(monkeypatch):
+    from scripts import check_manual_system as cms
+
+    earlier = sorted(p.name for p in cms.MIGRATIONS_DIR.glob("*.sql") if p.name < cms.TARGET_0018)
+    for applied in (earlier[:-1], [m for m in earlier if not m.startswith("0015")]):  # 0017 missing; 0015 missing
+        fake = _ScriptedDatabase(applied)
+        monkeypatch.setattr(cms, "Database", lambda *_args, **_kw: fake)
+        with pytest.raises(SystemExit):
+            cms.apply_0018(Settings())
+        assert not [sql for sql in fake.executed if "INDEX" in sql or "DELETE" in sql]  # nothing applied
+    ready = _ScriptedDatabase(earlier)
+    monkeypatch.setattr(cms, "Database", lambda *_args, **_kw: ready)
+    assert cms.apply_0018(Settings()) == f"{cms.TARGET_0018} applied"
+    assert any("DROP INDEX IF EXISTS idx_raw_source_dedup" in sql for sql in ready.executed)
+    assert not [sql for sql in ready.executed if "DELETE FROM" in sql or "stored_artifacts (" in sql]
+
+
 def test_a_production_server_without_durable_storage_refuses_to_store_manual_files(tmp_path):
     app = _app(tmp_path, env="production", human_inputs_write_token=TOKEN, access_policy="open",
                human_inputs_write_auth="token")

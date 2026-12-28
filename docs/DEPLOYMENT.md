@@ -194,6 +194,10 @@ The Manuals page then says so. Nothing is ever accepted onto a disk that the nex
 
    It refuses unless 0001-0016 are all recorded in `migrations_applied`. Do not run `database/migrate.py` for this:
    it applies every migration not recorded, and 0015 deletes every account.
+
+   **Migration 0018 is the other way round: apply it after the new code is live**, with `--apply-0018` (same guard).
+   It only swaps an index. Code from before it cannot store new source data once it is applied, so rolling back to
+   that code needs the old index first.
 3. **Merge to `main`.** Render installs the three new wheels (`pypdfium2`, `tesserocr`, `Pillow`) and redeploys;
    Vercel redeploys the web app. A failed build leaves the previous deploy running.
 4. **Set the variables**, if Render did not take them from `render.yaml` (they appear under the service's

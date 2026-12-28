@@ -2,6 +2,7 @@
 
     python -m scripts.check_manual_system                      # report; exit 1 if a production requirement fails
     python -m scripts.check_manual_system --apply-0017         # apply migration 0017 alone (refuses unless safe)
+    python -m scripts.check_manual_system --apply-0018         # apply migration 0018 alone (after its code is live)
 
 Run it where the API runs (the Render Shell for `stratai-api`), so it checks the real environment: the installed OCR
 engine and model, pypdfium2, the configured write authorization and storage, and the database.
@@ -13,6 +14,10 @@ connection string is reported only as set or unset).
 `database/migrate.py` would apply every migration not recorded as applied, and 0015 deletes every account, so this
 refuses unless every earlier migration (0001-0016) is already recorded in `migrations_applied`. It changes nothing
 else, and nothing when 0017 is already recorded. Take a backup first (docs/DEPLOYMENT.md, "Backups").
+
+**`--apply-0018` applies exactly `0018_raw_payload_reversions.sql`** (an index change; no row changes) with the same
+guard, so it needs 0001-0017. Run it only after the code that contains it is deployed: earlier code cannot store any
+new source data once the old unique index is gone.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from database.connection import Database, DatabaseConfig
 from database.migrate import MIGRATIONS_DIR
 
 TARGET = "0017_stored_artifacts.sql"
+TARGET_0018 = "0018_raw_payload_reversions.sql"
 
 
 def _engine() -> dict[str, Any]:
@@ -114,8 +120,18 @@ def report(settings: Settings) -> tuple[dict[str, Any], list[str]]:
 
 def apply_0017(settings: Settings) -> str:
     """Apply 0017 alone, only when 0001-0016 are all recorded (see the module docstring)."""
+    return _apply_alone(settings, TARGET)
+
+
+def apply_0018(settings: Settings) -> str:
+    """Apply 0018 alone, only when 0001-0017 are all recorded, and only after its code is deployed."""
+    return _apply_alone(settings, TARGET_0018)
+
+
+def _apply_alone(settings: Settings, target: str) -> str:
+    """Apply one migration, refusing unless every earlier one is recorded."""
     database = Database(DatabaseConfig(settings.database_url))
-    earlier = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql") if p.name < TARGET)
+    earlier = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql") if p.name < target)
     with database.cursor() as cursor:
         cursor.execute("SELECT to_regclass('public.migrations_applied') IS NOT NULL")
         if not cursor.fetchone()[0]:
@@ -123,24 +139,28 @@ def apply_0017(settings: Settings) -> str:
                              "unknown")
         cursor.execute("SELECT migration_file FROM migrations_applied")
         applied = {r[0] for r in cursor.fetchall()}
-        if TARGET in applied:
-            return f"{TARGET} is already applied: nothing changed"
+        if target in applied:
+            return f"{target} is already applied: nothing changed"
         missing = [m for m in earlier if m not in applied]
         if missing:
             raise SystemExit(f"refusing: earlier migrations are not recorded as applied ({', '.join(missing)}); "
                              "applying them could delete data (0015 deletes every account). Resolve that first.")
-        cursor.execute((MIGRATIONS_DIR / TARGET).read_text(encoding="utf-8"))
-        cursor.execute("INSERT INTO migrations_applied (migration_file) VALUES (%s)", (TARGET,))
-    return f"{TARGET} applied"
+        cursor.execute((MIGRATIONS_DIR / target).read_text(encoding="utf-8"))
+        cursor.execute("INSERT INTO migrations_applied (migration_file) VALUES (%s)", (target,))
+    return f"{target} applied"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--apply-0017", action="store_true", help="apply migration 0017 alone (refuses unless safe)")
+    parser.add_argument("--apply-0018", action="store_true",
+                        help="apply migration 0018 alone (refuses unless safe); only after its code is deployed")
     args = parser.parse_args(argv)
     settings = Settings()
     if args.apply_0017:
         print(apply_0017(settings))
+    if args.apply_0018:
+        print(apply_0018(settings))
     result, problems = report(settings)
     print(json.dumps({**result, "problems": problems, "ok": not problems}, indent=1, default=str))
     return 0 if not problems else 1
