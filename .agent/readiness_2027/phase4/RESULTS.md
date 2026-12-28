@@ -7,8 +7,8 @@ site, Neon and Render were not touched. TBA and Statbotics were replaced by loca
 ## Checks
 | Area | Check | Result |
 |---|---|---|
-| Permissions | 92 API operations x 6 (signed out + 5 roles) | no unexpected access; signed out gets 401 on all but health, session and sign-in |
-| Pages | 38 pages x 360, 1366, 1920 px in Chromium | all load, 0 server errors, 0 script errors |
+| Permissions | 115 API operations x 6 (signed out + 5 roles) | no unexpected access; signed out gets 401 on all but health, session and sign-in |
+| Pages | 39 pages x 360, 1366, 1920 px in Chromium | all load, 0 server errors, 0 script errors |
 | Sign-in | 17 cases (wrong code, lockout after 5 tries, redirect abuse, password change) | pass |
 | Role menus | 17 pages x 5 roles | match the API's permissions |
 | Scouting | assign, submit, offline, lost reply, expired sign-in | pass; a refresh loses the form (P1-4) |
