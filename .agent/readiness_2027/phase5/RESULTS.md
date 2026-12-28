@@ -18,6 +18,7 @@ Backend tests: `tests/test_readiness_phase5.py`. Web app: `frontend/src/readines
 | Reliability read low during an event (matches ahead counted as missed) | Counts matches due so far. Stored values change at the next recompute |
 | A scout rating off the form's scale was rounded into it | The row is refused and listed |
 | A disqualified team's match counted as its win or loss | Counted separately; surrogate matches marked |
+| The older win-chance model was labelled "Validated" although it failed its calibration test | "Roughly calibrated (qualification)", with that said |
 | Alliance fit of 0 from a single measure | Absent, with the reason |
 | Matches with no scheduled time silently left out; the EPA source text; "strength order"; "(preparing)" fixed to 2027 | Said on the page; reworded; follows the calendar |
 

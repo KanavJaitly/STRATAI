@@ -5,8 +5,8 @@ import type { Measure } from '../api/generated'
 /** Plain names and explanations of the validation labels the API serves. The badge shows the name; the served label
  * stays on the element (data-status). An unknown label is shown with its underscores as spaces. */
 export const VALIDATION_LABELS: Record<string, { name: string; text: string; tone: 'ok' | 'wait' | 'warn' | 'bad' | 'old' }> = {
-  approximately_calibrated_qualification: { tone: 'ok', name: 'Validated (qualification)',
-    text: 'Validated: approximately calibrated for qualification matches with full EPA (not validated for other matches).' },
+  approximately_calibrated_qualification: { tone: 'wait', name: 'Roughly calibrated (qualification)',
+    text: 'Close to real results on 2026 qualification matches with full EPA, but it did not pass its calibration test. Not checked for other matches.' },
   validated_playoff_success: { tone: 'ok', name: 'Validated (playoff event outcomes)',
     text: 'Validated playoff success: the bracket simulator\'s event outcomes passed their accuracy check, in the scope stated.' },
   validated_playoff: { tone: 'ok', name: 'Validated (single playoff match)',

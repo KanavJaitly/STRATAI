@@ -13,7 +13,7 @@ describe('probability display (P8-Q4)', () => {
   it('shows a validated M6/M7 value as a probability with its label', () => {
     render(<CalibratedProbabilityView value={validatedWin(0.6)} />)
     expect(screen.getByText('Red 60%')).toBeInTheDocument()
-    expect(screen.getByText('Validated (qualification)')).toHaveAttribute('data-status', 'approximately_calibrated_qualification')
+    expect(screen.getByText('Roughly calibrated (qualification)')).toHaveAttribute('data-status', 'approximately_calibrated_qualification')
     expect(screen.queryByText(/unvalidated model output/i)).not.toBeInTheDocument()
   })
 
