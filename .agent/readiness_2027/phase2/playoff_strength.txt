@@ -1,0 +1,12 @@
+2025 playoff matches 2571 | red (higher seed) wins 0.677
+  pick-list estimate   acc 0.748 brier 0.1691
+  average score        acc 0.728 brier 0.1772
+  simple rating        acc 0.756 brier 0.1635
+  live EPA             acc 0.755 brier 0.1626
+  prior-event EPA      acc 0.721 brier 0.1873
+2026 playoff matches 2750 | red (higher seed) wins 0.707
+  pick-list estimate   acc 0.773 brier 0.1528
+  average score        acc 0.760 brier 0.1599
+  simple rating        acc 0.787 brier 0.1493
+  live EPA             acc 0.786 brier 0.1489
+  prior-event EPA      acc 0.727 brier 0.1801

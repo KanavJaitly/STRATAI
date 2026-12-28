@@ -1,0 +1,6 @@
+cutoff 1774720800 future results changed 8988
+52469 rows; excluded {'dq': 726, 'unplayed': 23} 80 s
+cutoff 1774720800 | earlier matches 9139 app inputs changed 0 | live EPA changed 0 | later matches changed (control) 8619 of 8865
+cutoff 1772895600 future results changed 17687
+52469 rows; excluded {'dq': 726, 'unplayed': 23} 85 s
+cutoff 1772895600 | earlier matches 650 app inputs changed 0 | live EPA changed 0 | later matches changed (control) 17064 of 17354

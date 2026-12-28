@@ -1,0 +1,486 @@
+{
+ "kind": "p11_replay",
+ "run_at": "2026-12-28T20:21:59.046741+00:00",
+ "seed": 20261104,
+ "per_season": 2,
+ "seasons": [
+  2024,
+  2025,
+  2026
+ ],
+ "sample": [
+  "2026njwas"
+ ],
+ "explicit_events": true,
+ "database": "stratai_test_real",
+ "fallback_comparison": {
+  "note": "descriptive; P11-FB2 record section 10; not a validation",
+  "overall": {
+   "fb1": {
+    "picks": 16,
+    "primary": 3,
+    "backup": 6,
+    "unlisted": 7,
+    "withheld": 0,
+    "by_position": {
+     "backup_1": 5,
+     "backup_3": 1,
+     "primary": 3,
+     "unlisted": 7
+    },
+    "listed_share": 0.5625
+   },
+   "fb2": {
+    "picks": 16,
+    "primary": 3,
+    "backup": 8,
+    "unlisted": 5,
+    "withheld": 0,
+    "by_position": {
+     "backup_1": 1,
+     "backup_2": 5,
+     "backup_3": 2,
+     "primary": 3,
+     "unlisted": 5
+    },
+    "listed_share": 0.6875
+   }
+  },
+  "by_season": {
+   "2026": {
+    "fb1": {
+     "picks": 16,
+     "primary": 3,
+     "backup": 6,
+     "unlisted": 7,
+     "withheld": 0,
+     "by_position": {
+      "backup_1": 5,
+      "backup_3": 1,
+      "primary": 3,
+      "unlisted": 7
+     },
+     "listed_share": 0.5625
+    },
+    "fb2": {
+     "picks": 16,
+     "primary": 3,
+     "backup": 8,
+     "unlisted": 5,
+     "withheld": 0,
+     "by_position": {
+      "backup_1": 1,
+      "backup_2": 5,
+      "backup_3": 2,
+      "primary": 3,
+      "unlisted": 5
+     },
+     "listed_share": 0.6875
+    }
+   }
+  }
+ },
+ "budget_minutes": 40.0,
+ "partial": false,
+ "epa_source_loaded": true,
+ "ranking_model_loaded": true,
+ "events": [
+  {
+   "event_key": "2026njwas",
+   "actions": 24,
+   "notes": [
+    "alliance 4: TBA lists [6016] after the 3 selected teams (joined after selection, e.g. a playoff backup); not part of the draft, not replayed",
+    "alliance 5: TBA lists [5992] after the 3 selected teams (joined after selection, e.g. a playoff backup); not part of the draft, not replayed"
+   ],
+   "missing": [
+    "ruleset_unavailable: not_approved: no approved 2026 ruleset: it must be entered from the manual and approved by a named, qualified FRC-domain reviewer (P6-M1)"
+   ],
+   "rules_source": "manual_entry",
+   "overridden": [],
+   "problems": [],
+   "recommendation_sources": {
+    "fallback_p11_fb2": 144,
+    "withheld:team_not_selecting": 12,
+    "withheld:no_remaining_turn": 36
+   },
+   "pick_positions": [
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 3,
+     "seed": 1,
+     "captain": 8513,
+     "team": 316,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "primary",
+     "fb1": "primary",
+     "fb2_list": [
+      316,
+      5895,
+      11,
+      3637
+     ],
+     "fb1_list": [
+      316,
+      5895,
+      223,
+      3637
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 5,
+     "seed": 2,
+     "captain": 5895,
+     "team": 1676,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "backup_2",
+     "fb1": "unlisted",
+     "fb2_list": [
+      11,
+      3637,
+      1676,
+      219
+     ],
+     "fb1_list": [
+      223,
+      3637,
+      11,
+      41
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 7,
+     "seed": 3,
+     "captain": 3637,
+     "team": 11,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "primary",
+     "fb1": "backup_1",
+     "fb2_list": [
+      11,
+      219,
+      3142,
+      193
+     ],
+     "fb1_list": [
+      223,
+      11,
+      41,
+      193
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 9,
+     "seed": 4,
+     "captain": 193,
+     "team": 222,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "backup_2",
+     "fb1": "backup_3",
+     "fb2_list": [
+      219,
+      3142,
+      222,
+      5992
+     ],
+     "fb1_list": [
+      223,
+      41,
+      219,
+      222
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 11,
+     "seed": 5,
+     "captain": 223,
+     "team": 4285,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "unlisted",
+     "fb1": "unlisted",
+     "fb2_list": [
+      219,
+      3142,
+      5992,
+      1279
+     ],
+     "fb1_list": [
+      41,
+      219,
+      430,
+      555
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 13,
+     "seed": 6,
+     "captain": 4361,
+     "team": 219,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "primary",
+     "fb1": "backup_1",
+     "fb2_list": [
+      219,
+      3142,
+      5992,
+      1279
+     ],
+     "fb1_list": [
+      41,
+      219,
+      430,
+      555
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 15,
+     "seed": 7,
+     "captain": 9015,
+     "team": 8706,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "backup_3",
+     "fb1": "unlisted",
+     "fb2_list": [
+      3142,
+      5992,
+      1279,
+      8706
+     ],
+     "fb1_list": [
+      41,
+      430,
+      555,
+      752
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 17,
+     "seed": 8,
+     "captain": 3142,
+     "team": 430,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "unlisted",
+     "fb1": "backup_1",
+     "fb2_list": [
+      5992,
+      1279,
+      8117,
+      555
+     ],
+     "fb1_list": [
+      41,
+      430,
+      555,
+      752
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 18,
+     "seed": 8,
+     "captain": 3142,
+     "team": 8117,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "backup_2",
+     "fb1": "unlisted",
+     "fb2_list": [
+      5992,
+      1279,
+      8117,
+      555
+     ],
+     "fb1_list": [
+      41,
+      555,
+      752,
+      1279
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 19,
+     "seed": 7,
+     "captain": 9015,
+     "team": 10995,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "unlisted",
+     "fb1": "unlisted",
+     "fb2_list": [
+      5992,
+      1279,
+      555,
+      9116
+     ],
+     "fb1_list": [
+      41,
+      555,
+      752,
+      1279
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 20,
+     "seed": 6,
+     "captain": 4361,
+     "team": 1811,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "unlisted",
+     "fb1": "unlisted",
+     "fb2_list": [
+      5992,
+      1279,
+      555,
+      41
+     ],
+     "fb1_list": [
+      41,
+      555,
+      752,
+      1279
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 21,
+     "seed": 5,
+     "captain": 223,
+     "team": 6945,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "unlisted",
+     "fb1": "unlisted",
+     "fb2_list": [
+      5992,
+      1279,
+      555,
+      9116
+     ],
+     "fb1_list": [
+      41,
+      555,
+      752,
+      1279
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 22,
+     "seed": 4,
+     "captain": 193,
+     "team": 41,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "backup_3",
+     "fb1": "primary",
+     "fb2_list": [
+      5992,
+      1279,
+      555,
+      41
+     ],
+     "fb1_list": [
+      41,
+      555,
+      752,
+      1279
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 23,
+     "seed": 3,
+     "captain": 3637,
+     "team": 555,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "backup_2",
+     "fb1": "primary",
+     "fb2_list": [
+      5992,
+      1279,
+      555,
+      9116
+     ],
+     "fb1_list": [
+      555,
+      752,
+      1279,
+      1672
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 24,
+     "seed": 2,
+     "captain": 5895,
+     "team": 1279,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "backup_1",
+     "fb1": "backup_1",
+     "fb2_list": [
+      5992,
+      1279,
+      9116,
+      1672
+     ],
+     "fb1_list": [
+      752,
+      1279,
+      1672,
+      5992
+     ]
+    },
+    {
+     "event_key": "2026njwas",
+     "season": 2026,
+     "seq": 25,
+     "seed": 1,
+     "captain": 8513,
+     "team": 1672,
+     "served_source": "fallback_p11_fb2",
+     "fb2": "backup_2",
+     "fb1": "backup_1",
+     "fb2_list": [
+      5992,
+      9116,
+      1672,
+      8771
+     ],
+     "fb1_list": [
+      752,
+      1672,
+      5992,
+      6016
+     ]
+    }
+   ],
+   "recommend_seconds": {
+    "cold_first": 0.8786,
+    "warm_p95": 0.0059,
+    "count": 192
+   },
+   "passed": true
+  }
+ ],
+ "skipped": 0,
+ "passed": true
+}
