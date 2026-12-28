@@ -321,7 +321,7 @@ python -m scripts.verify_d18_production --frame <frame>                         
 
 ## 13. Extending
 
-- **A new season** needs a score-breakdown adapter in `ml/features/score_breakdown.py`. Without one it raises `UnsupportedSeasonError`, never a silent 0.
+- **A new season** needs its score fields filled in in `data/season_config.py` (docs/new_season.md). Without them it raises `UnsupportedSeasonError`, never a silent 0.
 - **A model change** — for example causally normalized M6 features, or an antisymmetric playoff seed-difference feature — needs its own frozen specification, written before its one run. It is a new version; it does not replace a recorded result.
 
 ## 14. The scores-only rating (win chances and event rankings; not validated for 2027)

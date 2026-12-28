@@ -6,7 +6,7 @@ import { ApiRequestError } from '../api/client'
 import { measure, scoreRatingWin, unvalidatedWin, validatedWin } from '../test/dashboardFixtures'
 import { axeViolations } from '../test/dashboard'
 import { BarChart } from './charts'
-import { formatNumber, reasonText } from './labels'
+import { formatNumber, reasonText, strategyUnavailable } from './labels'
 import { Absent, CalibratedProbabilityView, MeasureValue, OddsView, RefusalNotice, ValidationBadge } from './display'
 
 describe('probability display (P8-Q4)', () => {
@@ -169,5 +169,15 @@ describe('formatNumber', () => {
   it('never shows a rounded-away negative as -0', () => {
     expect(formatNumber(-0.004, 2)).toBe('0')
     expect(formatNumber(-0.02, 2)).toBe('-0.02')
+  })
+})
+
+describe('strategyUnavailable', () => {
+  it('names each team once instead of listing every missing input', () => {
+    expect(strategyUnavailable(['missing_input:11:epa_auto', 'missing_input:11:epa_scale', 'missing_input:316:epa_auto',
+      'missing_input:11:score_scale'])).toEqual([
+      'No numbers from this season yet for teams 11, 316.',
+      'Too few matches have been played this season to compare scores.'])
+    expect(strategyUnavailable(['playoff_model_unavailable'])).toHaveLength(1)
   })
 })

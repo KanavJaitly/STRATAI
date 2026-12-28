@@ -58,7 +58,7 @@ describe('ReportPage (P8-M6)', () => {
     const forecast = screen.getByRole('heading', { name: 'Match forecast' }).closest('section') as HTMLElement
     expect(within(forecast).getByText('Red 60%')).toBeInTheDocument()
     const theirs = screen.getByRole('heading', { name: /Opposing alliance/ }).closest('section') as HTMLElement
-    expect(within(theirs).getByText(/The engine gives no probability: insufficient_data/)).toBeInTheDocument()
+    expect(within(theirs).getByText(/No strategy odds: too few observations/)).toBeInTheDocument()
   })
 
   it('swaps our alliance through the URL, so the link reproduces the view', async () => {

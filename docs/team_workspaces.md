@@ -226,7 +226,7 @@ reference checks, lineage and a `pipeline_runs` record. Team metrics for the eve
    watermark).
 
 **Column mappings are not chosen at upload time.** They are recorded per season in
-`data/metrics/scoutradioz_mappings.py`. Only 2026 has one (`qDefenseQuality`, 1–10, "0" = no defense, lowest rating 1;
+`data/season_config.py`. Only 2026 has one (`qDefenseQuality`, 1–10, "0" = no defense, lowest rating 1;
 no feeding column). A 2027 export is refused with `mapping_not_configured` until its form's mapping is established
 from a real export and added there.
 

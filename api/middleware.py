@@ -105,5 +105,6 @@ class MalformedBreakdownMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        with leave_out_malformed_breakdowns():
+        app = scope.get("app")
+        with leave_out_malformed_breakdowns(new_season=bool(getattr(app and app.state, "score_rating_pinned", False))):
             await self.app(scope, receive, send)

@@ -68,6 +68,7 @@ const REASON_TEXT: Record<string, string> = {
   no_completed_matches_before_as_of: 'no completed matches before this moment',
   undefined_for_these_scores: 'undefined for these scores',
   no_matches_with_a_score_breakdown_before_as_of: 'no score breakdowns before this moment',
+  score_breakdown_not_set_up_for_this_season: 'not available yet for this new game',
   not_played: 'not played yet',
   not_scheduled_before_as_of: 'scheduled after this moment',
   no_scheduled_time: 'no scheduled time',
@@ -122,6 +123,23 @@ export function reasonText(reason: string): string {
   const fewer = /^fewer_than_(\d+)_completed_matches_before_as_of$/.exec(reason)
   if (fewer) return `fewer than ${fewer[1]} completed matches before this moment`
   return plainCode(reason) // an unknown reason: underscores as spaces, otherwise as served
+}
+
+/** Why the strategy tool gives no odds, one sentence per cause. The API names every missing input of every team
+ * (`missing_input:<team>:<input>`), up to 30 codes; a person needs the teams, once. */
+export function strategyUnavailable(reasons: string[]): string[] {
+  const teams = new Set<string>()
+  const out: string[] = []
+  let scale = false
+  for (const reason of reasons) {
+    const missing = /^missing_input:(\d+):(\w+)$/.exec(reason)
+    if (!missing) out.push(reasonText(reason))
+    else if (missing[2] === 'score_scale') scale = true
+    else teams.add(missing[1])
+  }
+  if (teams.size) out.push(`No numbers from this season yet for ${teams.size === 1 ? 'team' : 'teams'} ${[...teams].join(', ')}.`)
+  if (scale) out.push('Too few matches have been played this season to compare scores.')
+  return out
 }
 
 /** The one reason every measure in a group is absent for, or null when any is present or the reasons differ. A view

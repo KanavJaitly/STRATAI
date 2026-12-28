@@ -62,6 +62,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Sequence
 
+from data.season_config import DEFAULT_HIGH_SCORE_WARNING, high_score_warning
 from data.staging.schemas import (
     StagingEvent,
     StagingMatch,
@@ -103,7 +104,8 @@ FIRST_FRC_SEASON = 1992
 MAX_PLAUSIBLE_TEAM_NUMBER = 100_000
 # No FRC game has ever come close to a four-digit alliance score. A future game
 # could, which is exactly why exceeding this is a warning and not a rejection.
-MAX_PLAUSIBLE_ALLIANCE_SCORE = 1_000
+# A season may set its own (data/season_config.py).
+MAX_PLAUSIBLE_ALLIANCE_SCORE = DEFAULT_HIGH_SCORE_WARNING
 # Statbotics EPA is roughly 0-100 but can go modestly negative for weak teams,
 # so only a far-below-zero value indicates corruption rather than a bad team.
 MIN_PLAUSIBLE_EPA = -50.0
@@ -365,11 +367,11 @@ def _check_match(
                 ISSUE_OUT_OF_RANGE, SEVERITY_ERROR, field_name,
                 f"Alliance score cannot be negative, got {score}",
             ))
-        elif score > MAX_PLAUSIBLE_ALLIANCE_SCORE:
+        elif score > high_score_warning(match.season):
             issues.append(build(
                 ISSUE_IMPLAUSIBLE_VALUE, SEVERITY_WARNING, field_name,
                 f"Alliance score {score} exceeds the plausible ceiling "
-                f"{MAX_PLAUSIBLE_ALLIANCE_SCORE}",
+                f"{high_score_warning(match.season)}",
             ))
 
     if raw_payload is not None:

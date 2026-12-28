@@ -31,6 +31,7 @@ from pydantic import BaseModel, model_validator
 from data.metrics.aggregation import MIN_OBSERVATIONS_FOR_SCORE
 from data.metrics.schemas import MIN_MATCHES_FOR_STDDEV, TeamMetrics
 from data.metrics.statistics import classify_match_days
+from data.season_config import breakdown_pending
 from database.connection import Database, consistent_reads
 from ml.features.assembler import (
     EventHistory,
@@ -50,6 +51,7 @@ NO_MATCHES = "no_completed_matches_before_as_of"
 TOO_FEW_MATCHES = f"fewer_than_{MIN_MATCHES_FOR_STDDEV}_completed_matches_before_as_of"
 UNDEFINED = "undefined_for_these_scores"
 NO_BREAKDOWN = "no_matches_with_a_score_breakdown_before_as_of"
+BREAKDOWN_PENDING = "score_breakdown_not_set_up_for_this_season"  # data/season_config.py, a new game
 INSUFFICIENT_OBSERVATIONS = f"insufficient_data: fewer than {MIN_OBSERVATIONS_FOR_SCORE} scouting observations"
 
 EPA_N_KIND = "canonical_completed_matches_at_source_event"
@@ -228,6 +230,7 @@ def build_team_strength(
                                    scale_lookup=scales, history=history)
     scores, _ = point_in_time_scores(database, team_number, event_key, as_of, history)
     season = scales.event_season(event_key)
+    no_auto = BREAKDOWN_PENDING if breakdown_pending(season) else NO_BREAKDOWN
     season_by_event: list[EventAutoPoints] = []
     if season is not None:
         with database.cursor() as cursor:
@@ -237,14 +240,14 @@ def build_team_strength(
             mean, n = point_in_time_auto_points(database, team_number, key, as_of,
                                                 history if key == event_key else None)
             season_by_event.append(EventAutoPoints(event_key=key, average_auto_points=_measure(
-                mean, n, _none(NONE_STAT), NO_BREAKDOWN)))
+                mean, n, _none(NONE_STAT), no_auto)))
     return TeamStrengthView(
         team_number=team_number, event_key=event_key, as_of=as_of,
         epa=_epa_view(database, features),
         scoring=_scoring_view(features, scores),
         auto_points=AutoPointsView(
             this_event=_measure(features.average_auto_points, features.auto_points_matches_used, _none(NONE_STAT),
-                                NO_BREAKDOWN),
+                                no_auto),
             season_by_event=season_by_event),
         defense=_scouting_view(features.defense_score, features.defense_agreement,
                                features.defense_observation_count, list(features.contributing_scouting_sources),

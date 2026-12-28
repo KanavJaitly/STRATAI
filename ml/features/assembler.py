@@ -74,7 +74,7 @@ from ml.ratings.epa_states import (
     WITHHELD_NO_PRIOR_EVENT,
     served_state,
 )
-from ml.features.score_breakdown import ScoreBreakdownSchemaError, auto_points, malformed_breakdowns_left_out
+from ml.features.score_breakdown import ScoreBreakdownSchemaError, auto_points, malformed_breakdowns_left_out, season_left_out
 from ml.ratings.provider import (
     EPA_SOURCE_SQL,
     EPA_WITHHELD_NO_PRIOR_EVENT,
@@ -501,11 +501,12 @@ def _auto_points_values(rows: list[tuple]) -> list[int]:
     """The auto points of each (season, breakdown) row that has a breakdown.
 
     A malformed breakdown raises, or, where the API serves (leave_out_malformed_breakdowns), is logged and left out:
-    never a 0, and the count of values shows it is missing. An unsupported season always raises.
+    never a 0, and the count of values shows it is missing. An unsupported season raises, except a new season whose
+    fields are not filled in yet, where the API serves without them (season_left_out).
     """
     values = []
     for season, breakdown in rows:
-        if breakdown is None:
+        if breakdown is None or season_left_out(season):
             continue
         try:
             values.append(auto_points(season, breakdown))

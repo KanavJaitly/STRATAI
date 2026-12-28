@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, TypeVar
 
+from data.season_config import season_config
 from database.connection import Database
 from ml.features.assembler import MatchFeatureRow, TeamFeatures, build_match_feature_row, build_team_features
 from ml.features.roster import get_match_competition_level, get_match_event_and_scheduled_time
@@ -89,6 +90,27 @@ def _observations(database: Database, event_key: str, as_of: datetime):
     return load_coach_observations(database, event_key, as_of, landed_before=as_of)
 
 
+EARLIER_SEASON = "epa_from_an_earlier_season"
+
+
+def without_earlier_seasons(database: Database, event_key: str,
+                            teams: Sequence[TeamFeatures]) -> tuple[TeamFeatures, ...]:
+    """The teams' features, minus EPA measured in an earlier season's game, for a season that asks for it
+    (data.season_config `strategy_needs_own_season`). The engine then answers `insufficient_data`, as it does for any
+    team without EPA, instead of splitting a new game's points the way last year's game split them."""
+    seasons = ScaleLookup(database)
+    season = seasons.event_season(event_key)
+    config = season_config(season)
+    if config is None or not config.strategy_needs_own_season:
+        return tuple(teams)
+    blank = dict(epa_total=None, epa_total_present=False, epa_auto=None, epa_auto_present=False, epa_teleop=None,
+                 epa_teleop_present=False, epa_endgame=None, epa_endgame_present=False, epa_scale=None,
+                 epa_scale_present=False, epa_source_event_key=None, epa_value_source=None, epa_source_state=None,
+                 epa_withheld_reason=EARLIER_SEASON)
+    return tuple(t.model_copy(update=blank) if t.epa_source_event_key is not None
+                 and seasons.event_season(t.epa_source_event_key) != season else t for t in teams)
+
+
 def context_for_match(database: Database, match_key: str, *, epa_provider: Any,
                       as_of: datetime | None = None, row: MatchFeatureRow | None = None) -> StrategyContext:
     """The context for a scheduled match, as of its own scheduled time (pre-match), or as of an earlier `as_of`
@@ -112,7 +134,8 @@ def context_for_match(database: Database, match_key: str, *, epa_provider: Any,
         raise AllianceIncomplete(match_key)
     observations, invalid = _observations(database, event_key, scheduled)
     comp_level = QUALIFICATION if level == QUALIFICATION else level
-    context = MatchContext(tuple(row.red_teams), tuple(row.blue_teams), comp_level=comp_level,
+    context = MatchContext(without_earlier_seasons(database, event_key, row.red_teams),
+                           without_earlier_seasons(database, event_key, row.blue_teams), comp_level=comp_level,
                            observations=observations)
     return StrategyContext(context, match_key, event_key, scheduled,
                            QUALIFICATION if level == QUALIFICATION else PLAYOFF, level, len(observations), invalid)
@@ -125,8 +148,9 @@ def context_for_alliances(database: Database, event_key: str, red: Sequence[int]
     scales = ScaleLookup(database)
 
     def teams(numbers: Sequence[int]) -> tuple[TeamFeatures, ...]:
-        return tuple(build_team_features(database, n, event_key, as_of, epa_provider=epa_provider,
-                                         scale_lookup=scales) for n in numbers)
+        return without_earlier_seasons(database, event_key, [
+            build_team_features(database, n, event_key, as_of, epa_provider=epa_provider, scale_lookup=scales)
+            for n in numbers])
 
     observations, invalid = _observations(database, event_key, as_of)
     comp_level = QUALIFICATION if match_context == QUALIFICATION else PLAYOFF

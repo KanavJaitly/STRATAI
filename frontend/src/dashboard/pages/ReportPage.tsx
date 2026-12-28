@@ -11,7 +11,7 @@ import { StrategyTable } from '../strategy'
 import { SynergyView } from '../synergy'
 import { StrengthView } from './TeamPage'
 import { useAsOf } from '../asOfParams'
-import { reasonText } from '../labels'
+import { reasonText, strategyUnavailable } from '../labels'
 import { eventOfMatch, matchPath } from '../routing'
 
 /**
@@ -117,6 +117,8 @@ function AllianceSection({ data, side, title, perRobotItem, allianceItems }: { d
   const sharedEpaReason = epaCells.length > 0 && epaCells.every((m) => m.value === null
     && m.absent_reason === epaCells[0].absent_reason) ? epaCells[0].absent_reason : null
   const hide = sharedEpaReason !== null
+  const season = data.event_key.slice(0, 4)
+  const lastGame = teams.filter((t) => (t.strength.epa.source_event_key ?? season).slice(0, 4) !== season)
   return (
     <section className={`card report-alliance alliance-border-${side}`} aria-labelledby={`report-${side}`}>
       <h2 id={`report-${side}`}>{title} <AllianceTeams teams={teams.map((t) => t.team_number)} eventKey={data.event_key} tone={side} /></h2>
@@ -140,12 +142,14 @@ function AllianceSection({ data, side, title, perRobotItem, allianceItems }: { d
         </table>
       </div>
       {sharedEpaReason && <p className="small">No EPA for these robots: <Absent reason={sharedEpaReason} /></p>}
+      {lastGame.length > 0 && <p className="small">EPA for {lastGame.map((t) => `${t.team_number} (${t.strength.epa.source_event_key})`).join(', ')} is
+        from an earlier season’s game, so its auto, teleop and endgame points do not describe this game.</p>}
       {!plan && <p className="small">No roles: <Absent reason={data.strategy.absent_code ?? 'no strategy'} /></p>}
       <p className="small muted">Expected scoring contribution: each robot's EPA by phase (points), with its n; strategy roles are the
         strategy model's; its odds carry their served validation status.</p>
       {plan && strategySide && <p className="small">Odds for this alliance under its {label}: <OddsView odds={plan.odds} /></p>}
       {strategySide && strategySide.unavailable_reasons.length > 0 && (
-        <p className="small muted">The engine gives no probability: {strategySide.unavailable_reasons.join(', ')}.</p>
+        <p className="small muted">No strategy odds: {strategyUnavailable(strategySide.unavailable_reasons).join(' ')}</p>
       )}
       <h3>Synergy</h3>
       {synergy?.score ? <SynergyView data={synergy.score} status={synergy.validation.status} />

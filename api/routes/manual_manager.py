@@ -446,5 +446,6 @@ def get_readiness(request: Request, season: int = Path(ge=1992), database: Datab
                   settings: Settings = Depends(get_settings)) -> Any:
     state = request.app.state
     serving = {"ranking_model": getattr(state, "ranking_model", None) is not None,
-               "win_prob_model": getattr(state, "win_prob_model", None) is not None}
+               "win_prob_model": getattr(state, "win_prob_model", None) is not None,
+               "score_rating": getattr(state, "score_rating_model", None) is not None}
     return rd.season_readiness(database, _store(settings), FsPath(settings.phase6_dir), season, serving)
