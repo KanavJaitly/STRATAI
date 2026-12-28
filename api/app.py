@@ -22,7 +22,7 @@ from starlette.middleware.cors import CORSMiddleware
 from api.body_limit import UPLOAD_MARGIN_BYTES, BodySizeLimitMiddleware, declare_body_limit
 from api.errors import register_exception_handlers
 from api.examples import install_examples
-from api.middleware import MalformedBreakdownMiddleware, RequestLoggingMiddleware
+from api.middleware import MalformedBreakdownMiddleware, RequestLoggingMiddleware, StripPathPrefixMiddleware
 from api.ml_loading import (
     load_pinned_ranking_model,
     load_pinned_score_rating,
@@ -198,6 +198,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=list(CORS_ALLOW_HEADERS),
         expose_headers=[REQUEST_ID_HEADER],
     )
+    if settings.strip_path_prefix:  # outermost: every layer inside sees the path without the host's prefix
+        app.add_middleware(StripPathPrefixMiddleware, prefix=settings.strip_path_prefix)
 
     register_exception_handlers(app)
     app.add_exception_handler(UnsupportedSeasonError, unsupported_season_handler)

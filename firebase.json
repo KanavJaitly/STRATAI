@@ -1,0 +1,14 @@
+{
+  "hosting": {
+    "target": "stratai",
+    "public": "frontend/dist",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "headers": [
+      { "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    ],
+    "rewrites": [
+      { "source": "/api/**", "run": { "serviceId": "stratai-api", "region": "us-west1" } },
+      { "source": "!/assets/**", "destination": "/index.html" }
+    ]
+  }
+}

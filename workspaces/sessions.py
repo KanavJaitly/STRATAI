@@ -18,7 +18,7 @@ from database.connection import Database
 from workspaces.permissions import ADMIN, effective_permissions
 from workspaces.tokens import new_token, token_hash
 
-COOKIE_NAME = "stratai_session"
+COOKIE_NAME = "stratai_session"  # the default; the name in use is settings.session_cookie_name
 # last_seen_at is written at most this often per session, so an active page does not write on every request.
 TOUCH_INTERVAL = timedelta(minutes=5)
 

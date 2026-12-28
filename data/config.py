@@ -223,6 +223,11 @@ class Settings(BaseSettings):
     brevo_api_key: SecretStr | None = None
     dev_outbox_dir: str | None = None
     auth_trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    # Hosting on Firebase + Cloud Run (docs/DEPLOYMENT.md section 7). Both defaults leave every other host unchanged.
+    # - strip_path_prefix: Firebase Hosting forwards /api/... with its prefix (Vercel drops it); "/api" removes it here.
+    # - session_cookie_name: Firebase Hosting forwards only a cookie named __session.
+    strip_path_prefix: str = Field(default="", pattern=r"^(/[A-Za-z0-9_-]+)?$")
+    session_cookie_name: str = Field(default="stratai_session", pattern=r"^[A-Za-z0-9_]+$")
 
     model_config = ConfigDict(
         case_sensitive=False,

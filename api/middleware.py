@@ -108,3 +108,22 @@ class MalformedBreakdownMiddleware:
         app = scope.get("app")
         with leave_out_malformed_breakdowns(new_season=bool(getattr(app and app.state, "score_rating_pinned", False))):
             await self.app(scope, receive, send)
+
+
+class StripPathPrefixMiddleware:
+    """Removes one leading path segment (`/api`) before routing, for a host that forwards it (Firebase Hosting).
+
+    Only a whole segment is removed, so `/apiary` is untouched, and a path without the prefix is served as it is, so
+    health probes sent straight to the service still work."""
+
+    def __init__(self, app: ASGIApp, prefix: str) -> None:
+        self.app, self.prefix = app, prefix
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (path == self.prefix or path.startswith(self.prefix + "/")):
+            scope = {**scope, "path": path[len(self.prefix):] or "/"}
+            raw = scope.get("raw_path")
+            if raw and raw.startswith(self.prefix.encode()):
+                scope["raw_path"] = raw[len(self.prefix):] or b"/"
+        await self.app(scope, receive, send)

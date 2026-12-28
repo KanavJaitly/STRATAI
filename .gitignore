@@ -21,3 +21,8 @@ data/imports/*
 !data/imports/example_scoutradioz_export.csv
 *.xlsx
 *.xls
+
+# Written by deploy/cloud_run/deploy_web.sh: names the Google project, which stays out of the public repository.
+.firebaserc
+.firebase/
+firebase-debug.log
