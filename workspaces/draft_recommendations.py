@@ -248,7 +248,8 @@ def event_ordering(database: Database, event_key: str, now: datetime, *, epa_sou
         # The same label rule as the event analysis (audit 2026-11-26): at the selection moment, after the last
         # qualification match, M5 v2's ordering is outside its measured window, so not validated.
         ordering_validation(analysis.model, event_key, as_of, analysis.switch.switch_time,
-                            last_qualification_time(database, event_key))[0],
+                            last_qualification_time(database, event_key),
+                            epa_present=[f.epa_total_present for f in analysis.features])[0],
         {f.team_number: candidate_profile(f) for f in analysis.features}, as_of, source,
         tuple(f.epa_source_state for f in analysis.features), {f.team_number: f for f in analysis.features},
         analysis.switch.passed)

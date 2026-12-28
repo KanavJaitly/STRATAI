@@ -12,14 +12,19 @@ import json
 import math
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import psycopg
 import pytest
 
 from data.config import Settings
 from database.connection import Database, DatabaseConfig
-from ml.features.assembler import build_team_features
-from ml.features.score_breakdown import ScoreBreakdownSchemaError, UnsupportedSeasonError
+from ml.features.assembler import EventHistory, build_team_features
+from ml.features.score_breakdown import (
+    ScoreBreakdownSchemaError,
+    UnsupportedSeasonError,
+    leave_out_malformed_breakdowns,
+)
 from ml.models.team_vector import TEAM_FEATURE_NAMES, team_features_to_vector
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -182,9 +187,47 @@ def test_the_opponent_alliance_breakdown_is_never_read(db):
     try:
         with pytest.raises(ScoreBreakdownSchemaError):  # blue's decomposition no longer holds -> loud
             build_team_features(db, OTHER, "2024zzzm11", AS_OF)
+        with leave_out_malformed_breakdowns():  # the API: that match's auto points are left out, never a 0
+            served = build_team_features(db, OTHER, "2024zzzm11", at(21))
+            events = EventHistory.read(db, "2024zzzm11")
+            assert build_team_features(db, OTHER, "2024zzzm11", at(21), history=events) == served
+        assert served.average_auto_points == 60.0 and served.auto_points_matches_used == 1  # qm5 only
+        assert served.matches_used == 4  # qm1's score still counts
+        with pytest.raises(ScoreBreakdownSchemaError):  # and strict again outside
+            build_team_features(db, OTHER, "2024zzzm11", AS_OF)
         assert build_team_features(db, TEAM, "2024zzzm11", AS_OF).average_auto_points == 34.0
     finally:
         with db.cursor() as cursor:
             cursor.execute(
                 "UPDATE raw_source_payloads SET payload_json = jsonb_set(payload_json, '{score_breakdown,blue,autoPoints}', "
                 "%s::jsonb) WHERE source_object_id = '2024zzzm11_qm1'", (json.dumps(breakdown(2024)["autoPoints"]),))
+
+
+def test_one_malformed_breakdown_does_not_take_down_the_event_pages(db, monkeypatch):
+    """Audit 2026-12-28: one inconsistent TBA record turned the team, analysis and forecast routes into a 500."""
+    monkeypatch.setenv("EPA_SOURCE", "statbotics")
+    from fastapi.testclient import TestClient
+
+    from api import create_app
+    from api.dependencies import get_ranking_model
+
+    def corrupt(value: int) -> None:
+        with db.cursor() as cursor:
+            cursor.execute("UPDATE raw_source_payloads SET payload_json = jsonb_set(payload_json, "
+                           "'{score_breakdown,blue,totalPoints}', %s::jsonb) WHERE source_object_id = '2024zzzm11_qm1'",
+                           (json.dumps(value),))
+
+    corrupt(1)
+    try:
+        app = create_app(Settings())
+        app.dependency_overrides[get_ranking_model] = lambda: SimpleNamespace(
+            model=SimpleNamespace(predict_rating=lambda f: -f.team_number), sha256="stub")
+        with TestClient(app, raise_server_exceptions=False) as client:
+            as_of = {"as_of": at(21).isoformat()}
+            team = client.get(f"/teams/{OTHER}/events/2024zzzm11/strength", params=as_of)
+            assert team.status_code == 200, team.text
+            auto = team.json()["strength"]["auto_points"]["this_event"]
+            assert (auto["value"], auto["n"]) == (60.0, 1)  # qm5 only; the bad one is missing, not a 0
+            assert client.get("/events/2024zzzm11/analysis", params=as_of).status_code == 200
+    finally:
+        corrupt(breakdown(2024)["totalPoints"])

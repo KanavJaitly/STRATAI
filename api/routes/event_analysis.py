@@ -51,14 +51,16 @@ from ml.features.assembler import TeamFeatures
 from ml.features.roster import event_exists
 from ml.ratings.statbotics_primary import SilentFallbackError
 from ml.views.event_analysis import (
-    CAPTAINS,
     DESCRIPTIVE,
     POLICY_M5V2,
     NOT_VALIDATED,
     VALIDATED_AS_MEASURED,
     VALIDATED_RAW_EPA,
     last_qualification_time,
+    most_teams_lack_epa,
+    nominated,
     ordering_validation,
+    REASON_EPA_MOSTLY_MISSING,
     M5V2Required,
     analyze_event,
 )
@@ -66,6 +68,8 @@ from ml.views.strength import TeamStrengthView
 
 # Why an element is not validated (ml/validation_scope.py; audit 2026-11-26, workstream 3).
 NOT_VALIDATED_NOTES = {
+    REASON_EPA_MOSTLY_MISSING: "most teams here have no EPA, so this order says little about strength; teams without "
+                               "a score are listed by number.",
     REASON_TRAINING_SEASON: "the ranking model was fit on this season, so this ordering is in-sample, not validated.",
     REASON_OUTSIDE_MEASURED_WINDOW: "measured only after the switch point while qualification is in progress; not "
                                     "validated at this moment.",
@@ -166,19 +170,22 @@ def event_analysis(
                          epa_source_state=by_team[o.team_number].epa_source_state,
                          epa_source_event_key=by_team[o.team_number].epa_source_event_key) for o in ordering]
     last_qualification = last_qualification_time(database, event_key)
-    status, reason = ordering_validation(model, event_key, when, switch.switch_time, last_qualification)
+    epa_present = [f.epa_total_present for f in features]
+    status, reason = ordering_validation(model, event_key, when, switch.switch_time, last_qualification,
+                                         epa_present=epa_present)
     evidence = EVIDENCE_M5V2 if model == POLICY_M5V2 else EVIDENCE_RAW_EPA
     if reason is not None:
         evidence = f"{reason}: {NOT_VALIDATED_NOTES[reason]} {evidence}"
     # Captain candidates: P5-M4 (c) was measured pre-event and at the switch, on 2026, so the label holds while
     # qualification is in progress at an event of a season the ranking model was not fit on.
-    captains_reason = (REASON_TRAINING_SEASON if model == POLICY_M5V2 and is_training_season(season_of_event(event_key))
+    captains_reason = (REASON_EPA_MOSTLY_MISSING if most_teams_lack_epa(epa_present)
+                       else REASON_TRAINING_SEASON if model == POLICY_M5V2 and is_training_season(season_of_event(event_key))
                        else REASON_OUTSIDE_MEASURED_WINDOW if last_qualification is not None and when > last_qualification
                        else None)
     captains_evidence = EVIDENCE_CAPTAINS_SWITCH if switch.passed else EVIDENCE_CAPTAINS_PRE
     if captains_reason is not None:
         captains_evidence = f"{captains_reason}: {NOT_VALIDATED_NOTES[captains_reason]} {captains_evidence}"
-    top = [o.team_number for o in ordering[:CAPTAINS]]
+    top = nominated(ordering)
     return EventAnalysisResponse(
         event_key=event_key, as_of=when,
         ordering=EventOrdering(model=model, switch_point_passed=switch.passed, switch_time=switch.switch_time,

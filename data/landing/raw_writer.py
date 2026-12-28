@@ -41,9 +41,11 @@ class RawPayloadRecord:
 class RawPayloadWriter:
     """Persists RawPayloadRecords into raw_source_payloads.
 
-    Deduplicates on (source, source_object_type, source_object_id, payload_checksum):
-    an identical payload is never reinserted, while a changed payload for the same
-    object creates a new row and clears the prior row's is_current flag. This layer
+    Deduplicates against the object's *current* version: a payload identical to it is
+    never reinserted, while any other payload creates a new row and clears the prior
+    row's is_current flag. That includes a payload seen before and since superseded
+    (a score corrected and then corrected back): it is what the source says now, and it
+    needs a new id above the watermark to be promoted again (0018). This layer
     is intentionally source-agnostic so any connector (TBA, Statbotics, ScoutRadioz,
     or future sources) can reuse it without the landing layer knowing their schemas.
     """
@@ -92,8 +94,8 @@ class RawPayloadWriter:
         # Serialize writers for this exact logical object (source + type + id).
         # Without this, two concurrent writes of two *different* new versions of
         # the same object (e.g. two live-sync workers polling the same team) can
-        # each insert successfully — their checksums differ, so ON CONFLICT never
-        # fires — and then each one's demotion UPDATE only sees what was committed
+        # each insert successfully — neither sees the other's uncommitted row —
+        # and then each one's demotion UPDATE only sees what was committed
         # at the time it ran, leaving more than one row marked is_current for the
         # same object. Locking on the identity (not a row, which may not exist yet)
         # fully serializes concurrent writers for that one object while leaving
@@ -113,9 +115,13 @@ class RawPayloadWriter:
                 source, source_object_type, source_object_id,
                 fetch_timestamp, payload_json, payload_checksum,
                 schema_version, is_current
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
-            ON CONFLICT (source, source_object_type, source_object_id, payload_checksum)
-            DO NOTHING
+            )
+            SELECT %s, %s, %s, %s, %s, %s, %s, TRUE
+            WHERE NOT EXISTS (
+                SELECT 1 FROM raw_source_payloads
+                WHERE source = %s AND source_object_type = %s AND source_object_id = %s
+                  AND payload_checksum = %s AND is_current
+            )
             RETURNING id
             """,
             (
@@ -126,6 +132,10 @@ class RawPayloadWriter:
                 Jsonb(record.payload),
                 checksum,
                 record.source_schema_version,
+                record.source,
+                record.source_object_type,
+                record.source_object_id,
+                checksum,
             ),
         )
         inserted = cursor.fetchone()

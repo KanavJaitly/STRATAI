@@ -97,10 +97,24 @@ def test_pre_event_serves_raw_epa_labelled_validated(database):
     assert [t["team_number"] for t in ordering["teams"]] == [998402, 998404, 998401, 998405, 998403, 998406]
     assert ordering["teams"][-1]["score"] is None  # no prior EPA: last, never a fabricated number
     assert body["captain_candidates"]["validation_status"] == VALIDATED_AS_MEASURED
-    assert body["captain_candidates"]["team_numbers"] == [t["team_number"] for t in ordering["teams"]][:8]
+    assert body["captain_candidates"]["team_numbers"] == [t["team_number"] for t in ordering["teams"][:-1]]  # not 998406
     assert "playoff" in body["strongest_teams"]["evidence"]
     assert body["team_comparison"]["validation_status"] == "descriptive" and len(body["team_comparison"]["teams"]) == 6
     assert body["ranking_model_sha256"] is None
+
+
+def test_without_epa_nobody_is_nominated_and_nothing_is_validated(database):
+    """Audit 2026-12-28: with no EPA every team tied, so "likely captains" was the eight lowest team numbers, labelled
+    validated. This is what a Statbotics outage looks like."""
+    with database.cursor() as c:
+        c.execute("DELETE FROM team_event_stats WHERE event_key = %s", (_PRIOR,))
+    with _client(database) as client:
+        body = client.get(f"/events/{_EVENT}/analysis", params={"as_of": _T0.isoformat()}).json()
+    assert all(t["score"] is None for t in body["ordering"]["teams"])
+    for part in ("captain_candidates", "strongest_teams"):
+        assert body[part]["team_numbers"] == [] and body[part]["validation_status"] == "not_validated"
+    assert body["ordering"]["validation_status"] == "not_validated"
+    assert body["ordering"]["evidence"].startswith("epa_mostly_missing")
 
 
 def test_after_the_switch_serves_one_model_m5v2(database):

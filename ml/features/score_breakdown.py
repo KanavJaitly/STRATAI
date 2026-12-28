@@ -30,6 +30,9 @@ never modify it; the untouched payload stays in raw_source_payloads.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -38,7 +41,11 @@ __all__ = [
     "ScoreBreakdownSchemaError",
     "UnsupportedSeasonError",
     "auto_points",
+    "leave_out_malformed_breakdowns",
+    "malformed_breakdowns_left_out",
 ]
+
+_leave_out_malformed: ContextVar[bool] = ContextVar("leave_out_malformed_breakdowns", default=False)
 
 
 class UnsupportedSeasonError(ValueError):
@@ -109,3 +116,23 @@ def auto_points(season: int, alliance_breakdown: Mapping[str, Any]) -> int:
             f"auto {auto} + teleop {teleop} + fouls {fouls} + adjust {adjust}"
         )
     return auto
+
+
+@contextmanager
+def leave_out_malformed_breakdowns() -> Iterator[None]:
+    """Within this block, the auto points feature leaves a malformed breakdown out instead of raising
+    (ml.features.assembler).
+
+    For the serving API only (api/middleware.py): one bad TBA record must not take down every view of an event.
+    Training, evaluation and replay never enter it, so a changed schema still stops them.
+    """
+    token = _leave_out_malformed.set(True)
+    try:
+        yield
+    finally:
+        _leave_out_malformed.reset(token)
+
+
+def malformed_breakdowns_left_out() -> bool:
+    """Whether the caller runs inside `leave_out_malformed_breakdowns`."""
+    return _leave_out_malformed.get()

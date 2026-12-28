@@ -179,9 +179,9 @@ The landing layer. Immutable, append-only, versioned history of every payload ev
 fetched.
 
 - **PK** `id` (BIGSERIAL) — also the basis of all watermarks
-- **Unique** `(source, source_object_type, source_object_id, payload_checksum)` — the
-  dedup key (`0004`; it replaced a `(source, type, id)` unique index that would have
-  allowed only one version per object)
+- **Index (not unique)** `(source, source_object_type, source_object_id, payload_checksum)`
+  (`0018`). `RawPayloadWriter` skips a payload identical to the object's *current* version;
+  a payload that returns to an earlier version (a correction reverted) lands as a new row
 - **Partial index** `(source, source_object_type, source_object_id) WHERE is_current`
 - `payload_json` JSONB, `payload_checksum` (SHA-256 of the canonicalized payload),
   `is_current`, `fetch_timestamp`, `ingested_at`
@@ -1216,10 +1216,11 @@ DELETE FROM source_watermarks WHERE scope_key = '2024casj';
 | `0015_single_team_auth.sql` | Single-team accounts for Team 11: deletes every account and team-private row; drops `invitations`, `password_reset_tokens`, `workspace_role_permissions` and `workspaces.setup_password_hash`; roles become admin and base; creates `password_reset_codes`; creates the one workspace (team 11) and allows no second (section 4.5) |
 | `0016_more_team_roles.sql` | Three more team roles: widens the `team_memberships` role CHECK to admin, base, strategy, drive and scout; changes no row. What each role may do is fixed in code (`workspaces/permissions.py` `ROLE_GRANTS`) |
 | `0017_stored_artifacts.sql` | `stored_artifacts`: the durable copy of the game manual system's files (PDFs, ledgers, structures, OCR records, verification reports, ruleset approval records) for a host with an ephemeral filesystem (`data/durable_store.py`, `ARTIFACT_PERSISTENCE=database`). Triggers keep write-once rows immutable and logs append-only. Additive: changes no existing row |
+| `0018_raw_payload_reversions.sql` | Replaces the unique checksum index of `0004` with a plain one, so a payload that returns to an earlier version can land again and become current. Changes no row. Deploy the matching writer code first |
 
 Migrations are plain SQL applied in filename order and recorded in `migrations_applied`.
 **There is no Alembic and none should be added.** To add one, create
-`database/migrations/0018_<name>.sql` and run `database/migrate.py`.
+`database/migrations/0019_<name>.sql` and run `database/migrate.py`.
 
 ### 8.7 Watching a live event
 

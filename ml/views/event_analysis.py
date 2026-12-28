@@ -60,6 +60,7 @@ RECORD = ".agent/phase5/results/p5_m4_event_analysis.json"
 VALIDATED_RAW_EPA = "validated"  # the M4 raw-EPA baseline, pre-event included (0.5955)
 VALIDATED_AS_MEASURED = "validated_as_measured"
 NOT_VALIDATED = "not_validated"
+REASON_EPA_MOSTLY_MISSING = "epa_mostly_missing"
 DESCRIPTIVE = "descriptive"
 
 LAST_QUALIFICATION_SQL = """
@@ -76,14 +77,29 @@ def last_qualification_time(database, event_key: str) -> datetime | None:
     return row[0] if row else None
 
 
+def most_teams_lack_epa(epa_present: Sequence[bool]) -> bool:
+    """True when fewer than half the teams have an EPA. Both orderings were measured on events where EPA exists; with
+    most of it missing, raw EPA is largely a list by team number. "Half" is a judgment, not a fitted value."""
+    return 2 * sum(epa_present) < len(epa_present)
+
+
+def nominated(ordering: Sequence[OrderedTeam]) -> list[int]:
+    """The top CAPTAINS teams that have a score. A team without one is ranked by its number, which is no evidence."""
+    return [o.team_number for o in ordering[:CAPTAINS] if o.score != float("-inf")]
+
+
 def ordering_validation(model: str, event_key: str, as_of: datetime, switch_time: datetime | None,
-                        last_qualification: datetime | None) -> tuple[str, str | None]:
+                        last_qualification: datetime | None, *,
+                        epa_present: Sequence[bool] = ()) -> tuple[str, str | None]:
     """The ordering's (validation status, reason when not validated) (audit 2026-11-26, workstream 3).
 
-    Raw EPA (no fitted parameters) keeps `validated`. M5 v2 is `validated_as_measured` only where P5-M4 (b) measured
+    Neither model is validated when most teams lack EPA (`epa_mostly_missing`, audit 2026-12-28). Otherwise raw EPA
+    (no fitted parameters) keeps `validated`. M5 v2 is `validated_as_measured` only where P5-M4 (b) measured
     it: an event of a season it was not fit on, after the switch point, while qualification is still in progress
     (ml/validation_scope.py). Elsewhere it is `not_validated`: `training_season` (2024/2025: in-sample) or
     `outside_measured_window` (before the switch, or after the last scheduled qualification match)."""
+    if most_teams_lack_epa(epa_present):
+        return NOT_VALIDATED, REASON_EPA_MOSTLY_MISSING
     if model != POLICY_M5V2:
         return VALIDATED_RAW_EPA, None
     if is_training_season(season_of_event(event_key)):

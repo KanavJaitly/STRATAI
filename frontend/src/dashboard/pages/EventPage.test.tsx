@@ -17,6 +17,8 @@ describe('EventPage (P8-M2 b)', () => {
     const ranking = await screen.findByRole('table', { name: /Predicted ranking/ })
     expect(within(ranking).getAllByRole('row')).toHaveLength(7)
     expect(within(ranking).getByText(/no score \(no EPA\)/)).toBeInTheDocument() // a null score is an absence
+    expect(within(ranking).getByText('not ranked')).toBeInTheDocument() // and no rank number either
+    expect(within(ranking).queryByRole('cell', { name: '6' })).toBeNull()
     expect(screen.getByText('raw EPA')).toBeInTheDocument()
     expect(screen.getByText(/Likely alliance captains/)).toBeInTheDocument()
     expect(screen.getByText('synthetic captains')).toBeInTheDocument()

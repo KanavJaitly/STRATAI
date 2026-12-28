@@ -593,7 +593,6 @@ def test_scouting_observations_survive_a_raw_payload_deletion(database):
 @requires_db
 def test_documented_unique_indexes(database):
     for table, columns in (
-        ("raw_source_payloads", "(source, source_object_type, source_object_id, payload_checksum)"),
         ("source_watermarks", "(source, object_type, scope_key)"),
         ("canonical_lineage", "(entity_type, entity_key, raw_payload_id)"),
         ("match_teams", "(match_key, team_number)"),
@@ -603,8 +602,12 @@ def test_documented_unique_indexes(database):
             f"{table} is missing documented unique index on {columns}"
         )
 
-    # 0004 replaced the original dedup index; if it came back, payload versioning breaks.
-    assert not any("idx_raw_source_key" in defn for defn in _index_defs(database, "raw_source_payloads"))
+    # 0004 replaced the original dedup index; if it came back, payload versioning breaks. 0018 made the checksum
+    # index non-unique; if it became unique again, a payload could not return to an earlier version.
+    raw = _index_defs(database, "raw_source_payloads")
+    assert not any("idx_raw_source_key" in defn for defn in raw)
+    checksum = [defn for defn in raw if "payload_checksum" in defn]
+    assert len(checksum) == 1 and "UNIQUE" not in checksum[0]
 
 
 @requires_db

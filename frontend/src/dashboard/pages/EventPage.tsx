@@ -133,7 +133,7 @@ export function AnalysisView({ data, eventKey }: { data: EventAnalysisResponse; 
             <tbody>
               {ordering.teams.map((t) => (
                 <tr key={t.team_number} className={ourRowClass(t.team_number, ours)}>
-                  <td>{t.rank}</td>
+                  <td>{t.score === null ? <Absent reason="not ranked" /> : t.rank}</td>
                   <th scope="row"><PageLink to={teamPath(eventKey, t.team_number)}>{t.team_number}</PageLink>
                     <OursMark team={t.team_number} ours={ours} /></th>
                   <td>{t.score === null ? <Absent reason="no score (no EPA)" /> : formatNumber(t.score, 2)}</td>

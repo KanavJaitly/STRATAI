@@ -22,7 +22,7 @@ from starlette.middleware.cors import CORSMiddleware
 from api.body_limit import UPLOAD_MARGIN_BYTES, BodySizeLimitMiddleware, declare_body_limit
 from api.errors import register_exception_handlers
 from api.examples import install_examples
-from api.middleware import RequestLoggingMiddleware
+from api.middleware import MalformedBreakdownMiddleware, RequestLoggingMiddleware
 from api.ml_loading import (
     load_pinned_ranking_model,
     load_pinned_strategy_model,
@@ -180,7 +180,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # the outermost. CORS must be outermost: RequestLoggingMiddleware catches
     # unhandled exceptions and returns the 500 itself, and that response has to
     # pass back out through CORS to pick up its headers.
-    # P10-M1 (Phase 7 R6): innermost of the three, so a 413 is logged and carries the request id and CORS headers.
+    # P10-M1 (Phase 7 R6): inside the logging and CORS layers, so a 413 is logged and carries the request id and CORS headers.
+    app.add_middleware(MalformedBreakdownMiddleware)  # inside them all: it only sets how features are read
     app.add_middleware(BodySizeLimitMiddleware, default_limit=settings.max_request_body_bytes,
                        upload_limit=MAX_MANUAL_BYTES + UPLOAD_MARGIN_BYTES)
     app.add_middleware(RequestLoggingMiddleware)
