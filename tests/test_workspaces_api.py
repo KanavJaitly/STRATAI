@@ -21,6 +21,7 @@ from email import policy as email_policy
 from pathlib import Path
 from typing import Iterator
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -895,3 +896,32 @@ def test_the_network_check_is_for_administrators_and_reports_the_chain(monkeypat
     assert forged["rate_limit_address"] == "203.0.113.7" and forged["consistent"] is False
     direct = admin.get("/auth/network-check").json()  # no proxies in front: the connecting peer
     assert direct["address_source"] == "connecting_peer" and direct["consistent"] is False
+
+
+# --- text PostgreSQL cannot store (readiness 2027) -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path, body", [
+    ("/auth/login", {"email": "a\x00b@example.com", "password": PASSWORD}),
+    ("/auth/password/forgot", {"email": "a\x00b@example.com"}),
+])
+def test_a_null_character_in_submitted_text_is_refused_not_a_server_error(path, body):
+    response = browser(make_app()).post(path, json=body)
+    assert response.status_code < 500, response.text
+
+
+def test_a_null_character_in_an_event_key_is_refused(monkeypatch):
+    app = make_app(monkeypatch)
+    response = workspace(app).get("/events/2026%00abc/teams")
+    assert response.status_code == 422 and code(response) == "validation_error"
+
+
+def test_any_other_data_error_stays_a_generic_500(monkeypatch):
+    app = make_app(monkeypatch)
+
+    @app.get("/boom")
+    def boom():
+        raise psycopg.errors.NumericValueOutOfRange("secret detail")
+
+    response = TestClient(app, raise_server_exceptions=False).get("/boom")
+    assert response.status_code == 500 and "secret" not in response.text

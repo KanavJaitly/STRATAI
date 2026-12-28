@@ -5,7 +5,9 @@ saves under their own name (`data.rulesets.save_ruleset_draft`). A named, qualif
 the authoritative FIRST sources (`.agent/phase6/decisions/P6_M1_REVIEW_CONTROL.md`).
 
 **How it is built:**
-- the structure of the latest **earlier** season's approved ruleset, re-labelled for the target season;
+- the structure of the latest **earlier** season's approved ruleset, re-labelled for the target season. When the
+  database holds none (the hosted database was loaded without human inputs), the committed copy of the approved
+  2024-2026 rulesets is used, and only if it matches the sha256 in its approval record;
 - event-specific lists (selection variants, event exclusions) emptied, since another season's events never apply;
 - **every citation and the tie rule marked `UNVERIFIED (carried from <season>)`**. An approval refuses while any
   marker remains (`data.rulesets._approval_record`), so carried-over text can never be approved by accident;
@@ -17,12 +19,29 @@ It never substitutes one season's rules for another: nothing here is served or r
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 from typing import Any
 
+from data.config import PROJECT_ROOT
 from database.connection import Database
 
 MARKER = "UNVERIFIED (carried from"
+_PHASE6 = PROJECT_ROOT / ".agent" / "phase6"
+
+
+def _committed_rulesets() -> list[dict[str, Any]]:
+    """The approved rulesets committed with the code, each checked against its approval record; [] if absent."""
+    from data.rulesets import validate_ruleset
+
+    rows = []
+    for path in sorted((_PHASE6 / "rulesets_entry" / "resolved_v2").glob("ruleset_*.json")):
+        ruleset = json.loads(path.read_text(encoding="utf-8"))
+        record = _PHASE6 / "decisions" / f"P6_M1_APPROVAL_{ruleset['season']}_v2.json"
+        if record.is_file() and json.loads(record.read_text(encoding="utf-8"))["approved_ruleset_sha256"] \
+                == validate_ruleset(ruleset).sha256():
+            rows.append({"id": None, "season": ruleset["season"], "ruleset_json": ruleset})
+    return rows
 
 
 def _mark(value: Any, source_season: int) -> Any:
@@ -40,7 +59,8 @@ def ruleset_worksheet(database: Database, store_dir: Path, season: int) -> dict[
     from data.human_inputs import list_manuals
     from data.rulesets import RulesetError, list_rulesets, validate_ruleset
 
-    earlier = [r for r in list_rulesets(database) if r["status"] == "approved" and r["season"] < season]
+    earlier = ([r for r in list_rulesets(database) if r["status"] == "approved" and r["season"] < season]
+               or [r for r in _committed_rulesets() if r["season"] < season])
     if not earlier:
         raise RulesetError("not_found", f"no approved ruleset from a season before {season} to use as a structure")
     template = max(earlier, key=lambda r: r["season"])

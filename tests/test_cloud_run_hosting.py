@@ -87,6 +87,13 @@ def test_cloud_run_settings_match_render_and_hold_no_secret():
     assert "@" not in (CLOUD / "env.yaml").read_text(encoding="utf-8")
 
 
+def test_both_hosts_send_the_same_browser_protections():
+    vercel = json.loads((ROOT / "frontend" / "vercel.json").read_text(encoding="utf-8"))["headers"][0]["headers"]
+    firebase = json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]["headers"][0]["headers"]
+    assert {"key": "X-Frame-Options", "value": "DENY"} in vercel
+    assert [h for h in firebase if h["key"] != "Cache-Control"] == vercel
+
+
 def test_firebase_sends_the_api_to_the_service_the_script_deploys_and_only_touches_its_own_site():
     hosting = json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]
     common = (CLOUD / "common.sh").read_text(encoding="utf-8")

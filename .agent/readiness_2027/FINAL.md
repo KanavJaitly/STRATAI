@@ -22,6 +22,9 @@ The backend suite does not exit 0: 3,558 pass and 109 fail or error. All 109 alr
 original 110 come from one library update (scikit-learn 1.10); most of the rest need real data or files on another
 computer, and not every one was traced.
 
+**Second pass (2026-12-28), after the Google move was paused:** see `phase6_second_pass.md`. It fixed a kickoff-day
+blocker (the 2027 rules worksheet) and explains the failures above.
+
 ## 2. Accuracy, before and after
 
 "Before" is the model on the live site. "After" is the scores-only rating in this code. Log loss and Brier: lower is
@@ -44,7 +47,7 @@ better.
 ## 3. Kickoff checklist
 
 **Before January 7 (the freeze on risky changes), each with approval**
-1. Get the code onto GitHub (Kanav installs the Claude GitHub App, or push the patch from Sven's computer).
+1. Get the code onto GitHub (done 2026-12-28 from Sven's computer; later commits need the same).
 2. Choose the host, and set up a sync that stays running during events.
 3. Back up Neon. Apply migration 0017 alone if it is missing. Never run `database/migrate.py` on Neon: it would delete
    every account.

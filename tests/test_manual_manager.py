@@ -273,6 +273,28 @@ def test_the_worksheet_is_a_marked_reviewable_proposal_never_saved(client, datab
     assert len(client.get("/human-inputs/rulesets", params={"season": RULESET_SEASON}).json()) == before
 
 
+def test_the_worksheet_works_on_a_database_with_no_approved_ruleset(client, monkeypatch):
+    """The hosted database was loaded without rulesets, so the 2027 worksheet answered 404 (readiness, 2026-12-28)."""
+    monkeypatch.setattr("data.rulesets.list_rulesets", lambda _database, season=None: [])
+    sheet = client.get("/human-inputs/seasons/2027/ruleset-worksheet").json()
+    assert (sheet["template_from_season"], sheet["template_ruleset_id"], sheet["schema_errors"]) == (2026, None, [])
+    assert "UNVERIFIED (carried from 2026)" in sheet["proposal"]["tie_rule"]
+    assert client.get("/human-inputs/seasons/2024/ruleset-worksheet").status_code == 404  # never a later season's
+
+
+def test_an_altered_committed_ruleset_is_not_used(tmp_path, monkeypatch):
+    import shutil
+
+    from data import ruleset_worksheet as rw
+
+    for part in ("rulesets_entry/resolved_v2", "decisions"):
+        shutil.copytree(rw._PHASE6 / part, tmp_path / part)
+    target = tmp_path / "rulesets_entry" / "resolved_v2" / "ruleset_2026.json"
+    target.write_text(target.read_text(encoding="utf-8").replace('"game_name": "', '"game_name": "altered '), encoding="utf-8")
+    monkeypatch.setattr(rw, "_PHASE6", tmp_path)
+    assert [r["season"] for r in rw._committed_rulesets()] == [2024, 2025]
+
+
 def _processed_ruleset_season_manual(database, store) -> dict:
     """A processed manual for RULESET_SEASON, whose year no title page can name, so a named person resolves it."""
     manual = _upload(database, store, manual_pages(RULESET_SEASON), season=RULESET_SEASON)

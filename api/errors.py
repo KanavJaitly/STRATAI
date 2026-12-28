@@ -52,6 +52,7 @@ import re
 from http import HTTPStatus
 from typing import Any, Sequence
 
+import psycopg
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from pydantic import BaseModel, Field
@@ -69,6 +70,7 @@ logger = logging.getLogger(__name__)
 # module docstring's second point.
 INTERNAL_ERROR_MESSAGE = "An internal error occurred."
 VALIDATION_ERROR_MESSAGE = "The request failed validation."
+UNSTORABLE_TEXT_MESSAGE = "The text contains a character that cannot be stored. Remove it and try again."
 SERVICE_UNAVAILABLE_MESSAGE = "The service is not ready to handle requests."
 
 INTERNAL_ERROR_CODE = "internal_error"
@@ -319,6 +321,19 @@ async def request_validation_exception_handler(
     )
 
 
+async def unstorable_text_exception_handler(request: Request, exc: psycopg.DataError) -> JSONResponse:
+    """A null character in submitted text is the caller's mistake: a 422, not a 500.
+
+    PostgreSQL cannot store one. psycopg refuses it in a text value, and the server refuses it inside JSON
+    (UntranslatableCharacter). Any other DataError is the server's bug and stays a generic 500."""
+    if not (isinstance(exc, psycopg.errors.UntranslatableCharacter) or "NUL (0x00)" in str(exc)):
+        raise exc
+    request_id = get_request_id(request)
+    logger.info("Text with a null character refused on %s %s request_id=%s", request.method, request.url.path, request_id)
+    return error_json_response(status=HTTPStatus.UNPROCESSABLE_ENTITY, message=UNSTORABLE_TEXT_MESSAGE,
+                               code=VALIDATION_ERROR_CODE, request_id=request_id)
+
+
 async def response_validation_exception_handler(
     request: Request, exc: ResponseValidationError
 ) -> JSONResponse:
@@ -378,5 +393,6 @@ def register_exception_handlers(app: FastAPI) -> None:
     """
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
+    app.add_exception_handler(psycopg.DataError, unstorable_text_exception_handler)
     app.add_exception_handler(ResponseValidationError, response_validation_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
