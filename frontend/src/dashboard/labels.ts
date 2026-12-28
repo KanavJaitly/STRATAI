@@ -137,7 +137,7 @@ export function strategyUnavailable(reasons: string[]): string[] {
     else if (missing[2] === 'score_scale') scale = true
     else teams.add(missing[1])
   }
-  if (teams.size) out.push(`No numbers from this season yet for ${teams.size === 1 ? 'team' : 'teams'} ${[...teams].join(', ')}.`)
+  if (teams.size) out.push(`No EPA to use yet for ${teams.size === 1 ? 'team' : 'teams'} ${[...teams].join(', ')}.`)
   if (scale) out.push('Too few matches have been played this season to compare scores.')
   return out
 }

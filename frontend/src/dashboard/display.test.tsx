@@ -176,7 +176,7 @@ describe('strategyUnavailable', () => {
   it('names each team once instead of listing every missing input', () => {
     expect(strategyUnavailable(['missing_input:11:epa_auto', 'missing_input:11:epa_scale', 'missing_input:316:epa_auto',
       'missing_input:11:score_scale'])).toEqual([
-      'No numbers from this season yet for teams 11, 316.',
+      'No EPA to use yet for teams 11, 316.',
       'Too few matches have been played this season to compare scores.'])
     expect(strategyUnavailable(['playoff_model_unavailable'])).toHaveLength(1)
   })
