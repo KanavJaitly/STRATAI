@@ -1,0 +1,10 @@
+{
+  "first_season": 2024,
+  "first_step": 0.5,
+  "last_step": 0.22,
+  "step_decay": 4,
+  "carry": 0.7,
+  "slope": 2.2033875562817435,
+  "playoff_weight": 0.3333333333333333,
+  "min_scores": 20
+}

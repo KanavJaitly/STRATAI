@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { setWriteToken } from '../../api/client'
 import type { CompareResponse } from '../../api/generated'
 import { axeViolations, currentUrl, renderAt } from '../../test/dashboard'
-import { BLUE, CONTEXT, EPA, EVENT, MATCH, MATCHES, RECOMMEND, RED, STRATEGY_MODEL, WIN_PROBABILITY } from '../../test/dashboardFixtures'
+import { BLUE, CONTEXT, EPA, EVENT, MATCH, MATCHES, RECOMMEND, RED, scoreRatingWin, STRATEGY_MODEL, WIN_PROBABILITY } from '../../test/dashboardFixtures'
 import { apiError, mockApi, WRITE_OFF, WRITE_OK } from '../../test/mockApi'
 import { MatchPage } from './MatchPage'
 
@@ -25,6 +25,14 @@ function routes(extra: Record<string, unknown> = {}) {
 }
 
 describe('MatchPage (P8-M4)', () => {
+  it('says the scores-only rating uses no EPA instead of listing EPA sources', async () => {
+    mockApi(routes({ [`GET /predictions/matches/${MATCH}/win-probability`]: { ...WIN_PROBABILITY, model_type: 'score_rating',
+      win_probability: scoreRatingWin(0.7) } }))
+    renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    expect(await screen.findByText(/uses final match scores only, not EPA/)).toBeInTheDocument()
+    expect(screen.queryByText('EPA provenance per team')).toBeNull()
+  })
+
   it('shows the AI recommendation with its selection note, and the M6/M7 probability in its own panel', async () => {
     const api = mockApi(routes())
     const { container } = renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)

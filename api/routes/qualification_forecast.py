@@ -19,6 +19,9 @@ comes from the frozen D18 M7 pair, gated exactly as M12.
 
 There is no ranking-point projection.
 
+When the scores-only rating is pinned (docs/ml_models.md section 14) it supplies q instead, every label is
+`not_validated`, and `low_confidence` means some team has played fewer than 3 matches this season.
+
 Codes: event_not_found, model_not_loaded, epa_source_not_loaded / _incomplete / _pending, invalid_as_of.
 """
 
@@ -33,9 +36,15 @@ from pydantic import BaseModel, Field
 from api.contract import REASON_EPA_INCOMPLETE as NOT_VALIDATED_EPA_INCOMPLETE
 from api.contract import STATUS_NOT_VALIDATED as VALIDATION_NOT_VALIDATED
 from api.contract import STATUS_VALIDATED_QUALIFICATION as VALIDATION_QUALIFICATION_APPROXIMATELY_CALIBRATED
-from api.contract import CalibratedWinProbability, ServedModelInfo, calibrated_win_probability, error_responses
+from api.contract import (
+    CalibratedWinProbability,
+    ServedModelInfo,
+    calibrated_win_probability,
+    error_responses,
+    score_rating_win_probability,
+)
 from api.dependencies import get_database, get_epa_source, get_win_prob_model
-from api.ml_loading import ServedEpaSource, ServedModel
+from api.ml_loading import ServedEpaSource, ServedModel, bind_score_rating
 from api.routes.common import (
     CODE_EPA_SOURCE_INCOMPLETE,
     CODE_EPA_SOURCE_NOT_LOADED,
@@ -51,8 +60,9 @@ from api.routes.common import AS_OF_DESCRIPTION, CODE_INVALID_AS_OF, CODE_MODEL_
 from database.connection import Database
 from ml.calibration.display import display_probability
 from ml.features.roster import event_exists
+from ml.ratings.score_rating import BoundScoreRating, low_confidence
 from ml.ratings.statbotics_primary import SilentFallbackError
-from ml.validation_scope import REASON_TRAINING_SEASON, is_training_season, season_of_event
+from ml.validation_scope import REASON_TRAINING_SEASON, is_training_season, score_rating_reason, season_of_event
 from ml.views.qualification_forecast import LOW_CONFIDENCE_WEEKS, forecast_event_qualification
 
 router = APIRouter(tags=["qualification forecast"])
@@ -62,6 +72,14 @@ RECORD_EVIDENCE = ("Expected wins = sum of q (P5-M5). Held-out 2026, 7,845 EPA-c
                    "minus expected 0.0000, mean |actual - expected| 1.1207 (0.96 is irreducible).")
 RANGE_EVIDENCE = ("Central 80% Poisson-binomial range. Coverage measured once on held-out 2026: 0.8532, outside "
                   "the pre-registered [0.75, 0.85], so the range is not validated (P5-M5 (b)).")
+
+SCORE_RATING_RECORD_EVIDENCE = (
+    "Expected wins add up each match's win chance. Checked on 2026 after the season (8,160 team records, each match "
+    "predicted just before it was played): off by 1.1 wins on average, with no lean high or low. A forecast made "
+    "earlier is less accurate. Not tested on the 2027 game.")
+SCORE_RATING_RANGE_EVIDENCE = (
+    "80% range: on those 2026 records the real win total landed inside it 89% of the time, so the range is a little "
+    "wide.")
 
 
 class MatchForecastOut(BaseModel):
@@ -94,7 +112,9 @@ class QualificationForecastResponse(BaseModel):
     event_key: str
     as_of: datetime
     statbotics_week: int | None
-    low_confidence: bool | None  # None when the event's Statbotics week is unknown
+    # Statbotics weeks 1-3 (None when the week is unknown); with the scores-only rating, whether some team has played
+    # fewer than 3 matches this season at as_of.
+    low_confidence: bool | None
     record_evidence: str
     range_evidence: str
     matches: list[MatchForecastOut]
@@ -127,6 +147,8 @@ def qualification_forecast(
     when = parse_as_of(as_of)
     if not event_exists(database, event_key):
         raise event_not_found_error(event_key)
+    served = bind_score_rating(served, database)
+    rating = served.model if isinstance(served.model, BoundScoreRating) else None
     model_info = ServedModelInfo(**served.identity())
     try:
         forecast = forecast_event_qualification(database, event_key, when, epa_provider=epa_source.provider,
@@ -140,6 +162,16 @@ def qualification_forecast(
     training = is_training_season(season)
     out_matches = []
     for match in forecast.matches:
+        if rating is not None:
+            reason, shown = score_rating_reason(season), display_probability(match.q)
+            few = low_confidence(rating.rating(season, t, match.features_as_of) for t in (*match.red, *match.blue))
+            out_matches.append(MatchForecastOut(
+                match_key=match.match_key, scheduled_time=match.scheduled_time, features_as_of=match.features_as_of,
+                red_team_numbers=list(match.red), blue_team_numbers=list(match.blue),
+                validation_status=VALIDATION_NOT_VALIDATED, not_validated_reason=reason, red_win_probability=None,
+                unvalidated_red_win_probability=shown,
+                win_probability=score_rating_win_probability(shown, reason, model_info, few_matches=few)))
+            continue
         reason = NOT_VALIDATED_EPA_INCOMPLETE if not match.epa_complete else REASON_TRAINING_SEASON if training else None
         inside = reason is None
         shown = display_probability(match.q)
@@ -159,6 +191,9 @@ def qualification_forecast(
         low, high = record.range80
         record_status, record_reason = record.record_status()
         range_status, range_reason = record.range_status()
+        if rating is not None:
+            record_status = range_status = VALIDATION_NOT_VALIDATED
+            record_reason = range_reason = score_rating_reason(season)
         if training and record_reason is None:
             record_status, record_reason = VALIDATION_NOT_VALIDATED, REASON_TRAINING_SEASON
         if training and range_reason is None:
@@ -170,8 +205,10 @@ def qualification_forecast(
             range_validation_status=range_status, range_not_validated_reason=range_reason))
     week = forecast.statbotics_week
     states = forecast.epa_source_states
+    low = (low_confidence(rating.rating(season, team, when) for team in records) if rating is not None
+           else None if week is None else week in LOW_CONFIDENCE_WEEKS)
     return QualificationForecastResponse(
-        event_key=event_key, as_of=when, statbotics_week=week,
-        low_confidence=None if week is None else week in LOW_CONFIDENCE_WEEKS,
-        record_evidence=RECORD_EVIDENCE, range_evidence=RANGE_EVIDENCE, matches=out_matches, teams=teams_out,
+        event_key=event_key, as_of=when, statbotics_week=week, low_confidence=low,
+        record_evidence=RECORD_EVIDENCE if rating is None else SCORE_RATING_RECORD_EVIDENCE,
+        range_evidence=RANGE_EVIDENCE if rating is None else SCORE_RATING_RANGE_EVIDENCE, matches=out_matches, teams=teams_out,
         epa=epa_info(epa_source, when, states), win_prob_model_sha256=served.sha256)

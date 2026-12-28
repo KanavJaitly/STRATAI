@@ -23,7 +23,7 @@ the database, applied to the ML layer).
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,7 @@ from database.connection import Database
 from ml.models.calibrated_win_prob import CALIBRATED_WIN_PROB_MODEL_TYPE, CalibratedWinProbModel
 from ml.models.ranking_xgb_v2 import FEATURE_NAMES_V2, RankingXGBModelV2
 from ml.models.win_prob import FEATURE_NAMES as WIN_PROB_FEATURE_NAMES
+from ml.ratings.score_rating import SCORE_RATING_INPUTS, SCORE_RATING_MODEL_TYPE, ScoreRatingModel
 from ml.registry import ModelManifest, load_registered_model, model_file_sha256
 
 __all__ = [
@@ -40,8 +41,10 @@ __all__ = [
     "SERVABLE_WIN_PROB_MODELS",
     "ServedEpaSource",
     "ServedModel",
+    "bind_score_rating",
     "load_epa_source",
     "load_pinned_ranking_model",
+    "load_pinned_score_rating",
     "load_pinned_strategy_model",
     "load_playoff_models",
     "load_pinned_win_prob_model",
@@ -75,6 +78,13 @@ class ServedModel:
                 "model_version_tag": self.version_tag, "model_sha256": self.sha256,
                 "training_dataset_hash": self.manifest.training_dataset_hash,
                 "provenance": self.manifest.provenance}
+
+
+def bind_score_rating(served: ServedModel, database: Database) -> ServedModel:
+    """`served`, ready to predict from `database`'s matches when it is the scores-only rating; unchanged otherwise."""
+    if isinstance(served.model, ScoreRatingModel):
+        return replace(served, model=served.model.bound(database))
+    return served
 
 
 @dataclass(frozen=True)
@@ -124,6 +134,14 @@ def load_pinned_ranking_model(settings: Settings) -> ServedModel | None:
 def load_pinned_win_prob_model(settings: Settings) -> ServedModel | None:
     return _load("win_prob", SERVABLE_WIN_PROB_MODELS, settings.ml_win_prob_model_type,
                  settings.ml_win_prob_model_version_tag, settings.ml_win_prob_model_sha256, settings)
+
+
+def load_pinned_score_rating(settings: Settings) -> ServedModel | None:
+    """The pinned scores-only rating, or None. Read `settings.ml_score_rating_model_version_tag` to tell "not pinned"
+    (the D18 models serve) from "pinned but refused" (model_not_loaded; never a silent switch to the other model)."""
+    return _load("score_rating", {SCORE_RATING_MODEL_TYPE: (ScoreRatingModel, tuple(SCORE_RATING_INPUTS))},
+                 SCORE_RATING_MODEL_TYPE, settings.ml_score_rating_model_version_tag,
+                 settings.ml_score_rating_model_sha256, settings)
 
 
 def load_pinned_strategy_model(settings: Settings) -> Any | None:

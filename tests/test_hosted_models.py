@@ -13,7 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from api.ml_loading import load_pinned_ranking_model, load_pinned_strategy_model, load_pinned_win_prob_model
+from api.ml_loading import (
+    load_pinned_ranking_model,
+    load_pinned_score_rating,
+    load_pinned_strategy_model,
+    load_pinned_win_prob_model,
+)
 from data.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +26,7 @@ REGISTRY = ROOT / "deploy" / "ml_registry"
 MODELS = {  # kind -> (model type, render.yaml prefix)
     "ranking": ("ranking_xgb_v2", "ML_RANKING_MODEL"),
     "win_prob": ("win_prob_xgb_calibrated", "ML_WIN_PROB_MODEL"),
+    "score_rating": ("score_rating", "ML_SCORE_RATING_MODEL"),
     "strategy": ("strategy_outcome_component", "ML_STRATEGY_MODEL"),
 }
 
@@ -63,3 +69,5 @@ def test_the_committed_models_load_with_renders_settings(monkeypatch):
     assert ranking is not None and ranking.version_tag == "d18"
     assert win_prob is not None and win_prob.version_tag == "d18"
     assert load_pinned_strategy_model(settings) is not None
+    rating = load_pinned_score_rating(settings)
+    assert rating is not None and rating.version_tag == "v1"

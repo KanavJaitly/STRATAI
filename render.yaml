@@ -37,6 +37,11 @@ services:
         value: d18
       - key: ML_WIN_PROB_MODEL_SHA256
         value: c76d329918e1667ae6f641ae6023e0649f34feb7c35064dea8b3db5cd1a8b0a2
+      # The scores-only rating: win chances, forecasts and event rankings. Remove both lines to go back to d18 there.
+      - key: ML_SCORE_RATING_MODEL_VERSION_TAG
+        value: v1
+      - key: ML_SCORE_RATING_MODEL_SHA256
+        value: bc0eca5aa9e640464ac244ff9e78d3b5ca2fe94987e2abc665fd656ec372851f
       - key: ML_STRATEGY_MODEL_VERSION_TAG
         value: p6m10-v1
       - key: ML_STRATEGY_MODEL_SHA256

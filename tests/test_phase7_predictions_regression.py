@@ -52,6 +52,7 @@ def frozen(monkeypatch):
     import api.routes.common as common
     import api.routes.predictions as predictions
 
+    monkeypatch.setenv("PGTZ", "America/New_York")  # the golden's timestamps were captured in this zone
     monkeypatch.setattr(predictions, "datetime", _FrozenDatetime)  # the deprecated ranking route's own now()
     monkeypatch.setattr(common, "datetime", _FrozenDatetime)       # parse_as_of's default now (P7-M3)
 

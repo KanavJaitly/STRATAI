@@ -27,6 +27,9 @@ export const VALIDATION_LABELS: Record<string, { name: string; text: string; ton
   insufficient_data: { tone: 'bad', name: 'Too little data', text: 'Too few observations to report a value.' },
 }
 
+/** The model that predicts from final scores alone (docs/ml_models.md section 14): it uses no EPA. */
+export const SCORE_RATING = 'score_rating'
+
 /** A served code with no plain text: underscores become spaces, so no raw identifier is shown. */
 export function plainCode(code: string): string {
   return code.replaceAll('_', ' ')
@@ -52,7 +55,8 @@ export function epaText(code: string): string {
 }
 
 export function formatNumber(value: number, digits = 1): string {
-  return value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+  const text = value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+  return text === '-0' ? '0' : text // a small negative value rounded to zero has no sign
 }
 
 /** Plain text for the API's absence reasons. The raw reason stays on the element (title and data-reason); an unknown
@@ -83,6 +87,9 @@ const REASON_TEXT: Record<string, string> = {
   epa_incomplete: 'some teams have no EPA',
   // Audit 2026-11-26 (workstream 3): where a validation label may be claimed (ml/validation_scope.py).
   training_season: 'the model was trained on this season, so this is an in-sample output, not a validated prediction',
+  not_validated_for_2027: 'not tested on the 2027 game; measured on 2026 only after the season',
+  few_matches_this_season: 'low confidence: a team here has played fewer than 3 matches this season',
+  retrospective_2026_only: 'its accuracy was measured on 2026 only after the season',
   outside_measured_window: 'measured only after the switch point while qualification is in progress; not validated at this moment',
   evidence_retrospective_2026: 'evidence from the 2026 evaluation, examined more than once; not yet confirmed on a new season',
   schedule_includes_epa_incomplete_match: 'the schedule includes a match where a team has no EPA',

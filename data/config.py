@@ -95,6 +95,12 @@ class Settings(BaseSettings):
     ml_win_prob_model_type: Literal["win_prob_xgb_calibrated"] = "win_prob_xgb_calibrated"
     ml_win_prob_model_version_tag: str | None = None
     ml_win_prob_model_sha256: str | None = None
+    # The scores-only rating (ml/ratings/score_rating.py; docs/ml_models.md section 14). When pinned, it serves the win
+    # probabilities, the qualification forecast and the event rankings instead of the two D18 models above (which stay
+    # loaded for the frozen draft and pick-list rules). A pin that fails to load serves model_not_loaded, never the
+    # other model. Unset: the D18 models, unchanged.
+    ml_score_rating_model_version_tag: str | None = None
+    ml_score_rating_model_sha256: str | None = None
     # P7-M5: the P6-M10 strategy-conditional outcome model the strategy endpoints serve. Same pin pattern (type,
     # version tag, artifact sha256); unpinned means model_not_loaded. It is always loaded through
     # ml.strategy.outcome.load_registered_strategy_model, so its baseline status is the recorded p6_m10_gate_failed.

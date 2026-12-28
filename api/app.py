@@ -25,6 +25,7 @@ from api.examples import install_examples
 from api.middleware import MalformedBreakdownMiddleware, RequestLoggingMiddleware
 from api.ml_loading import (
     load_pinned_ranking_model,
+    load_pinned_score_rating,
     load_pinned_strategy_model,
     load_pinned_win_prob_model,
     load_playoff_models,
@@ -165,7 +166,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # files, no external service. Each resolves to None if nothing is pinned or the pin
     # fails its checks, which must not fail startup (see api.ml_loading).
     app.state.ranking_model = load_pinned_ranking_model(settings)
-    app.state.win_prob_model = load_pinned_win_prob_model(settings)
+    # The scores-only rating, when pinned, serves win probability and the event rankings (api.dependencies).
+    app.state.score_rating_pinned = settings.ml_score_rating_model_version_tag is not None
+    app.state.score_rating_model = load_pinned_score_rating(settings)
+    app.state.win_prob_model = (app.state.score_rating_model if app.state.score_rating_pinned
+                                else load_pinned_win_prob_model(settings))
     app.state.strategy_model = load_pinned_strategy_model(settings)  # P7-M5: the P6-M10 model, or None
     app.state.playoff_models = load_playoff_models(settings)  # P7-M6: PX-1 + PX-2, or None
     # The EPA source reads the database (and, for D18, verifies its snapshot), so it is

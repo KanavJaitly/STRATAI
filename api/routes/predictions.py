@@ -29,6 +29,9 @@ cannot support (docs/ml_models.md §10; .agent/phase4/D18_M07_DIAGNOSTIC.md):
 * Ranking: an ordering with validation_status moderate_held_out (D18 per-event
   Spearman median 0.61; evaluated at the mid-qualification snapshot).
   predicted_rating is a relative score: only the ordering is meaningful.
+* When the scores-only rating is pinned (docs/ml_models.md section 14) it serves the win probabilities and the
+  ranking instead: always not_validated (not_validated_for_2027, or training_season for 2024/2025), in every scope,
+  with few_matches_this_season when some team has played fewer than 3 matches this season.
 * Alliance synergy: not validated against outcomes, and labelled so.
 
 Outcome codes:
@@ -54,9 +57,10 @@ from fastapi import APIRouter, Body, Depends, Path, Query
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 
-from ml.validation_scope import REASON_TRAINING_SEASON, is_training_season, season_of_event
+from ml.validation_scope import REASON_TRAINING_SEASON, is_training_season, score_rating_reason, season_of_event
+from ml.views.event_analysis import score_rating_evidence, score_rating_ordering
 from api.contract import (
-    CALIBRATION_STATUS_M7_FAILED,
+    CALIBRATION_STATUS_M7_FAILED,  # noqa: F401  (re-exported: the docs contract test reads it here)
     M6M7_DISPLAY_MAX,
     M6M7_DISPLAY_MIN,
     M6M7_DISPLAY_STEP,
@@ -69,7 +73,7 @@ from api.contract import (
     ServedModelInfo,
     error_responses,
 )
-from api.dependencies import get_database, get_epa_source, get_ranking_model, get_win_prob_model
+from api.dependencies import get_database, get_epa_source, get_ranking_model, get_score_rating, get_win_prob_model
 from api.errors import ApiError
 from api.routes.common import (
     CODE_EPA_SOURCE_INCOMPLETE,
@@ -86,8 +90,14 @@ from api.routes.common import (
     require_teams_rostered,
     team_not_found_error,
 )
-from api.ml_loading import ServedEpaSource, ServedModel
-from api.win_probability import NoFeatures, evaluate_m6m7, served_model_info
+from api.ml_loading import ServedEpaSource, ServedModel, bind_score_rating
+from api.win_probability import (
+    SCORE_RATING_EVIDENCE,
+    SCORE_RATING_WARNING,
+    NoFeatures,
+    evaluate_m6m7,
+    served_model_info,
+)
 from api.routes.common import AS_OF_DESCRIPTION, CODE_INVALID_AS_OF, CODE_MODEL_NOT_LOADED, model_not_loaded_error, parse_as_of
 from database.connection import Database
 from ml.features.assembler import MatchFeatureRow, TeamFeatures, build_match_feature_row, build_team_features
@@ -167,8 +177,9 @@ class WinProbabilityResponse(BaseModel):
     competition_level: str | None = Field(default=None, description="matches.competition_level for a real match")
     validation_status: str
     not_validated_reason: str | None = Field(
-        default=None, description="playoff_scope, unspecified_context, epa_incomplete or training_season (the "
-                                  "served model was fit on that season); null when validated")
+        default=None, description="playoff_scope, unspecified_context, epa_incomplete, training_season (the "
+                                  "served model was fit on that season) or not_validated_for_2027 (the scores-only "
+                                  "rating); null when validated")
     red_win_probability: float | None = Field(
         default=None, ge=0.0, le=1.0,
         description="Served only for qualification scope, rounded to probability_rounding; null otherwise.")
@@ -289,8 +300,9 @@ def _win_probability_response(
         not_validated_reason=reason,
         red_win_probability=shown if validated else None,
         unvalidated_red_win_probability=None if validated else shown,
-        probability_rounding=PROBABILITY_DISPLAY_STEP, calibration_status=CALIBRATION_STATUS_M7_FAILED,
-        evidence=WIN_PROBABILITY_EVIDENCE, warning=None if validated else UNVALIDATED_WARNING,
+        probability_rounding=PROBABILITY_DISPLAY_STEP, calibration_status=value.calibration_status,
+        evidence=SCORE_RATING_EVIDENCE if value.score_rating else WIN_PROBABILITY_EVIDENCE,
+        warning=None if validated else SCORE_RATING_WARNING if value.score_rating else UNVALIDATED_WARNING,
         model_type=identity["model_type"], model_version=identity["model_version"],
         model_version_tag=identity["model_version_tag"], model=_model_info(served),
         epa=epa_info(epa_source, as_of, [t.epa_source_state for t in all_teams]),
@@ -349,7 +361,8 @@ def match_win_probability(
                                                  epa_provider=epa_source.provider, scale_lookup=ScaleLookup(database))
     except SilentFallbackError as exc:
         raise epa_source_incomplete_error(exc) from exc
-    return _win_probability_response(match_key, event_key, match_features, moment, served, epa_source,
+    return _win_probability_response(match_key, event_key, match_features, moment,
+                                     bind_score_rating(served, database), epa_source,
                                      scope, level)
 
 
@@ -395,7 +408,8 @@ def win_probability_for_alliances(
         season=season, red_teams=red_teams, blue_teams=blue_teams,
     )
     scope = body.match_context or SCOPE_UNSPECIFIED
-    return _win_probability_response(None, body.event_key, match_features, when, served, epa_source, scope, None)
+    return _win_probability_response(None, body.event_key, match_features, when, bind_score_rating(served, database),
+                                     epa_source, scope, None)
 
 
 @router.get(
@@ -418,8 +432,10 @@ def event_team_ranking(
     event_key: str = Path(min_length=1, description="TBA event key, e.g. 2026casj."),
     database: Database = Depends(get_database),
     served: ServedModel | None = Depends(get_ranking_model),
+    score_rating: ServedModel | None = Depends(get_score_rating),
     epa_source: ServedEpaSource | None = Depends(get_epa_source),
 ) -> TeamRankingResponse:
+    served = score_rating or served
     if served is None:
         raise model_not_loaded_error("ranking_xgb_v2")
     epa_source = require_epa_source(epa_source)
@@ -429,15 +445,24 @@ def event_team_ranking(
     as_of = datetime.now(timezone.utc)
     teams = _teams(database, list_teams_at_event(database, event_key), event_key, as_of, epa_source,
                    ScaleLookup(database))
-    scored = sorted(((served.model.predict_rating(team), team) for team in teams), key=lambda pair: -pair[0])
+    season = season_of_event(event_key)
+    if score_rating is not None:
+        by_team = {team.team_number: team for team in teams}
+        ratings = {t: score_rating.model.rating(season, t, as_of) for t in by_team}
+        # A team never seen is ordered last; its rating is still the default 0 (average), as the schema needs a number.
+        scored = [(ratings[o.team_number].value, by_team[o.team_number]) for o in score_rating_ordering(ratings)]
+        status, evidence = STATUS_NOT_VALIDATED, score_rating_evidence(ratings, score_rating_reason(season))
+    else:
+        scored = sorted(((served.model.predict_rating(team), team) for team in teams), key=lambda pair: -pair[0])
+        # A training-season event's ranking is in-sample (ml/validation_scope.py; audit 2026-11-26).
+        training = is_training_season(season)
+        status = STATUS_NOT_VALIDATED if training else RANKING_VALIDATION_STATUS
+        evidence = (f"{REASON_TRAINING_SEASON}: the served model was fit on this season, so this ranking is "
+                    "in-sample. " if training else "") + RANKING_EVIDENCE
     identity = served.identity()
     return TeamRankingResponse(
         event_key=event_key, as_of=as_of,
-        # A training-season event's ranking is in-sample (ml/validation_scope.py; audit 2026-11-26).
-        validation_status=STATUS_NOT_VALIDATED if is_training_season(season_of_event(event_key))
-        else RANKING_VALIDATION_STATUS,
-        evidence=(f"{REASON_TRAINING_SEASON}: the served model was fit on this season, so this ranking is in-sample. "
-                  if is_training_season(season_of_event(event_key)) else "") + RANKING_EVIDENCE,
+        validation_status=status, evidence=evidence,
         model_type=identity["model_type"], model_version=identity["model_version"],
         model_version_tag=identity["model_version_tag"], model=_model_info(served),
         epa=epa_info(epa_source, as_of, [team.epa_source_state for team in teams]),

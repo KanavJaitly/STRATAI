@@ -7,6 +7,7 @@ import { useResource } from '../../components/useResource'
 import { RecordObservation, SaveCoachStrategy } from '../coachInputs'
 import { AllianceTeams, PageHeader } from '../common'
 import { CalibratedProbabilityView, EpaSourceNote, ResourceView, When } from '../display'
+import { SCORE_RATING } from '../labels'
 import { StrategyWorkbench } from '../strategy'
 import { ResultCell } from '../common'
 import { eventOfMatch, matchLabel, reportPath, seasonOf } from '../routing'
@@ -92,6 +93,7 @@ export function WinProbabilityView({ data }: { data: WinProbabilityResponse }) {
       <p className="small">Scope: {data.probability_scope}{data.competition_level ? ` (${data.competition_level})` : ''} · features as of <When value={data.as_of} /></p>
       {data.warning && <p className="notice notice-warn">{data.warning}</p>}
       <p className="small muted">{data.evidence}</p>
+      {data.model_type === SCORE_RATING ? <p className="small muted">This model uses final match scores only, not EPA.</p> : <>
       <details>
         <summary>EPA provenance per team</summary>
         <div className="table-scroll">
@@ -110,6 +112,7 @@ export function WinProbabilityView({ data }: { data: WinProbabilityResponse }) {
         </div>
       </details>
       <EpaSourceNote epa={data.epa} />
+      </>}
     </>
   )
 }

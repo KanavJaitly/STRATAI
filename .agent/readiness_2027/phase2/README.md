@@ -17,3 +17,11 @@ score-only "simple" rating 80.0% / .1407; simple rating frozen at the start of e
   rating uses only earlier matches.
 - "Before each match" assumes every earlier result was already loaded. The live site does not do that today.
 - Draft replays: rules entered by hand (no approved ruleset in the test database) and no EPA loaded.
+
+## Built into the app (2026-12-28)
+
+`ml/ratings/score_rating.py` serves the score-only rating when it is pinned (docs/ml_models.md section 14). Checked
+against this record: all 319,166 team ratings before a match agree, except 6 from two playoff matches scheduled at the
+same instant (the app does not use a simultaneous match). The 14,807 win chances for 2026 agree to 2e-16.
+Teams with no match on record are ranked last; before a team's first match that gave slightly better event orders than
+average in all three seasons (0.413 vs 0.386, 0.548 vs 0.539, 0.576 vs 0.575).

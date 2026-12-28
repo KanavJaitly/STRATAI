@@ -12,7 +12,7 @@ import { AllianceTeams, PageHeader, TabPanel, Tabs, TeamChip } from '../common'
 import { Absent, CalibratedProbabilityView, EpaSourceNote, MeasureValue, ResourceView, ValidationBadge, When } from '../display'
 import { useAsOf } from '../asOfParams'
 import { ResultCell } from '../common'
-import { epaText, formatNumber, sharedAbsence } from '../labels'
+import { epaText, formatNumber, SCORE_RATING, sharedAbsence } from '../labels'
 import { matchLabel, matchPath, reportPath, seasonOf, teamPath } from '../routing'
 import { useTab } from '../useTab'
 
@@ -90,6 +90,7 @@ function Labelled({ title, teams, eventKey }: { title: string; teams: LabelledTe
 
 export function AnalysisView({ data, eventKey }: { data: EventAnalysisResponse; eventKey: string }) {
   const ordering = data.ordering
+  const fromScores = ordering.model === SCORE_RATING
   const ours = useOurTeam()
   const columns: { name: string; of: (v: TeamStrengthView) => Measure; digits?: number }[] = [
     { name: 'EPA total', of: (v) => v.epa.total }, { name: 'Average score', of: (v) => v.scoring.average_score },
@@ -121,30 +122,31 @@ export function AnalysisView({ data, eventKey }: { data: EventAnalysisResponse; 
           <ValidationBadge validation={{ status: ordering.validation_status }} compact />
         </div>
         <p className="small">
-          Ordered by <strong>{ordering.model === 'raw_epa' ? 'raw EPA' : 'the trained ranking model'}</strong>
-          {ordering.switch_time && <> · switch point <When value={ordering.switch_time} /> ({ordering.switch_point_passed ? 'passed' : 'not reached'}: before it the
+          Ordered by <strong>{fromScores ? 'team ratings from match scores' : ordering.model === 'raw_epa' ? 'raw EPA' : 'the trained ranking model'}</strong>
+          {!fromScores && ordering.switch_time && <> · switch point <When value={ordering.switch_time} /> ({ordering.switch_point_passed ? 'passed' : 'not reached'}: before it the
           policy orders by raw EPA, after it by the trained ranking model)</>}. As of <When value={data.as_of} />.
         </p>
         <p className="small muted">{ordering.evidence}</p>
         <div className="table-scroll">
           <table className="grid compact">
             <caption className="visually-hidden">Predicted ranking, {ordering.teams.length} teams</caption>
-            <thead><tr><th scope="col">Rank</th><th scope="col">Team</th><th scope="col">Score</th><th scope="col">EPA source</th></tr></thead>
+            <thead><tr><th scope="col">Rank</th><th scope="col">Team</th><th scope="col">Score</th>{!fromScores && <th scope="col">EPA source</th>}</tr></thead>
             <tbody>
               {ordering.teams.map((t) => (
                 <tr key={t.team_number} className={ourRowClass(t.team_number, ours)}>
                   <td>{t.score === null ? <Absent reason="not ranked" /> : t.rank}</td>
                   <th scope="row"><PageLink to={teamPath(eventKey, t.team_number)}>{t.team_number}</PageLink>
                     <OursMark team={t.team_number} ours={ours} /></th>
-                  <td>{t.score === null ? <Absent reason="no score (no EPA)" /> : formatNumber(t.score, 2)}</td>
-                  <td className="small">{t.epa_value_source ? epaText(t.epa_value_source) : <Absent />}{t.epa_source_event_key ? ` · ${t.epa_source_event_key}` : ''}
-                    {t.epa_source_state ? ` · ${epaText(t.epa_source_state)}` : ''}</td>
+                  <td>{t.score === null ? <Absent reason={fromScores ? 'no score (no match on record)' : 'no score (no EPA)'} /> : formatNumber(t.score, 2)}</td>
+                  {!fromScores && <td className="small">{t.epa_value_source ? epaText(t.epa_value_source) : <Absent />}{t.epa_source_event_key ? ` · ${t.epa_source_event_key}` : ''}
+                    {t.epa_source_state ? ` · ${epaText(t.epa_source_state)}` : ''}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="small muted">The score orders teams; only the order is meaningful.</p>
+        <p className="small muted">The score orders teams; only the order is meaningful.
+          {fromScores && ' 0 is an average team; above 0 is stronger.'}</p>
       </section>
       <section className="card" aria-labelledby="contenders-heading">
         <h2 id="contenders-heading">Playoff contenders</h2>
@@ -285,6 +287,7 @@ function MatchesView({ data, asOf }: { data: EventMatchesResponse; asOf: string 
 }
 
 function ForecastView({ data }: { data: QualificationForecastResponse }) {
+  const fromScores = data.matches[0]?.win_probability.model.model_type === SCORE_RATING
   const ours = useOurTeam()
   return (
     <>
@@ -292,7 +295,9 @@ function ForecastView({ data }: { data: QualificationForecastResponse }) {
         <h2 id="records-heading">Expected qualification records</h2>
         <p className="small muted">{data.record_evidence}</p>
         <p className="small muted">{data.range_evidence}</p>
-        {data.low_confidence && <p className="notice notice-warn">Low confidence: the forecast is early in the season (Statbotics week {data.statbotics_week ?? 'unknown'}).</p>}
+        {data.low_confidence && <p className="notice notice-warn">{fromScores
+          ? 'Low confidence: a team here has played fewer than 3 matches this season.'
+          : `Low confidence: the forecast is early in the season (Statbotics week ${data.statbotics_week ?? 'unknown'}).`}</p>}
         <div className="table-scroll">
           <table className="grid compact">
             <caption className="visually-hidden">Expected wins per team</caption>
@@ -334,7 +339,7 @@ function ForecastView({ data }: { data: QualificationForecastResponse }) {
           </table>
         </div>
       </section>
-      <EpaSourceNote epa={data.epa} />
+      {!fromScores && <EpaSourceNote epa={data.epa} />}
     </>
   )
 }
