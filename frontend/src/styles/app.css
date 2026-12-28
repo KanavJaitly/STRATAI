@@ -215,7 +215,9 @@ button.danger:not(:disabled):hover { background: var(--bad-bg); }
 
 /* ---------- tables: the product. Figures in one column, numbers aligned. ---------- */
 
-.table-scroll { overflow-x: auto; max-width: 100%;
+/* position: relative keeps the screen-reader-only text inside a wide table or chart (it is absolutely positioned) within
+   the scroller; without it that text widened the whole page on a phone. */
+.table-scroll { position: relative; overflow-x: auto; max-width: 100%;
   /* edge fades: a cover travels with the content, a shade stays with the box, so a fade shows only where more is
      scrolled out of view */
   background: linear-gradient(to right, var(--surface) 30%, transparent) left / 32px 100% no-repeat local,
@@ -372,11 +374,13 @@ table.grid tr.row-ours > * { background: var(--ours-bg); }
 .compare-label { font-weight: 500; }
 .side-choice { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 
+.freshness { margin: 0 0 var(--s-3); }
+
 /* ---------- charts: a muted grid, mono labels, colour only for the alliances ---------- */
 
 .chart { margin: var(--s-3) 0; }
 .chart-title { margin-bottom: var(--s-1); font-weight: 500; }
-.chart-scroll { overflow-x: auto; max-width: 100%; }
+.chart-scroll { position: relative; overflow-x: auto; max-width: 100%; }
 .chart-svg { display: block; width: 100%; min-width: 420px; max-width: 720px; height: auto; }
 .chart-grid { stroke: var(--line); stroke-width: 1; }
 .chart-axis { stroke: var(--line-strong); stroke-width: 1.5; }

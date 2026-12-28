@@ -15,6 +15,8 @@ export interface TeamResults {
   wins: number
   ties: number
   losses: number
+  /** Matches the team was disqualified from: the alliance's result is not the team's, so it is in no other count. */
+  disqualified: number
   /** A result without a recorded winner is not a loss. */
   noWinner: number
   /** The team's own alliance's score in each match (missing when it has no result yet). */
@@ -37,15 +39,16 @@ export function teamResults(data: EventMatchesResponse, team: number): TeamResul
     }
   })
   const played = mine.filter((m) => m.result)
-  const wins = played.filter((m) => m.result?.winning_alliance === ownColour(m, team)).length
-  const ties = played.filter((m) => m.result?.winning_alliance === 'tie').length
-  const losses = played.filter((m) => m.result?.winning_alliance === (ownColour(m, team) === 'red' ? 'blue' : 'red'))
-    .length
-  return { mine, played, wins, ties, losses, noWinner: played.length - wins - ties - losses, points }
+  const count = (what: Outcome) => played.filter((m) => outcome(m, team) === what).length
+  return { mine, played, wins: count('W'), ties: count('T'), losses: count('L'), disqualified: count('DQ'),
+    noWinner: count('–'), points }
 }
 
-/** W, L or T for the team in one played match ('–' when no winner is recorded). */
-export function outcome(match: ServedMatch, team: number): 'W' | 'L' | 'T' | '–' {
+export type Outcome = 'W' | 'L' | 'T' | 'DQ' | '–'
+
+/** W, L, T or DQ for the team in one played match ('–' when no winner is recorded). */
+export function outcome(match: ServedMatch, team: number): Outcome {
+  if (match.disqualified_team_numbers?.includes(team)) return 'DQ'
   const winner = match.result?.winning_alliance
   if (!winner) return '–'
   if (winner === 'tie') return 'T'

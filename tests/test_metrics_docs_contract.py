@@ -276,7 +276,7 @@ def test_documented_statistics_thresholds_match_the_code(docs_text: str):
 
 def test_reliability_is_documented_as_a_placeholder_with_both_formulas(docs_text: str):
     section = _section(docs_text, "### 6.3 `reliability_score` is an interim placeholder")
-    assert "100 * (matches_used / matches_scheduled)" in section, "the formula in use is not documented"
+    assert "100 * (matches_used / matches due so far)" in section, "the formula in use is not documented"
     assert "100 * (1 - (no_shows + disqualifications) / matches_scheduled)" in section, (
         "the intended formula is not documented"
     )
@@ -425,7 +425,7 @@ def test_reliability_score_placeholder_caveat_reaches_the_served_schema(openapi_
     """
     field = openapi_schema["components"]["schemas"]["ScoringProfile"]["properties"]["reliability_score"]
     assert "INTERIM" in field["description"]
-    assert "matches_used / matches_scheduled" in field["description"]
+    assert "matches_used / matches due so far" in field["description"]
 
     endpoints = [
         operation["description"]

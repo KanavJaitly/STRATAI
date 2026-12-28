@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 
 import {
   AccountPage,
@@ -13,12 +13,14 @@ import { AuthProvider } from './auth/AuthContext'
 import { useAuth } from './auth/authState'
 import { RequirePermission, RequireSignedIn } from './auth/guards'
 import { pageAllowed } from './auth/roles'
+import { SignOutButton } from './auth/SignOutButton'
 import { SessionProvider, useSession } from './state/session'
 import { useWriteAccess } from './state/useWriteAccess'
 import { DriveTeamDashboardPage, HomeRedirect, ScoutingDashboardPage } from './workspace/RoleDashboards'
 import { LiveDraftPage } from './workspace/LiveDraftPage'
 import { ScoutingImportPage } from './workspace/ScoutingImportPage'
 import { TeamManagementPage } from './workspace/TeamManagementPage'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Icon } from './components/icons'
 import { WakingNotice } from './components/WakingNotice'
 import { hasOwnBranding, teamBranding } from './team/branding'
@@ -40,7 +42,7 @@ import { ReadinessPage } from './pages/ReadinessPage'
 import { ExplorerPage } from './pages/ExplorerPage'
 import { EventPage as ExplorerEventPage } from './pages/EventPage'
 import { TeamPage as ExplorerTeamPage } from './pages/TeamPage'
-import { SUPPORTED_SEASONS } from './lib/format'
+import { seasonOption, SUPPORTED_SEASONS } from './lib/format'
 
 // Three areas share one shell: the dashboard (Phase 8); the human-input pages (Phase 5, under /inputs; the old paths
 // redirect); and the season pages (game manuals, rulesets, readiness, the historical explorer), each read for one
@@ -81,7 +83,7 @@ function SessionBar() {
           Season
           <select value={season} aria-label="Season" onChange={(e) => setSeason(Number(e.target.value))}>
             {[...new Set<number>([...SUPPORTED_SEASONS, season])].sort((a, b) => b - a).map((s) => (
-              <option key={s} value={s}>{s}{s === 2027 ? ' (preparing)' : ''}</option>
+              <option key={s} value={s}>{seasonOption(s)}</option>
             ))}
           </select>
         </label>
@@ -192,8 +194,7 @@ function useTabIcon(icon: { src32: string; src64: string } | undefined) {
 
 /** A sign-in link when nobody is signed in; otherwise who is signed in, with their account and sign-out. */
 function AccountArea() {
-  const { ready, signedIn, session, signOut } = useAuth()
-  const navigate = useNavigate()
+  const { ready, signedIn, session } = useAuth()
   const { pathname } = useLocation()
   if (!ready) return null
   if (!signedIn) {
@@ -205,8 +206,7 @@ function AccountArea() {
     <div className="account-area">
       <span><strong>{session.user?.name}</strong><span className="account-role"> · {session.role_label}</span></span>
       <Link to="/account">Account</Link>
-      <button type="button" className="link" onClick={async () => { await signOut(); navigate('/auth/login', { replace: true }) }}>
-        Log out</button>
+      <SignOutButton className="link" />
     </div>
   )
 }
@@ -214,7 +214,7 @@ function AccountArea() {
 export function Shell() {
   const { pathname, search } = useLocation()
   const { season } = useSession()
-  const { ready, signedIn, role, can, session } = useAuth()
+  const { ready, unreachable, signedIn, role, can, session, refresh } = useAuth()
   const inEvents = EVENTS_AREA.test(pathname)
   const inWorkspace = WORKSPACE_AREA.test(pathname)
   useFocusMainOnNavigation(pathname)
@@ -268,7 +268,14 @@ export function Shell() {
       </header>
       {/* A season change remounts the page: no state from another season survives. */}
       <main id="main" tabIndex={-1} key={season}>
-        {waiting ? <><p className="muted" role="status">Checking your sign-in…</p><WakingNotice /></>
+        <ErrorBoundary resetKey={pathname}>
+        {waiting && unreachable ? (
+            <div className="notice notice-warn" role="alert">
+              <p><strong>StratAI cannot be reached right now.</strong> You have not been signed out. Check your
+                connection; this page keeps trying by itself.</p>
+              <button type="button" onClick={() => void refresh()}>Try again now</button>
+            </div>
+          ) : waiting ? <><p className="muted" role="status">Checking your sign-in…</p><WakingNotice /></>
           : needsSignIn ? <Navigate to={`/auth/login?next=${encodeURIComponent(pathname + search)}`} replace />
           : blocked ? (
             <div className="notice notice-warn" role="alert">
@@ -313,6 +320,7 @@ export function Shell() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </>)}
+        </ErrorBoundary>
       </main>
     </div>
   )
@@ -320,12 +328,14 @@ export function Shell() {
 
 export default function App() {
   return (
-    <SessionProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Shell />
-        </BrowserRouter>
-      </AuthProvider>
-    </SessionProvider>
+    <ErrorBoundary>
+      <SessionProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Shell />
+          </BrowserRouter>
+        </AuthProvider>
+      </SessionProvider>
+    </ErrorBoundary>
   )
 }

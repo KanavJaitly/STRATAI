@@ -8,7 +8,7 @@ export function SynergyView({ data, status }: { data: { overall_score: number | 
   role_fit_axes_used?: string[]; scoring_distribution_term: number | null; scoring_distribution_axes_used?: string[];
   defense_feeding_coverage_term: number | null; defense_feeding_coverage_present_count: number; confidence: number };
   status: string }) {
-  const term = (value: number | null) => (value === null ? <Absent reason="inputs absent" /> : formatNumber(value, 3))
+  const term = (value: number | null) => (value === null ? <Absent reason="too little data on all three teams" /> : formatNumber(value, 3))
   return (
     <dl className="facts">
       <dt>Overall</dt><dd>{term(data.overall_score)} <ValidationBadge validation={{ status }} compact /></dd>

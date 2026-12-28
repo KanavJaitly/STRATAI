@@ -314,7 +314,8 @@ def test_the_session_reports_a_database_without_the_account_tables(monkeypatch):
 # --- what a base member may reach -----------------------------------------------------------------------------
 
 # The only routes a base member may call: the events list and an event's page (plus their own session).
-BASE_ROUTES = {"/events", "/events/{event_key}/teams", "/events/{event_key}/matches", "/events/{event_key}/analysis",
+BASE_ROUTES = {"/events", "/events/{event_key}/data-status",  # the event page says how old its results are
+               "/events/{event_key}/teams", "/events/{event_key}/matches", "/events/{event_key}/analysis",
                "/events/{event_key}/qualification-forecast", "/workspace/team-events",
                "/explorer/seasons/{season}/events"}  # the members' event chooser (audit 2026-11-26)
 PUBLIC_ROUTES = {"/health", "/ready", "/auth/session"}
@@ -381,7 +382,7 @@ def test_members_access_requires_a_session(monkeypatch):
     assert events.status_code == 401 and code(events) == "not_authenticated"
     assert anonymous.get("/auth/session").json() == {"authenticated": False, "access_policy": "members",
                                                      "email_delivery_configured": False, "signup_open": True,
-                                                     "accounts_available": True}
+                                                     "accounts_available": True, "account_writes": False}
 
 
 def test_open_access_keeps_the_existing_routes_public_in_development():

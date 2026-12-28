@@ -150,6 +150,10 @@ def classify_match_days(scores: list[int]) -> dict[str, int] | None:
 def reliability_score(matches_used: int, matches_scheduled: int) -> float | None:
     """Interim reliability formula: 100 * (matches_used / matches_scheduled).
 
+    matches_scheduled is the count the caller expects a result for: the matches
+    due so far (data.metrics.history.TeamMatchHistory.matches_due), never ones
+    still ahead, which would make every team look unreliable mid-event.
+
     Target definition (not implemented -- see data.metrics.schemas' module
     docstring for the full gap analysis): reliability should measure whether
     a robot shows up and finishes a match without a catastrophic failure,

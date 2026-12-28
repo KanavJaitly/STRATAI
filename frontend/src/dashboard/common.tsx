@@ -87,6 +87,8 @@ export function AllianceTeams({ teams, eventKey, tone }: { teams: number[]; even
 export function ResultCell({ match }: { match: ScheduledMatchOut }) {
   if (!match.result) return <Absent reason={match.result_withheld_reason ?? 'no result'} />
   const { score_red: red, score_blue: blue, winning_alliance: winner } = match.result
+  const out = match.disqualified_team_numbers ?? []
   return <span><span className="score-red">{red}</span> – <span className="score-blue">{blue}</span>
-    {winner && <span className="muted small"> ({winner === 'tie' ? 'tie' : `${winner} won`})</span>}</span>
+    {winner && <span className="muted small"> ({winner === 'tie' ? 'tie' : `${winner} won`})</span>}
+    {out.length > 0 && <span className="small"> · disqualified: {out.join(', ')}</span>}</span>
 }

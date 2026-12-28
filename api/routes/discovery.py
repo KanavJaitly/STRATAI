@@ -3,6 +3,7 @@
     GET /events?season=<year>
     GET /events/{event_key}/teams
     GET /events/{event_key}/matches[?as_of=<ISO-8601 with offset>]
+    GET /events/{event_key}/data-status
 
 Read-only views of the canonical tables (ml.views.discovery). An event's matches show the qualification schedule
 always, a playoff match only once scheduled before as_of, and a result only for a match scheduled before as_of
@@ -14,7 +15,7 @@ Codes: event_not_found (404), invalid_as_of (422), validation_error (422, the se
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from http import HTTPStatus
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -25,7 +26,7 @@ from api.dependencies import get_database
 from api.routes.common import AS_OF_DESCRIPTION, CODE_EVENT_NOT_FOUND, CODE_INVALID_AS_OF, event_not_found_error, parse_as_of
 from database.connection import Database
 from ml.features.roster import event_exists
-from ml.views.discovery import event_matches, event_roster, season_events
+from ml.views.discovery import event_data_status, event_matches, event_roster, season_events
 from ml.views.strength import DESCRIPTIVE
 
 router = APIRouter(tags=["discovery"])
@@ -83,6 +84,11 @@ class ScheduledMatchOut(BaseModel):
     result: MatchResultOut | None = Field(description="Null unless the match was scheduled before as_of and played.")
     result_withheld_reason: str | None = Field(
         description="not_scheduled_before_as_of, no_scheduled_time or not_played; null when a result is shown.")
+    surrogate_team_numbers: list[int] = Field(
+        default_factory=list, description="Teams playing as surrogates: the match does not count for their ranking.")
+    disqualified_team_numbers: list[int] = Field(
+        default_factory=list, description="Teams TBA lists as disqualified in this match, so its result is not theirs; "
+                                          "empty while the result is withheld.")
 
 
 class EventMatchesResponse(BaseModel):
@@ -90,6 +96,14 @@ class EventMatchesResponse(BaseModel):
     as_of: datetime
     validation: Validation
     matches: list[ScheduledMatchOut] = Field(description="Schedule order; matches without a time last.")
+
+
+class EventDataStatusResponse(BaseModel):
+    event_key: str
+    last_checked_at: datetime | None = Field(
+        description="When a sync of this event last finished successfully, whether or not anything changed.")
+    last_changed_at: datetime | None = Field(description="When one of the event's stored matches last changed.")
+    in_progress: bool = Field(description="Whether now is within the event's dates.")
 
 
 @router.get(
@@ -148,6 +162,23 @@ def list_event_matches(
     matches = [ScheduledMatchOut(**{**vars(m), "result": None if m.result is None else MatchResultOut(**vars(m.result))})
                for m in event_matches(database, event_key, when)]
     return EventMatchesResponse(event_key=event_key, as_of=when, validation=_VALIDATION, matches=matches)
+
+
+@router.get(
+    "/events/{event_key}/data-status",
+    response_model=EventDataStatusResponse,
+    summary="How current an event's stored data is",
+    description="When the event's data was last checked against its source and when its matches last changed. Cheap, "
+                "so an open page can ask every minute and reload only when something changed.",
+    responses=error_responses({HTTPStatus.NOT_FOUND: [CODE_EVENT_NOT_FOUND]}),
+)
+def get_event_data_status(
+    event_key: str = Path(min_length=1),
+    database: Database = Depends(get_database),
+) -> EventDataStatusResponse:
+    if not event_exists(database, event_key):
+        raise event_not_found_error(event_key)
+    return EventDataStatusResponse(**vars(event_data_status(database, event_key, datetime.now(timezone.utc))))
 
 
 __all__ = ["router"]

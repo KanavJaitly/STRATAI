@@ -175,11 +175,13 @@ def _issue_builder(source: str, object_id: str):
 # ---------------------------------------------------------------------------
 
 
-def _check_reliability_against_its_counts(scoring: ScoringProfile, build) -> list[QualityIssue]:
+def _check_reliability_against_its_counts(scoring: ScoringProfile, build, matches_due: int | None = None) -> list[QualityIssue]:
     """Flag a reliability_score that disagrees with the two counts defining it.
 
-    reliability_score IS 100 * matches_used / matches_scheduled (data.metrics.
-    statistics.reliability_score), and all three values sit in the same row.
+    reliability_score IS 100 * matches_used / matches due so far (data.metrics.
+    statistics.reliability_score; data.metrics.history._matches_due). The due
+    count is known while computing and passed in; without it, matches_scheduled
+    stands in, which is the same number once the event is over.
     Disagreement means the number and its own inputs came from different
     computations -- a row written by something other than the current pipeline,
     or a formula change that never reached rows already stored.
@@ -188,16 +190,18 @@ def _check_reliability_against_its_counts(scoring: ScoringProfile, build) -> lis
     side is wrong. The score may be stale and the counts current, or the
     reverse; discarding the row would throw away whichever one was right.
     """
-    if scoring.reliability_score is None or scoring.matches_scheduled == 0:
+    due, name = ((scoring.matches_scheduled, "matches_scheduled") if matches_due is None
+                 else (matches_due, "matches due"))
+    if scoring.reliability_score is None or due == 0:
         return []
 
-    expected = _MAX_RELIABILITY * (scoring.matches_used / scoring.matches_scheduled)
+    expected = _MAX_RELIABILITY * (scoring.matches_used / due)
     if abs(scoring.reliability_score - expected) <= _TOLERANCE:
         return []
     return [build(
         ISSUE_INCONSISTENT_VALUES, "reliability_score",
         f"reliability_score is {scoring.reliability_score:.4f} but matches_used"
-        f"/matches_scheduled ({scoring.matches_used}/{scoring.matches_scheduled}) "
+        f"/{name} ({scoring.matches_used}/{due}) "
         f"defines it as {expected:.4f}",
     )]
 
@@ -468,7 +472,8 @@ def _check_defense_feeding(profile: DefenseFeedingProfile, build) -> list[Qualit
 # ---------------------------------------------------------------------------
 
 
-def check_team_metrics(metrics: TeamMetrics, *, source: str = QUALITY_SOURCE) -> list[QualityIssue]:
+def check_team_metrics(metrics: TeamMetrics, *, source: str = QUALITY_SOURCE,
+                       matches_due: int | None = None) -> list[QualityIssue]:
     """Run every quality check against one computed TeamMetrics.
 
     The metrics-side counterpart to data.staging.quality.check_entity, and
@@ -493,7 +498,7 @@ def check_team_metrics(metrics: TeamMetrics, *, source: str = QUALITY_SOURCE) ->
     scoring = metrics.scoring
 
     return [
-        *_check_reliability_against_its_counts(scoring, build),
+        *_check_reliability_against_its_counts(scoring, build, matches_due),
         *_check_maximal_reliability_from_a_thin_sample(scoring, build),
         *_check_consistency_against_stddev(scoring, build),
         *_check_day_counts_against_stddev(scoring, build),

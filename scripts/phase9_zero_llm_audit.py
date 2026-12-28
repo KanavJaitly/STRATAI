@@ -100,6 +100,7 @@ OPERATION_CLASSES = {
     "GET /teams/{team_number}/events/{event_key}/strength": OUTPUT,
     "GET /human-inputs/capability-profiles/{profile_key}/recommendation": OUTPUT,  # the P5-M9 recommendation
     "GET /matches/{match_key}/briefing": LLM_LAYER,
+    "GET /events/{event_key}/data-status": NOT_OUTPUT,  # when the data was last synced (2026-12-28)
     "GET /events": NOT_OUTPUT, "GET /events/{event_key}/matches": NOT_OUTPUT, "GET /events/{event_key}/teams": NOT_OUTPUT,
     "GET /health": NOT_OUTPUT, "GET /ready": NOT_OUTPUT,
     "POST /strategy/coach-observations": NOT_OUTPUT, "POST /strategy/coach-strategies": NOT_OUTPUT,  # inputs (P8-R7)

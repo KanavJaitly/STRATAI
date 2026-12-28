@@ -5,11 +5,15 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 
+import { ApiRequestError } from '../api/client'
 import { dashboardApi } from '../api/dashboard'
 import type { ScheduledMatchOut } from '../api/generated'
 import { ErrorNotice, LoadState, SuccessNotice, useAction, useLoad, When } from '../components/common'
+import { DataFreshness } from '../components/DataFreshness'
 import { AllianceTeams, PageHeader } from '../dashboard/common'
 import { CalibratedProbabilityView, OddsView } from '../dashboard/display'
+import { strategyUnavailable } from '../dashboard/labels'
+import { refusalInfo } from '../dashboard/refusals'
 import { roleText } from '../dashboard/strategyModel'
 import { OursMark } from '../team/OursMark'
 import { useOurTeam } from '../team/ours'
@@ -21,6 +25,7 @@ import { useAuth } from '../auth/authState'
 import { homeFor } from '../auth/roles'
 import { EventChooser, EventName } from './EventChooser'
 import { seasonOf, useEventName } from './events'
+import { BLANK_FORM, loadScoutDraft, recentScoutDraft, saveScoutDraft } from './scoutDraft'
 
 export function HomeRedirect() {
   const { ready, signedIn, role } = useAuth()
@@ -30,9 +35,9 @@ export function HomeRedirect() {
 
 /** The event a dashboard works on: the one chosen on the page, else the team's current event (Team > Settings > Our
  * events: pinned, happening now, next or most recent). Every member can read it, not only administrators. */
-function useEventKey(): [string, (key: string) => void, boolean, ReturnType<typeof useTeamEvents>] {
+function useEventKey(first: string | null = null): [string, (key: string) => void, boolean, ReturnType<typeof useTeamEvents>] {
   const events = useTeamEvents()
-  const [chosen, setChosen] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<string | null>(first)
   return [chosen ?? events.current_event_key ?? '', setChosen, events.loading, events]
 }
 
@@ -40,6 +45,14 @@ function useEventKey(): [string, (key: string) => void, boolean, ReturnType<type
  * Keyed by the event's year, so the chooser opens on the right year when the event changes from outside. */
 function EventSection({ eventKey, onChange, events }: { eventKey: string; onChange: (key: string) => void;
   events: ReturnType<typeof useTeamEvents> }) {
+  if (events.error) {
+    return (
+      <section className="card">
+        <PartUnavailable what="your team's events" error={events.error} retry={events.reload} />
+        <EventChooser value={eventKey} onChange={onChange} />
+      </section>
+    )
+  }
   const chooser = <EventChooser key={seasonOf(eventKey) ?? 'none'} value={eventKey} onChange={onChange} />
   if (events.team_events.length === 0) {
     return (
@@ -57,6 +70,19 @@ function EventSection({ eventKey, onChange, events }: { eventKey: string; onChan
         {chooser}
       </details>
     </section>
+  )
+}
+
+/** One part of a dashboard that could not be loaded: what is missing, why, and a way to try again. A part never just
+ * disappears, because a missing plan then looks the same as no plan. */
+function PartUnavailable({ what, error, retry }: { what: string; error: unknown; retry: () => Promise<void> }) {
+  const code = error instanceof ApiRequestError ? error.code : ''
+  const info = refusalInfo(code, error instanceof Error ? error.message : String(error))
+  return (
+    <div className="notice notice-warn" role="alert">
+      <p><strong>Could not load {what}.</strong> {info.explanation}</p>
+      <button type="button" className="secondary" onClick={() => void retry()}>Try again</button>
+    </div>
   )
 }
 
@@ -93,7 +119,7 @@ export function DriveTeamDashboardPage() {
     <div>
       <PageHeader title="Drive team" />
       {/* Read between matches in a few seconds: our next match, its field bar and what each robot does, first. */}
-      {eventKey && <NextMatchCard eventKey={eventKey} />}
+      {eventKey && <NextMatchCard key={eventKey} eventKey={eventKey} />}
       <EventSection eventKey={eventKey} onChange={setEventKey} events={teamEvents} />
       {!eventKey ? <p className="notice notice-info">Choose an event to open its tools.</p> : (
         <>
@@ -119,7 +145,6 @@ export function DriveTeamDashboardPage() {
 /** Our team's next match at the event (the last one, once every match is played), its win probability as a field
  * bar, and what each of our robots does in the strategy engine's recommendation, with the engine's own label. */
 function NextMatchCard({ eventKey }: { eventKey: string }) {
-  const { can } = useAuth()
   const ours = useOurTeam()
   const matches = useMatches(eventKey)
   const ourMatches = (matches.data ?? []).filter((m) => ours !== null
@@ -127,16 +152,23 @@ function NextMatchCard({ eventKey }: { eventKey: string }) {
   const upcoming = ourMatches.find((m) => !m.result)
   const match = upcoming ?? ourMatches[ourMatches.length - 1] ?? null
   const side = match && ours !== null && match.red_team_numbers.includes(ours) ? 'red' : 'blue'
-  const key = match?.match_key ?? ''
-  const winProbability = useLoad(async () => (key && can('match_predictions')
-    ? dashboardApi.matchWinProbability(key) : null), [key])
-  const plan = useLoad(async () => (key && (can('strategy_tools') || can('match_plan_view'))
-    ? dashboardApi.matchRecommend(key, { side }) : null), [key, side])
-  if (matches.loading) return <LoadState loading error={null} />
-  if (!match) return null
-  const robots = plan.data?.recommended?.strategy.robots ?? []
+  const [news, setNews] = useState(0) // counts the times new results arrived
+  const freshness = <DataFreshness eventKey={eventKey} onChanged={() => { setNews((n) => n + 1); void matches.reload() }} />
+  if (matches.loading && !matches.data) return <LoadState loading error={null} />
+  if (!match) {
+    return (
+      <section className="card next-match">
+        {freshness}
+        {matches.error ? <PartUnavailable what="your matches" error={matches.error} retry={matches.reload} />
+          : <p className="muted">{ours === null ? 'Your team is not known, so its matches cannot be shown.'
+            : `Team ${ours} has no matches listed at this event yet.`}</p>}
+      </section>
+    )
+  }
   return (
     <section className="card next-match instant" aria-labelledby="next-match-heading">
+      {freshness}
+      {matches.error != null && <PartUnavailable what="the latest match list" error={matches.error} retry={matches.reload} />}
       <p className="next-match-kicker">{upcoming ? 'Next match' : 'Last match (every match is played)'}</p>
       <h2 id="next-match-heading" className="next-match-title">
         <Link to={matchPath(match.match_key)}>{dashboardMatchLabel(match)}</Link>
@@ -146,8 +178,30 @@ function NextMatchCard({ eventKey }: { eventKey: string }) {
         {match.result && <> · result <span className="score-red">{match.result.score_red}</span> – <span className="score-blue">{match.result.score_blue}</span></>}</p>
       <p className="alliances-line"><AllianceTeams teams={match.red_team_numbers} eventKey={eventKey} tone="red" />{' '}
         <span className="muted">vs</span>{' '}<AllianceTeams teams={match.blue_team_numbers} eventKey={eventKey} tone="blue" /></p>
-      {winProbability.data && <CalibratedProbabilityView value={winProbability.data.win_probability} />}
-      {robots.length > 0 && plan.data?.recommended && (
+      {/* Keyed by the match: when the next match changes, the last one's numbers never stand under the new one. */}
+      <NextMatchNumbers key={`${match.match_key}:${side}`} matchKey={match.match_key} side={side} news={news} />
+    </section>
+  )
+}
+
+/** One match's chance to win and plan. New results (`news`) read both again; what is on screen stays meanwhile. */
+function NextMatchNumbers({ matchKey, side, news }: { matchKey: string; side: 'red' | 'blue'; news: number }) {
+  const { can } = useAuth()
+  const ours = useOurTeam()
+  const winProbability = useLoad(async () => (can('match_predictions')
+    ? dashboardApi.matchWinProbability(matchKey) : null), [matchKey, news])
+  const plan = useLoad(async () => (can('strategy_tools') || can('match_plan_view')
+    ? dashboardApi.matchRecommend(matchKey, { side }) : null), [matchKey, side, news])
+  const robots = plan.data?.recommended?.strategy.robots ?? []
+  return (
+    <>
+      {winProbability.error != null
+        ? <PartUnavailable what="the chance to win" error={winProbability.error} retry={winProbability.reload} />
+        : winProbability.data ? <CalibratedProbabilityView value={winProbability.data.win_probability} />
+          : winProbability.loading && <p className="loading" role="status">Loading the chance to win…</p>}
+      {plan.error != null ? <PartUnavailable what="the plan" error={plan.error} retry={plan.reload} />
+        : plan.loading && !plan.data && <p className="loading" role="status">Working out the plan…</p>}
+      {plan.error == null && robots.length > 0 && plan.data?.recommended && (
         <div className="next-match-plan">
           <h3>What each robot does</h3>
           <ol className="robot-plan">
@@ -159,10 +213,10 @@ function NextMatchCard({ eventKey }: { eventKey: string }) {
           <p className="small">AI recommendation · odds <OddsView odds={plan.data.recommended.odds} /></p>
         </div>
       )}
-      {plan.data && !plan.data.recommended && plan.data.unavailable_reasons.length > 0 && (
-        <p className="small muted">No strategy recommendation: {plan.data.unavailable_reasons.join('; ')}</p>
+      {plan.error == null && plan.data && !plan.data.recommended && plan.data.unavailable_reasons.length > 0 && (
+        <p className="small muted">No plan for this match: {strategyUnavailable(plan.data.unavailable_reasons).join(' ')}</p>
       )}
-    </section>
+    </>
   )
 }
 
@@ -288,10 +342,11 @@ const RATINGS = [0, 1, 2, 3, 4, 5]
 
 export function ScoutingDashboardPage() {
   const { can, session } = useAuth()
-  const [eventKey, setEventKey, , teamEvents] = useEventKey()
+  const [draft] = useState(() => recentScoutDraft(session.user?.id)) // a refresh reopens the event being scouted
+  const [eventKey, setEventKey, , teamEvents] = useEventKey(draft?.eventKey ?? null)
   const mine = useLoad(() => teamScouting.assignments({ mine: true }), [])
   const history = useLoad(() => teamScouting.reports({ mine: true }), [])
-  const [selected, setSelected] = useState<Assignment | null>(null)
+  const [picked, setPicked] = useState<{ assignment: Assignment | null; count: number }>({ assignment: null, count: 0 })
   const instructions = teamEvents.scouting_instructions
 
   return (
@@ -309,16 +364,21 @@ export function ScoutingDashboardPage() {
                 <span><strong>{matchLabel(a)}</strong> at <EventName eventKey={a.event_key} /> · team {a.team_number}
                   {a.alliance_color && <span className={`alliance-${a.alliance_color}`}> ({a.alliance_color})</span>}
                   {a.scheduled_time && <> · <When value={a.scheduled_time} /></>}</span>
-                <button type="button" onClick={() => { setSelected(a); setEventKey(a.event_key) }}>Scout this</button>
+                <button type="button" onClick={() => {
+                  setPicked((was) => ({ assignment: a, count: was.count + 1 }))
+                  setEventKey(a.event_key)
+                }}>Scout this</button>
               </li>
             ))}
           </ul>
         ))}
       </section>
-      <EventSection eventKey={eventKey} onChange={(key) => { setEventKey(key); setSelected(null) }} events={teamEvents} />
+      <EventSection eventKey={eventKey} onChange={(key) => {
+        setEventKey(key)
+        setPicked((was) => ({ assignment: null, count: was.count }))
+      }} events={teamEvents} />
       {eventKey && can('scouting_submit') && (
-        <ScoutingForm eventKey={eventKey} assignment={selected} onSubmitted={async () => {
-          setSelected(null)
+        <ScoutingForm key={`${eventKey}:${picked.count}`} eventKey={eventKey} assignment={picked.assignment} onSubmitted={async () => {
           await Promise.all([mine.reload(), history.reload()])
         }} />
       )}
@@ -362,12 +422,24 @@ export function ScoutingForm({ eventKey, assignment, onSubmitted }: { eventKey: 
   const { session } = useAuth()
   const matches = useMatches(eventKey)
   const action = useAction()
-  const blank = { match: '', team: '', defense: '', feeding: '', notes: '' }
-  const [form, setForm] = useState(blank)
-  useEffect(() => {
-    if (assignment) setForm({ ...blank, match: assignment.match_key, team: String(assignment.team_number) })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assignment])
+  const userId = session.user?.id
+  // Mounted afresh for each event and each "Scout this". The draft is what was being entered before a refresh; for an
+  // assignment it is used only if it is about the same robot in the same match.
+  const [draft] = useState(() => {
+    const kept = loadScoutDraft(userId, eventKey)
+    if (!assignment) return kept
+    return kept?.form.match === assignment.match_key && kept.form.team === String(assignment.team_number) ? kept : null
+  })
+  const [form, setForm] = useState(() => draft?.form ?? (assignment
+    ? { ...BLANK_FORM, match: assignment.match_key, team: String(assignment.team_number) } : BLANK_FORM))
+  const [restored, setRestored] = useState(draft !== null)
+  const [assignmentId, setAssignmentId] = useState(assignment?.assignment_id ?? draft?.assignmentId ?? null)
+  useEffect(() => { saveScoutDraft(userId, eventKey, form, assignmentId) }, [userId, eventKey, form, assignmentId])
+  const change = (part: Partial<typeof form>) => {
+    if ('match' in part || 'team' in part) setAssignmentId(null) // another robot: no longer the assigned one
+    setForm({ ...form, ...part })
+  }
+  const clear = () => { setForm(BLANK_FORM); setAssignmentId(null); setRestored(false) }
   const match = useMemo(() => matches.data?.find((m) => m.match_key === form.match), [matches.data, form.match])
   const verified = session.workspace?.verification_status === 'verified'
   const problem = form.defense === '' && form.feeding === '' ? 'Rate defense, feeding, or both.' : null
@@ -380,10 +452,9 @@ export function ScoutingForm({ eventKey, assignment, onSubmitted }: { eventKey: 
       defense_rating: form.defense === '' ? null : Number(form.defense),
       feeding_rating: form.feeding === '' ? null : Number(form.feeding),
       notes: form.notes.trim() || null,
-      assignment_id: assignment && assignment.match_key === form.match && String(assignment.team_number) === form.team
-        ? assignment.assignment_id : null,
+      assignment_id: assignmentId,
     }), 'Report submitted. Thank you!')
-    if (ok) { setForm(blank); await onSubmitted() }
+    if (ok) { clear(); await onSubmitted() }
   }
 
   const eventName = useEventName(eventKey)
@@ -393,24 +464,26 @@ export function ScoutingForm({ eventKey, assignment, onSubmitted }: { eventKey: 
       <h2>Scouting form · {eventName}</h2>
       {!verified ? <p className="muted">Scouting opens once your team&apos;s workspace is verified.</p> : (
         <form onSubmit={submit} aria-label="Scouting report">
+          {restored && <p className="notice notice-info" role="status">Your unfinished report was kept.{' '}
+            <button type="button" className="link" onClick={clear}>Discard it</button></p>}
           <div className="form-grid">
             <label>Match
-              <select value={form.match} required onChange={(e) => setForm({ ...form, match: e.target.value, team: '' })}>
+              <select value={form.match} required onChange={(e) => change({ match: e.target.value, team: '' })}>
                 <option value="">Choose…</option>
                 {(matches.data ?? []).map((m) => <option key={m.match_key} value={m.match_key}>{matchLabel(m)}</option>)}
               </select>
             </label>
             <label>Team
-              <select value={form.team} required onChange={(e) => setForm({ ...form, team: e.target.value })}>
+              <select value={form.team} required onChange={(e) => change({ team: e.target.value })}>
                 <option value="">Choose…</option>
                 {teamsOf(match).map(({ team, color }) => <option key={team} value={team}>{team} ({color})</option>)}
               </select>
             </label>
-            <RatingField label="Defense (0–5)" value={form.defense} onChange={(v) => setForm({ ...form, defense: v })} />
-            <RatingField label="Feeding (0–5)" value={form.feeding} onChange={(v) => setForm({ ...form, feeding: v })} />
+            <RatingField label="Defense (0–5)" value={form.defense} onChange={(v) => change({ defense: v })} />
+            <RatingField label="Feeding (0–5)" value={form.feeding} onChange={(v) => change({ feeding: v })} />
           </div>
           <label>Notes<textarea rows={3} maxLength={2000} value={form.notes}
-            onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
+            onChange={(e) => change({ notes: e.target.value })} /></label>
           {form.match && problem && <p className="muted small">{problem}</p>}
           <LoadState loading={matches.loading} error={matches.error} />
           <ErrorNotice error={action.error} />

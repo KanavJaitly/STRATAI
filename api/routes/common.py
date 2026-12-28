@@ -53,15 +53,8 @@ class Writer:
         return self.account_name or self.account_email or supplied
 
 
-def require_writer(request: Request, settings: Settings = Depends(get_settings)) -> Writer:
-    """The shared write token, as since Phase 5 (the coach-strategy write keeps it). Fail closed: no configured token
-    means no writes. A constant-time comparison against Settings.human_inputs_write_token. One shared secret: no
-    per-user identity, rotation or rate limiting (P7-Q10)."""
-    _check_token(request, settings)
-    return Writer()
-
-
 def _check_token(request: Request, settings: Settings) -> None:
+    """The shared write token, compared in constant time. Fail closed: no configured token means no writes."""
     expected = settings.human_inputs_write_token
     if not expected:
         raise ApiError(status_code=HTTPStatus.FORBIDDEN, code=CODE_WRITES_DISABLED,
@@ -73,12 +66,13 @@ def _check_token(request: Request, settings: Settings) -> None:
 
 
 def require_platform_writer(request: Request, settings: Settings = Depends(get_settings)) -> Writer:
-    """The writes of the platform-wide human-input routes (game manuals, specs, rulesets, profiles; 2026-11-29).
+    """The writes of the platform-wide human-input routes (game manuals, specs, rulesets, profiles; 2026-11-29) and
+    of the coach-input routes (2026-12-28).
     Fail closed. Settings.human_inputs_write_auth decides what authorizes them:
     - "token" (default): the shared X-StratAI-Write-Token, compared in constant time; unset means no writes. One shared
       secret: no per-user identity, rotation or rate limiting (P7-Q10).
     - "session": a signed-in member with the CSRF header (the router's gate has already checked the member's
-      permission: platform_inputs, administrators only, for the platform routes). The token alone is never enough.
+      permission: platform_inputs, administrators only, for the platform routes; strategy_tools for coach inputs). The token alone is never enough.
       Needs ACCESS_POLICY=members.
     - "session_and_token": both."""
     mode = settings.human_inputs_write_auth

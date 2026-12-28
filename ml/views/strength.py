@@ -289,7 +289,7 @@ def matches_features(view: TeamStrengthView, features: TeamFeatures) -> list[str
 # P7-Q13: the labels for the stored Phase 3 metrics object (data.metrics.schemas.TeamMetrics), served by
 # GET /teams/{team_number}/events/{event_key}/metrics. Only labels this module already assigns are used, derived
 # only from the object's own insufficient-data flags plus the INTERIM reliability caveat; nothing is upgraded.
-RELIABILITY_INTERIM = ("reliability_score_interim: an attendance ratio (100 * matches_used / matches_scheduled), "
+RELIABILITY_INTERIM = ("reliability_score_interim: an attendance ratio (100 * matches_used / matches due so far), "
                        "not a robot-failure measure")
 
 

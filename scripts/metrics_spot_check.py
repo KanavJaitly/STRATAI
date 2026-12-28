@@ -96,16 +96,16 @@ The pipeline must not be allowed to grade its own work.
 # reliability_score is not yet what its name promises. data/metrics/schemas.py
 # documents the intended formula (penalising no-shows and disqualifications)
 # and the fact that the canonical schema carries neither, so the computed value
-# is the interim 100 * matches_used / matches_scheduled -- which reads 100.0 for
-# every team whose scheduled matches all have a stored score. Printing that
+# is the interim 100 * matches_used / matches due so far -- which reads 100.0 for
+# every team whose due matches all have a stored score. Printing that
 # number without this caveat would invite a validator to sign off on a
 # placeholder as a validated result, so the caveat appears at every site the
 # number does.
 RELIABILITY_INTERIM_NOTE = """\
   * reliability_score is the documented INTERIM placeholder formula
-    (100 * matches_used / matches_scheduled), not the intended no-show/DQ
+    (100 * matches_used / matches due so far), not the intended no-show/DQ
     measure -- see data/metrics/schemas.py. It reads 100.0 whenever every
-    scheduled match has a stored score. Do not read it as a validated result."""
+    due match has a stored score. Do not read it as a validated result."""
 
 # What each non-found lookup status means to a person, and whether it can be
 # resolved. Milestone 13 made this distinction machine-readable for API clients

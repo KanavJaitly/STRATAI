@@ -71,6 +71,8 @@ export interface SessionInfo {
   role?: Role
   role_label?: string
   permissions?: string[]
+  /** True when the signed-in account itself authorizes the writes its role allows (no write token). */
+  account_writes?: boolean
 }
 
 export interface WorkspaceOverview {

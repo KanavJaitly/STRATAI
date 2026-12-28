@@ -432,8 +432,13 @@ fixed before the implementation rather than re-decided mid-implementation.
 **The formula actually in use:**
 
 ```
-reliability_score = 100 * (matches_used / matches_scheduled)
+reliability_score = 100 * (matches_used / matches due so far)
 ```
+
+A match is due once it has a result, or once the event has played a match scheduled at the same time or later. A match
+still ahead is not due, so a team that has played all 3 of its matches so far reads `100.0`, not 3 of 12 (fixed
+2026-12-28; `data/metrics/history.py`). The formula used before was `100 * matches_used / matches_scheduled`; it gives the same
+number once every scheduled match has been played. A match that is never needed (a third final) is never due.
 
 **The intended definition, which is not yet computable:**
 

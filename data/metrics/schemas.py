@@ -133,7 +133,9 @@ MIN_MATCHES_FOR_STDDEV = 2
 # MatchAllianceResult/StagingMatch/match_teams before relying on the target
 # formula. Interim formula, computable with data that exists today:
 #
-#   reliability_score = 100 * (matches_used / matches_scheduled)
+#   reliability_score = 100 * (matches_used / matches due so far)
+#
+# (a match still ahead is not due; data.metrics.history._matches_due.)
 #
 # This only captures "did we get a recorded result at all" (missing data),
 # not "did the robot itself fail" -- weaker than the target definition, and
@@ -185,8 +187,8 @@ class ScoringProfile(BaseModel):
         default=None, ge=0, le=100,
         description=(
             "INTERIM placeholder: the attendance ratio "
-            "100 * matches_used / matches_scheduled, NOT a robot-failure or "
-            "disqualification measure. See the KNOWN GAP note above "
+            "100 * matches_used / matches due so far (a match still ahead is not "
+            "due), NOT a robot-failure or disqualification measure. See the KNOWN GAP note above "
             "ScoringProfile and docs/metrics_pipeline.md section 6.3."
         ),
     )

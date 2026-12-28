@@ -289,6 +289,7 @@ PHASE7_PATHS: frozenset[str] = frozenset({
     "/events",
     "/events/{event_key}/teams",
     "/events/{event_key}/matches",
+    "/events/{event_key}/data-status",  # readiness Phase 5 (2026-12-28): how old the data is
     # P7-M5 (P7-Q9, P7-Q10): match strategy and the coach writes.
     "/strategy/matches/{match_key}/assess",
     "/strategy/matches/{match_key}/recommend",

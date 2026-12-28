@@ -149,8 +149,9 @@ class Settings(BaseSettings):
     # - artifact_db_max_bytes: the most the stored files may take in the database (Neon's free plan has 0.5 GB).
     artifact_persistence: Literal["filesystem", "database"] = "filesystem"
     artifact_db_max_bytes: int = Field(default=150 * 1024 * 1024, gt=0)
-    # How the platform human-input writes (manuals, specs, rulesets, profiles) are authorized (2026-11-29;
-    # api/routes/common.require_platform_writer; the coach-strategy write keeps the shared token):
+    # How the platform human-input writes (manuals, specs, rulesets, profiles, and since 2026-12-28 the coach
+    # strategies and observations) are authorized (2026-11-29;
+    # api/routes/common.require_platform_writer):
     # - "token": the shared X-StratAI-Write-Token (development and tools; the original behaviour);
     # - "session": a signed-in member whose role holds the route's permission (administrators for the platform
     #   routes), with the CSRF header; the token alone is never accepted, and every recorded name is the account's;

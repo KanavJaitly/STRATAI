@@ -868,7 +868,7 @@ one team's match set:
 
 | Rule | Fires when | Why it cannot both be true |
 |---|---|---|
-| `reliability_score` vs. its counts | it differs from `100 × matches_used / matches_scheduled` | that ratio *is* its definition; disagreement means value and inputs came from different computations |
+| `reliability_score` vs. its counts | it differs from `100 × matches_used / matches due so far` (docs/metrics_pipeline.md §6.3) | that ratio *is* its definition; disagreement means value and inputs came from different computations |
 | **perfect reliability, tiny sample** | `reliability_score` is 100.0 and `matches_used` < 4 | 2-of-2 and 12-of-12 both store 100.0; the value is arithmetic, not evidence |
 | `consistency_rating` vs. `score_stddev` | rating is 100 with non-zero stddev, or stddev is 0 without a rating of 100 | consistency reaches its maximum exactly at zero variance |
 | day counts vs. `score_stddev` | stddev is 0 but `good_day_count` or `bad_day_count` is non-zero | at zero variance no match can be strictly above or below the mean |

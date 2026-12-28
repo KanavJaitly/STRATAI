@@ -551,7 +551,8 @@ function RecommendedRow({ label, team, primary = false }: { label: string; team:
           {projected.robots.join(', ')}{' '}
           <span className="badge badge-warn">{projected.validation.status.replaceAll('_', ' ')}</span></span>}
         {!projected && team.ordering_position !== null
-          && <span className="muted small"> · strength order #{team.ordering_position}</span>}
+          && <span className="muted small"> · #{team.ordering_position} in predicted strength when qualification
+            ended</span>}
         {team.win_event?.display && <span className="small"> · P(win event) {team.win_event.display}</span>}
       </p>
       {team.decline_flag && <p className="small decline-flag">{team.decline_flag}</p>}

@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom'
 
 import { dashboardApi } from '../../api/dashboard'
 import type { EventAnalysisResponse, EventMatchesResponse, EventTeamsResponse, LabelledTeams, Measure, QualificationForecastResponse, TeamStrengthView } from '../../api/generated'
+import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { AsOfControl } from '../asOf'
 import { PageLink } from '../../auth/guards'
@@ -24,17 +25,18 @@ const TABS = [
 ]
 
 /** A tab's data is fetched the first time the tab is opened, then kept (no refetch on switching back). */
-function useVisited(active: string): (id: string) => boolean {
+function useVisited(active: string): [(id: string) => boolean, () => void] {
   const [visited, setVisited] = useState<Set<string>>(() => new Set([active]))
   if (!visited.has(active)) setVisited(new Set([...visited, active]))
-  return (id) => visited.has(id) || id === active
+  // forget: only the open tab counts as visited again, so new results reload it now and the others when opened.
+  return [(id) => visited.has(id) || id === active, () => setVisited(new Set([active]))]
 }
 
 export function EventPage() {
   const eventKey = useParams().eventKey ?? ''
   const [asOf] = useAsOf()
   const [tab, setTab] = useTab(TABS)
-  const visited = useVisited(tab)
+  const [visited, forgetOtherTabs] = useVisited(tab)
   const season = seasonOf(eventKey)
   const events = useResource((signal) => dashboardApi.events(season ?? 0, signal), `events:${season}`, season !== null)
   const event = events.data?.events.find((e) => e.event_key === eventKey)
@@ -46,6 +48,11 @@ export function EventPage() {
     visited('matches'))
   const forecast = useResource((s) => dashboardApi.qualificationForecast(eventKey, asOf, s),
     `forecast:${eventKey}:${asOf}`, visited('forecast'))
+
+  const update = () => {
+    forgetOtherTabs()
+    for (const resource of [analysis, teams, matches, forecast]) resource.refresh()
+  }
 
   return (
     <>
@@ -59,6 +66,7 @@ export function EventPage() {
           <PageLink hideWhenBlocked className="button-link" to={`/events/${encodeURIComponent(eventKey)}/strategy-lab`}>Strategy lab</PageLink>
         </span>}
       />
+      <DataFreshness eventKey={eventKey} onChanged={asOf ? undefined : update} />
       <AsOfControl defaultNote="Default: now (each part is computed from data available before the moment)." />
       {tab === 'teams' && <p className="small muted">The roster does not depend on the moment.</p>}
       <Tabs tabs={TABS} active={tab} onSelect={setTab} label="Event views" />

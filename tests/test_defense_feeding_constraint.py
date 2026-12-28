@@ -144,13 +144,15 @@ def database() -> Database:
             (_S_MATCH_1, 1, 10, 200),
             (_S_MATCH_2, 2, 12, 40),
             (_S_MATCH_3, 3, 11, 30),
-            (_S_MATCH_4, 4, None, None),  # unplayed
+            (_S_MATCH_4, 4, None, None),  # never played, though the event went on past it (see below)
         ):
             cursor.execute(
                 "INSERT INTO matches "
-                "(match_key, event_key, season, competition_level, match_number, score_red, score_blue) "
-                "VALUES (%s, %s, 9991, 'qualification', %s, %s, %s)",
-                (match_key, _S_EVENT, match_number, score_red, score_blue),
+                "(match_key, event_key, season, competition_level, match_number, score_red, score_blue, scheduled_time) "
+                "VALUES (%s, %s, 9991, 'qualification', %s, %s, %s, %s)",
+                # Match 4 is scheduled before match 3, which was played: it is due, and missed.
+                (match_key, _S_EVENT, match_number, score_red, score_blue,
+                 datetime(2026, 3, 1, 9 if match_number == 4 else 8 + 2 * match_number, tzinfo=timezone.utc)),
             )
         for match_key in (_S_MATCH_1, _S_MATCH_2, _S_MATCH_3):
             cursor.execute(
@@ -167,7 +169,7 @@ def database() -> Database:
                 (match_key, _S_TEAM_UNSCOUTED),
             )
         # Only _S_TEAM_ERRATIC is rostered into the unplayed match, so its
-        # reliability_score (matches_used / matches_scheduled) differs too.
+        # reliability_score (matches_used / matches due) differs too.
         cursor.execute(
             "INSERT INTO match_teams (match_key, team_number, alliance_color) VALUES (%s, %s, 'blue')",
             (_S_MATCH_4, _S_TEAM_ERRATIC),

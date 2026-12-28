@@ -168,19 +168,18 @@ def test_zero_usable_axes_reports_none_not_a_fabricated_value():
     assert result.confidence == 0.0
 
 
-def test_one_usable_axis_gives_zero_not_none():
-    """Exactly one team-field present across all three teams -- there is
-    only one comparable axis, so diversity is structurally 0.0 (see
-    _pairwise_cosine_diversity's own docstring), distinguishable from the
-    zero-usable-axes case (None) above."""
+def test_one_usable_axis_gives_none_and_names_the_axis():
+    """One comparable axis cannot show fit: the arithmetic gives 0.0 for any three teams. That 0.0 used to be served
+    (as the overall score too) and read as "a poor fit"; since 2026-12-28 it is absent, with the axis listed."""
     teams = (
         _team(9800, average_score=80.0),
         _team(9801, average_score=40.0),
         _team(9802, average_score=20.0),
     )
     result = alliance_synergy(*teams)
-    assert result.role_fit_term == pytest.approx(0.0)
+    assert result.role_fit_term is None and result.overall_score is None
     assert result.role_fit_axes_used == ["average_score"]
+    assert result.confidence > 0.0
 
 
 def test_one_team_missing_one_axis_excludes_only_that_axis():

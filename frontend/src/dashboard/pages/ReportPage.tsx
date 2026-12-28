@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { dashboardApi, type Side } from '../../api/dashboard'
 import type { AssessmentOut, NotProduced, PreMatchReportResponse, PreMatchTeam, RobotPlan, StrategySide } from '../../api/generated'
+import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { AllianceTeams } from '../common'
 import { Absent, CalibratedProbabilityView, EpaSourceNote, MeasureValue, OddsView, ResourceView, ValidationBadge, When } from '../display'
@@ -29,6 +30,7 @@ export function ReportPage() {
   const setOurs = (side: Side) => { const next = new URLSearchParams(params); next.set('side', side); setParams(next) }
   return (
     <article className="report">
+      <DataFreshness eventKey={eventOfMatch(matchKey)} />
       <ResourceView resource={report} what="pre-match report" loadingText="Assembling the pre-match report (a few seconds)…">
         {(data) => <Report data={data} ours={ours} setOurs={setOurs} asOf={asOf} />}
       </ResourceView>

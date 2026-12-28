@@ -4,8 +4,8 @@
     POST /strategy/matches/{match_key}/recommend     the AI strategy (exhaustive search)
     POST /strategy/matches/{match_key}/compare       two strategies (e.g. the AI's and a coach's)
     POST /strategy/hypothetical/assess | recommend | compare   the same, for a hypothetical 3v3 alliance
-    POST /strategy/coach-strategies                  store a coach strategy (write token; raw-first)
-    POST /strategy/coach-observations                store a coach observation (write token; raw-first)
+    POST /strategy/coach-strategies                  store a coach strategy (raw-first)
+    POST /strategy/coach-observations                store a coach observation (raw-first)
 
 **One model, one path.** Every probability comes from the P6-M10 model through StrategyEngine.assess; the AI
 recommender and the coach paths differ only in where the strategy came from, which no evaluation input carries
@@ -25,10 +25,13 @@ explicit `match_context` (qualification or playoff; omitted is 422) and an optio
 the future, P7-D1). Both paths see the identical context, including the same coach observations
 (ml.strategy.service).
 
-**Coach writes** need the X-StratAI-Write-Token header (api.routes.common.require_writer: fail closed; one shared
-secret, no per-user identity). The body is the raw JSON object: it is landed in raw_source_payloads before
-validation, so a rejected submission (invalid_coach_input) stays recorded; a 403 or a non-object body is not
-stored. `author` and `observer` are caller-asserted strings, not authenticated identities.
+**Coach writes** are authorized as Settings.human_inputs_write_auth says (api.routes.common.require_platform_writer;
+fail closed): by the shared X-StratAI-Write-Token, or, under "session" (the deployment), by a signed-in member with
+the CSRF header, whom the router's gate has already limited to strategy_tools (administrators and the strategy team;
+approved 2026-12-28). The body is the raw JSON object: it is landed in raw_source_payloads before validation, so a
+rejected submission (invalid_coach_input) stays recorded; a refused write or a non-object body is not stored.
+`author` and `observer` are the signed-in account's name under a session mode, whatever the body says; under the
+token mode they are caller-asserted strings, not authenticated identities.
 """
 
 from __future__ import annotations
@@ -55,16 +58,16 @@ from api.routes.common import (
     CODE_EVENT_NOT_FOUND,
     CODE_INVALID_AS_OF,
     CODE_TEAM_NOT_FOUND,
-    CODE_WRITE_NOT_AUTHORIZED,
-    CODE_WRITES_DISABLED,
     EpaSourceInfo,
+    Writer,
     epa_info,
     epa_source_incomplete_error,
     event_not_found_error,
     parse_as_of,
     require_epa_source,
     require_teams_rostered,
-    require_writer,
+    require_platform_writer,
+    write_refusals,
 )
 from api.strategy_shapes import AssessmentOut, StrategyContextOut, StrategyModelInfo
 from api.strategy_shapes import assessment_out as _assessment_out
@@ -330,7 +333,7 @@ _HYPOTHETICAL_ERRORS = error_responses({
                                       CODE_EPA_SOURCE_PENDING],
 })
 _WRITE_ERRORS = error_responses({
-    HTTPStatus.FORBIDDEN: [CODE_WRITES_DISABLED, CODE_WRITE_NOT_AUTHORIZED],
+    **write_refusals(),  # every write mode's refusals (token or signed-in member)
     HTTPStatus.UNPROCESSABLE_ENTITY: [CODE_INVALID_COACH_INPUT],
 })
 _STATUS_NOTE = (" Every probability is not_validated (p6_m10_gate_failed for the baseline; strategy_effect_unmeasured "
@@ -425,15 +428,21 @@ def _coach_error(exc: CoachInputError) -> ApiError:
                     message=str(exc) + problems_suffix(exc.problems))
 
 
+def _by_writer(payload: dict[str, Any], name: str, writer: Writer) -> dict[str, Any]:
+    """The submission with `name` set to the signed-in account, when the write is authorized by one: a member cannot
+    record an input under someone else's name. Under the token mode the name sent is kept."""
+    return payload if writer == Writer() else {**payload, name: writer.actor(str(payload.get(name) or ""))}
+
+
 @router.post("/coach-strategies", status_code=HTTPStatus.CREATED, response_model=CoachStrategyStored,
-             responses=_WRITE_ERRORS, summary="Store a coach strategy (raw-first; write token)",
+             responses=_WRITE_ERRORS, summary="Store a coach strategy (raw-first)",
              description="Body: {event_key, match_key?, author, strategy}. Landed raw before validation, so a rejected "
                          "submission (invalid_coach_input) stays recorded. author is caller-asserted, not "
                          "authenticated.")
 def post_coach_strategy(payload: dict[str, Any] = Body(...), database: Database = Depends(get_database),
-                        _: None = Depends(require_writer)) -> CoachStrategyStored:
+                        writer: Writer = Depends(require_platform_writer)) -> CoachStrategyStored:
     try:
-        record = submit_coach_strategy(database, payload)
+        record = submit_coach_strategy(database, _by_writer(payload, "author", writer))
     except CoachInputError as exc:
         raise _coach_error(exc) from exc
     return CoachStrategyStored(event_key=record.event_key, match_key=record.match_key, strategy=record.strategy,
@@ -442,14 +451,14 @@ def post_coach_strategy(payload: dict[str, Any] = Body(...), database: Database 
 
 
 @router.post("/coach-observations", status_code=HTTPStatus.CREATED, response_model=CoachObservationStored,
-             responses=_WRITE_ERRORS, summary="Store a coach observation (raw-first; write token)",
+             responses=_WRITE_ERRORS, summary="Store a coach observation (raw-first)",
              description="Body: {event_key, team_number, kind, component?, observed_at, observer}. Applied to every "
                          "strategy evaluated after observed_at. Landed raw before validation; free text never reaches "
                          "a model. observer is caller-asserted, not authenticated.")
 def post_coach_observation(payload: dict[str, Any] = Body(...), database: Database = Depends(get_database),
-                           _: None = Depends(require_writer)) -> CoachObservationStored:
+                           writer: Writer = Depends(require_platform_writer)) -> CoachObservationStored:
     try:
-        return CoachObservationStored(observation=submit_coach_observation(database, payload))
+        return CoachObservationStored(observation=submit_coach_observation(database, _by_writer(payload, "observer", writer)))
     except CoachInputError as exc:
         raise _coach_error(exc) from exc
 

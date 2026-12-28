@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { dashboardApi, type Side } from '../../api/dashboard'
 import type { WinProbabilityResponse } from '../../api/generated'
 import { useAuth } from '../../auth/authState'
+import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { RecordObservation, SaveCoachStrategy } from '../coachInputs'
 import { AllianceTeams, PageHeader } from '../common'
@@ -38,6 +40,16 @@ export function MatchPage() {
     setParams(nextParams)
   }
 
+  // New results update the numbers by themselves, but never a strategy someone is comparing: that waits for a tap. A match
+  // already played keeps its pre-match prediction and plan.
+  const [planOutdated, setPlanOutdated] = useState(false)
+  const update = () => {
+    matches.refresh()
+    if (match?.result) return
+    winProbability.refresh()
+    if (tools) setPlanOutdated(true)
+  }
+
   return (
     <>
       <PageHeader title={match ? `${matchLabel(match)} · ${eventKey}` : matchKey}
@@ -45,6 +57,7 @@ export function MatchPage() {
           { to: `/events/${encodeURIComponent(eventKey)}?tab=matches`, label: eventKey }]}
         subtitle={match ? <>Scheduled <When value={match.scheduled_time} /> · result: <ResultCell match={match} /></> : undefined}
         actions={<Link className="button-link" to={reportPath(matchKey)}>Pre-match report</Link>} />
+      <DataFreshness eventKey={eventKey} onChanged={update} />
       {matches.error != null && !match && <ResourceView resource={matches} what="match list">{() => null}</ResourceView>}
       {(red.length > 0 || blue.length > 0) && (
         <p className="alliances-line"><AllianceTeams teams={red} eventKey={eventKey} tone="red" />{' '}
@@ -68,6 +81,11 @@ export function MatchPage() {
             </label>
           ))}
         </fieldset>
+      )}
+      {tools && planOutdated && (
+        <p className="notice notice-info" role="status">New results have arrived since this strategy was worked out.{' '}
+          <button type="button" className="secondary" onClick={() => { setPlanOutdated(false); recommendation.refresh() }}>
+            Update the strategy</button></p>
       )}
       {!tools ? null : ours.length === 3 || recommendation.loading || recommendation.error
         ? <StrategyWorkbench key={`${side}:${ours.join(',')}`} side={side} recommendation={recommendation} ours={ours} theirs={theirs}

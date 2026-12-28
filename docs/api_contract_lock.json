@@ -429,6 +429,61 @@
     }
    }
   },
+  "GET /events/{event_key}/data-status": {
+   "deprecated": false,
+   "operation_id": "get_event_data_status_events__event_key__data_status_get",
+   "parameters": [
+    {
+     "in": "path",
+     "name": "event_key",
+     "required": true,
+     "schema": {
+      "minLength": 1,
+      "type": "string"
+     }
+    }
+   ],
+   "request_body": null,
+   "responses": {
+    "200": {
+     "content": {
+      "application/json": {
+       "$ref": "#/components/schemas/EventDataStatusResponse"
+      }
+     }
+    },
+    "404": {
+     "codes": [
+      "event_not_found"
+     ],
+     "content": {
+      "application/json": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
+    "422": {
+     "codes": [
+      "validation_error"
+     ],
+     "content": {
+      "application/json": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
+    "500": {
+     "codes": [
+      "internal_error"
+     ],
+     "content": {
+      "application/json": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    }
+   }
+  },
   "GET /events/{event_key}/matches": {
    "deprecated": false,
    "operation_id": "list_event_matches_events__event_key__matches_get",
@@ -1646,8 +1701,19 @@
       }
      }
     },
+    "401": {
+     "codes": [
+      "not_authenticated"
+     ],
+     "content": {
+      "application/json": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
     "403": {
      "codes": [
+      "csrf_check_failed",
       "write_not_authorized",
       "writes_disabled"
      ],
@@ -1711,8 +1777,19 @@
       }
      }
     },
+    "401": {
+     "codes": [
+      "not_authenticated"
+     ],
+     "content": {
+      "application/json": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
     "403": {
      "codes": [
+      "csrf_check_failed",
       "write_not_authorized",
       "writes_disabled"
      ],
@@ -3445,6 +3522,31 @@
    "operations_added": [],
    "operations_removed": [],
    "reason": "P11-FB2 served as the live draft's fallback: source gains fallback_p11_fb2 (approved changed leaf); additive optional RecommendedOut projection/fit/rank/decline/reasons fields and RecommendationsOut.candidate_projections"
+  },
+  {
+   "added_leaves": 8,
+   "changed": [
+    "/operations/POST /strategy/coach-observations/responses/403/codes",
+    "/operations/POST /strategy/coach-strategies/responses/403/codes"
+   ],
+   "command": "relock",
+   "date": "2026-12-28",
+   "decision": ".agent/readiness_2027/phase5/DECISIONS.md P5R-D1, decided by Sven Morais 2026-12-28",
+   "operations_added": [],
+   "operations_removed": [],
+   "reason": "Readiness Phase 5: coach writes declare the session-mode refusals; ScheduledMatchOut gains optional surrogate and disqualified teams"
+  },
+  {
+   "added_leaves": 17,
+   "changed": [],
+   "command": "lock",
+   "date": "2026-12-28",
+   "decision": null,
+   "operations_added": [
+    "GET /events/{event_key}/data-status"
+   ],
+   "operations_removed": [],
+   "reason": "Readiness Phase 5: how old an event's data is"
   }
  ],
  "schemas": {
@@ -5250,6 +5352,45 @@
    "required": [
     "average_auto_points",
     "event_key"
+   ],
+   "type": "object"
+  },
+  "EventDataStatusResponse": {
+   "properties": {
+    "event_key": {
+     "type": "string"
+    },
+    "in_progress": {
+     "type": "boolean"
+    },
+    "last_changed_at": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_checked_at": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "event_key",
+    "in_progress",
+    "last_changed_at",
+    "last_checked_at"
    ],
    "type": "object"
   },
@@ -7188,6 +7329,12 @@
       }
      ]
     },
+    "disqualified_team_numbers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
     "match_key": {
      "type": "string"
     },
@@ -7247,6 +7394,12 @@
        "type": "null"
       }
      ]
+    },
+    "surrogate_team_numbers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
     }
    },
    "required": [

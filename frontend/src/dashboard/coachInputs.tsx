@@ -1,16 +1,18 @@
 // Coach writes (P8-M4 (d), P8-Q8): store a coach strategy or a coach observation.
-// - The write token and the name come from the session (memory only; the name is a label, not an identity).
+// - Hosted, the signed-in account authorizes the write and its name is recorded (administrators and the strategy team).
+//   Where a write token is used instead, the token and the name come from the session (memory only; the name is a label).
 // - Writes are gated (WriteGate). While one is in flight the button is aria-disabled (it keeps focus) and a
 //   synchronous guard ignores further clicks, so a double click cannot submit twice.
 // - The outcome is announced through a status region that is always rendered (a region inserted together with its
 //   message is often not read).
 // - Nothing is retried automatically. The server's stored result, or its refusal, is shown as returned.
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 import { ApiRequestError } from '../api/client'
 import { dashboardApi } from '../api/dashboard'
 import type { CoachObservationStored, CoachStrategyStored, Strategy } from '../api/generated'
+import { useAuth } from '../auth/authState'
 import { WriteGate } from '../components/common'
 import { useSession } from '../state/session'
 import { RefusalNotice, When } from './display'
@@ -32,6 +34,22 @@ function WriteError({ error, what }: { error: unknown; what: string }) {
         submitting again: a second submission stores a second record.</p>}
     </>
   )
+}
+
+/** The name a coach write is recorded under: the account's when the account authorizes it, else the one typed. */
+function useCoachName(): string {
+  const { session } = useAuth()
+  const { actor } = useSession()
+  return (session.account_writes && session.user?.name) || actor.trim()
+}
+
+/** Shows the save button to whoever the API will accept it from: a signed-in member with the strategy tools where the
+ * account authorizes writes, otherwise whoever holds the write token (WriteGate). */
+function CoachWriteGate({ children }: { children: ReactNode }) {
+  const { signedIn, session, can } = useAuth()
+  if (!signedIn || !session.account_writes) return <WriteGate>{children}</WriteGate>
+  if (can('strategy_tools')) return <>{children}</>
+  return <p className="notice notice-info">Only administrators and the strategy team can save this.</p>
 }
 
 function useWrite<T>() {
@@ -58,14 +76,14 @@ function useWrite<T>() {
  */
 export function SaveCoachStrategy({ eventKey, matchKey, strategy, valid = true }: { eventKey: string; matchKey: string;
   strategy: Strategy; valid?: boolean }) {
-  const { actor } = useSession()
+  const name = useCoachName()
   const write = useWrite<CoachStrategyStored>()
   const [sent, setSent] = useState<string | null>(null)
   const current = JSON.stringify(strategy)
   const save = () => {
     if (!valid || write.busy) return // a click while in flight must not overwrite what was sent
     setSent(current)
-    void write.submit(() => dashboardApi.coachStrategy({ event_key: eventKey, match_key: matchKey, author: actor.trim(),
+    void write.submit(() => dashboardApi.coachStrategy({ event_key: eventKey, match_key: matchKey, author: name,
       strategy }))
   }
   const edited = sent !== null && sent !== current
@@ -73,11 +91,11 @@ export function SaveCoachStrategy({ eventKey, matchKey, strategy, valid = true }
     <div className="coach-write">
       <h3>Save the coach strategy</h3>
       <StrategyTable strategy={strategy} caption="Strategy to save" />
-      <WriteGate>
+      <CoachWriteGate>
         <button type="button" disabled={!valid && !write.busy} aria-disabled={write.busy || undefined} onClick={save}>
           {write.busy ? 'Saving…' : 'Save as a coach strategy'}
         </button>
-      </WriteGate>
+      </CoachWriteGate>
       {!valid && <p className="small muted">Fix the strategy above before saving it.</p>}
       <div role="status" className="live-status">
       {write.error != null && <WriteError error={write.error} what="Saving the strategy" />}
@@ -95,7 +113,7 @@ export function SaveCoachStrategy({ eventKey, matchKey, strategy, valid = true }
 }
 
 export function RecordObservation({ eventKey, teams }: { eventKey: string; teams: number[] }) {
-  const { actor } = useSession()
+  const name = useCoachName()
   const write = useWrite<CoachObservationStored>()
   const [team, setTeam] = useState(teams[0] ?? 0)
   const [kind, setKind] = useState<'robot_unavailable' | 'component_unavailable'>('robot_unavailable')
@@ -106,7 +124,7 @@ export function RecordObservation({ eventKey, teams }: { eventKey: string; teams
     event.preventDefault()
     if (!observedIso) return
     void write.submit(() => dashboardApi.coachObservation({ event_key: eventKey, team_number: team, kind,
-      ...(kind === 'component_unavailable' ? { component } : {}), observed_at: observedIso, observer: actor.trim() }))
+      ...(kind === 'component_unavailable' ? { component } : {}), observed_at: observedIso, observer: name }))
   }
   return (
     <form className="coach-write" onSubmit={submit} aria-labelledby="observation-heading">
@@ -136,9 +154,9 @@ export function RecordObservation({ eventKey, teams }: { eventKey: string; teams
           <input type="datetime-local" value={observedAt} onChange={(e) => setObservedAt(e.target.value)} required />
         </label>
       </div>
-      <WriteGate>
+      <CoachWriteGate>
         <button type="submit" disabled={!observedIso} aria-disabled={write.busy || undefined}>{write.busy ? 'Recording…' : 'Record observation'}</button>
-      </WriteGate>
+      </CoachWriteGate>
       <div role="status" className="live-status">
       {write.error != null && <WriteError error={write.error} what="Recording the observation" />}
       {write.result && (

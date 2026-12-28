@@ -449,6 +449,16 @@ export interface EventAutoPoints {
   event_key: string
 }
 
+export interface EventDataStatusResponse {
+  event_key: string
+  /** Whether now is within the event's dates. */
+  in_progress: boolean
+  /** When one of the event's stored matches last changed. */
+  last_changed_at: string | null
+  /** When a sync of this event last finished successfully, whether or not anything changed. */
+  last_checked_at: string | null
+}
+
 export interface EventMatchesResponse {
   as_of: string
   event_key: string
@@ -957,6 +967,8 @@ export interface RulesetReviewBody {
 export interface ScheduledMatchOut {
   blue_team_numbers: number[]
   competition_level: string | null
+  /** Teams TBA lists as disqualified in this match, so its result is not theirs; empty while the result is withheld. */
+  disqualified_team_numbers?: number[]
   match_key: string
   match_number: number | null
   red_team_numbers: number[]
@@ -966,6 +978,8 @@ export interface ScheduledMatchOut {
   result_withheld_reason: string | null
   scheduled_time: string | null
   set_number: number | null
+  /** Teams playing as surrogates: the match does not count for their ranking. */
+  surrogate_team_numbers?: number[]
 }
 
 /** Pure statistical summary of a team's own match-scoring history at one event. Computed entirely from raw match scores already in the canonical schema -- nothing here is scouted or otherwise externally measured. See data.metrics.statistics (Phase 3 Milestone 3) for the functions that produce these values; this model only fixes their shape and the invariants relating them. None means "not computed", and the reason is always determined by matches_used: * matches_used == 0: every value field below is None -- there is no data. * matches_used == 1: average_score is defined (the average of one value is itself), but score_stddev, consistency_rating, reliability_score, and the day counts are None -- variance is undefined for one sample. * matches_used >= MIN_MATCHES_FOR_STDDEV: everything is defined. good_day_count + average_day_count + bad_day_count always equals matches_used when they are not None. average_score/score_stddev are bounded below by 0 (an FRC score is never negative; stddev is never negative by definition) but not above -- a future game's scoring could exceed anything seen so far, and a hard ceiling here would eventually reject real data the way an invented EPA tolerance was explicitly rejected in Milestone 9. consistency_rating and reliability_score are both scaled 0-100 by definition (see the reliability formula documented above ScoringProfile) and bounded accordingly. */
@@ -977,7 +991,7 @@ export interface ScoringProfile {
   good_day_count?: number | null
   matches_scheduled: number
   matches_used: number
-  /** INTERIM placeholder: the attendance ratio 100 * matches_used / matches_scheduled, NOT a robot-failure or disqualification measure. See the KNOWN GAP note above ScoringProfile and docs/metrics_pipeline.md section 6.3. */
+  /** INTERIM placeholder: the attendance ratio 100 * matches_used / matches due so far (a match still ahead is not due), NOT a robot-failure or disqualification measure. See the KNOWN GAP note above ScoringProfile and docs/metrics_pipeline.md section 6.3. */
   reliability_score?: number | null
   score_stddev?: number | null
 }

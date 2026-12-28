@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { isAbortError } from '../api/http'
 
@@ -8,6 +8,8 @@ export interface Resource<T> {
   loading: boolean
   /** Fetch again with the same parameters (a user-initiated retry; nothing retries automatically). */
   reload: () => void
+  /** Fetch again in the background: what is shown stays until the new answer arrives, and stays if it fails. */
+  refresh: () => void
 }
 
 interface Settled<T> {
@@ -32,16 +34,21 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, key: s
   const [settled, setSettled] = useState<Settled<T> | null>(null)
   const [generation, setGeneration] = useState(0)
   const token = `${key}#${generation}`
+  const quiet = useRef(false) // whether the load now starting is a background refresh
   const fetchNow = useEffectEvent((signal: AbortSignal) => load(signal))
 
   useEffect(() => {
     if (!enabled) return undefined
     const controller = new AbortController()
     let current = true
+    const background = quiet.current
+    quiet.current = false
     fetchNow(controller.signal).then(
       (data) => { if (current) setSettled({ data, error: null, key, token }) },
       (error: unknown) => {
-        if (current && !isAbortError(error)) setSettled({ data: null, error, key, token })
+        if (!current || isAbortError(error)) return
+        setSettled((was) => (background && was?.key === key && was.data !== null
+          ? { ...was, token } : { data: null, error, key, token }))
       },
     )
     return () => {
@@ -51,7 +58,9 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, key: s
   }, [token, key, enabled])
 
   const reload = useCallback(() => setGeneration((g) => g + 1), [])
-  if (!enabled) return { data: null, error: null, loading: false, reload }
-  if (settled?.token === token) return { data: settled.data, error: settled.error, loading: false, reload }
-  return { data: settled?.key === key && !settled.error ? settled.data : null, error: null, loading: true, reload }
+  const refresh = useCallback(() => { quiet.current = true; setGeneration((g) => g + 1) }, [])
+  if (!enabled) return { data: null, error: null, loading: false, reload, refresh }
+  if (settled?.token === token) return { data: settled.data, error: settled.error, loading: false, reload, refresh }
+  return { data: settled?.key === key && !settled.error ? settled.data : null, error: null, loading: true, reload,
+    refresh }
 }
