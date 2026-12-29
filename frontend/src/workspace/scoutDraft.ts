@@ -1,12 +1,14 @@
 // A half-filled scouting report, kept in this browser so a refresh or a phone closing the tab does not lose it. One per
 // member and event; removed when the report is submitted or discarded, and all of them at sign-out (shared devices).
 
-export interface ScoutForm { match: string; team: string; defense: string; feeding: string; notes: string }
+export interface ScoutForm { match: string; team: string; defense: string; feeding: string; notes: string
+  /** To the team's own questions, by question id (Questions.tsx). */
+  answers: Record<string, string> }
 export interface ScoutDraft { eventKey: string; form: ScoutForm; assignmentId: number | null; at: number }
 
-export const BLANK_FORM: ScoutForm = { match: '', team: '', defense: '', feeding: '', notes: '' }
+export const BLANK_FORM: ScoutForm = { match: '', team: '', defense: '', feeding: '', notes: '', answers: {} }
 const PREFIX = 'stratai.scoutDraft.'
-const FIELDS = Object.keys(BLANK_FORM) as (keyof ScoutForm)[]
+const FIELDS = ['match', 'team', 'defense', 'feeding', 'notes'] as const
 const keyOf = (userId: number, eventKey: string) => `${PREFIX}${userId}.${eventKey}`
 
 /** Browser storage can be unavailable or full; the form then behaves as it did before drafts existed. */
@@ -26,7 +28,7 @@ function keys(prefix: string): string[] {
 function read(key: string): ScoutDraft | null {
   const found = JSON.parse(window.localStorage.getItem(key) ?? 'null') as ScoutDraft | null
   const usable = found && typeof found.eventKey === 'string' && FIELDS.every((f) => typeof found.form?.[f] === 'string')
-  return usable ? found : null
+  return usable ? { ...found, form: { ...found.form, answers: found.form.answers ?? {} } } : null
 }
 
 export function loadScoutDraft(userId: number | undefined, eventKey: string): ScoutDraft | null {
@@ -48,7 +50,7 @@ export function saveScoutDraft(userId: number | undefined, eventKey: string, for
   assignmentId: number | null): void {
   if (userId === undefined) return
   quietly(() => {
-    if (FIELDS.every((f) => form[f] === '')) window.localStorage.removeItem(keyOf(userId, eventKey))
+    if (FIELDS.every((f) => form[f] === '') && Object.values(form.answers).every((a) => a === '')) window.localStorage.removeItem(keyOf(userId, eventKey))
     else window.localStorage.setItem(keyOf(userId, eventKey),
       JSON.stringify({ eventKey, form, assignmentId, at: Date.now() } satisfies ScoutDraft))
   }, undefined)

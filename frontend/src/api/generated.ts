@@ -449,6 +449,15 @@ export interface EventAutoPoints {
   event_key: string
 }
 
+/** The plain average over the teams measured at the event, so one team's number has something to stand against. */
+export interface EventAverages {
+  defended_seconds: number | null
+  defending_seconds: number | null
+  distance_m: number | null
+  teams: number
+  top_speed_m_s: number | null
+}
+
 export interface EventDataStatusResponse {
   event_key: string
   /** Whether now is within the event's dates. */
@@ -522,6 +531,17 @@ export interface FlagOut {
 
 export interface ForgotPasswordBody {
   email: string
+}
+
+export interface FormBody {
+  /** The form_id that was edited */
+  based_on?: number | null
+  kind: "match" | "pit"
+  questions: QuestionBody[]
+}
+
+export interface HTTPValidationError {
+  detail?: ValidationError[]
 }
 
 /** Liveness payload. */
@@ -639,6 +659,13 @@ export interface MatchResultOut {
   winning_alliance: string | null
 }
 
+/** Averages per match. Never an input to a StratAI rating or prediction. */
+export interface MatchVideoResponse {
+  at_event: VideoStats | null
+  event_averages: EventAverages | null
+  season: VideoStats | null
+}
+
 export interface Measure {
   absent_reason?: string | null
   n: number
@@ -677,6 +704,13 @@ export interface NotProducedItems {
   strengths_and_weaknesses: NotProduced
 }
 
+export interface PhotoBody {
+  client_id?: string | null
+  event_key: string
+  image_base64: string
+  team_number: number
+}
+
 export interface PickListProvenance {
   /** The P5-M4 ordering model at the selection moment (raw EPA or M5 v2). */
   ordering_policy: string
@@ -702,6 +736,15 @@ export interface PickListResponse {
   provenance: PickListProvenance
   ranked: RankedPickOut[]
   seed: number
+}
+
+export interface PitReportBody {
+  answers?: Record<string, boolean | number | string | null>
+  client_id?: string | null
+  event_key: string
+  form_id?: number | null
+  notes?: string | null
+  team_number: number
 }
 
 export interface PlayoffModelInfo {
@@ -784,6 +827,14 @@ export interface QualificationForecastResponse {
   statbotics_week: number | null
   teams: TeamRecordOut[]
   win_prob_model_sha256: string
+}
+
+export interface QuestionBody {
+  id?: string | null
+  label: string
+  options?: string[] | null
+  required?: boolean
+  type: "number" | "rating" | "yes_no" | "choice" | "text"
 }
 
 export interface RankedPickOut {
@@ -902,9 +953,12 @@ export interface ReplacementBody {
 }
 
 export interface ReportBody {
+  answers?: Record<string, boolean | number | string | null>
   assignment_id?: number | null
+  client_id?: string | null
   defense_rating?: number | null
   feeding_rating?: number | null
+  form_id?: number | null
   match_key: string
   notes?: string | null
   team_number: number
@@ -1261,9 +1315,32 @@ export interface Validation {
   status: string
 }
 
+export interface ValidationError {
+  ctx?: Record<string, unknown>
+  input?: unknown
+  loc: (string | number)[]
+  msg: string
+  type: string
+}
+
 export interface VerifyBody {
   apply_corrections?: boolean
   requested_by: string
+}
+
+/** One team's averages per match. None: the source did not measure it. */
+export interface VideoStats {
+  defended_seconds: number | null
+  defending_seconds: number | null
+  distance_m: number | null
+  doubtful_matches: number
+  matches: number
+  measured_at: string
+  middle_share: number | null
+  opponent_zone_share: number | null
+  own_zone_share: number | null
+  seen_share: number
+  top_speed_m_s: number | null
 }
 
 export interface ViolationOut {

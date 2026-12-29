@@ -41,9 +41,10 @@ one role, and locally that role is a superuser.
 | Team pages, match win probability, the Drive team page with the engine's match plan (read-only) | yes | yes | yes | no | no |
 | Match strategy tools, strategy lab, pre-match reports | yes | yes | no | no | no |
 | Live alliance selection, including recording picks (the old alliance selection page and its browser-only pick list were removed 2026-11-26) | yes | yes | no | no | no |
-| Every scouting report, the team's scouting summary, assigning scouts | yes | yes | no | no | no |
-| Scouting forms, their own assignments and submissions | yes | no | no | yes | no |
-| Team page: members, settings, activity log; historical explorer; system status; game manuals, rulesets, inputs | yes | no | no | no | no |
+| The team's scouting: every report, summary, pit report and photo (`scouting_view`) | yes | yes | yes | no | no |
+| Assigning scouts | yes | yes | no | no | no |
+| Scouting in matches and pits, their own assignments and submissions | yes | no | no | yes | no |
+| Team page: members, settings, the questions on the scouting forms, activity log; historical explorer; system status; game manuals, rulesets, inputs | yes | no | no | no | no |
 | Importing a ScoutRadioz scouting CSV (`scouting_import`, section 6.1) | yes | no | no | no | no |
 
 Mentors are administrators. Each role lands on the page it uses most: admin on Team (`/team`), strategy and drive on
@@ -52,11 +53,11 @@ an administrator changes a role in Team > Members.
 
 What each role holds is fixed in code (`ROLE_GRANTS` in `workspaces/permissions.py`):
 - **base:** `team_info`, `event_analysis`, `qualification_forecast` (the routes the two event pages call);
-- **scout:** those, plus `scouting_forms`, `scouting_submit`;
-- **drive:** those, plus `match_predictions`, `team_analytics`, `match_plan_view` (the strategy engine's recommended
+- **scout:** the base ones, plus `scouting_forms`, `scouting_submit`;
+- **drive:** the base ones, plus `match_predictions`, `team_analytics`, `scouting_view`, `match_plan_view` (the strategy engine's recommended
   plan for a scheduled match, read-only: `POST /strategy/matches/{key}/recommend` and no other strategy route, enforced
   by `strategy_gate` in `api/session.py`);
-- **strategy:** those, plus `match_predictions`, `team_analytics`, `strategy_tools`, `alliance_selection`,
+- **strategy:** the base ones, plus `match_predictions`, `team_analytics`, `strategy_tools`, `alliance_selection`,
   `alliance_selection_record`, `scouting_view`, `scouting_assign`.
 
 An administrator holds every permission. Nothing is configurable per team, so no administrator action can widen what
@@ -195,7 +196,27 @@ read-only demo ends with it.
 
 Team scouting is stored in `workspace_scouting_reports`, never in the shared `scouting_observations`. It passes the
 same validation (`data.metrics.normalizer`) and uses the same summary method (`aggregate_defense_feeding`). Defense and
-feeding come only from what scouts recorded. Since 2026-11-11, scouting is an administrator tool.
+feeding come only from what scouts recorded.
+
+**The forms (2026-12-29, migration 0019).** Every match report has defense, feeding and notes. The team's own questions
+come on top: administrators edit them in **Team > Scouting form**, for matches and for pits (count, 0-5 rating, yes/no,
+pick one, short text; `workspaces/scouting_forms.py`). Each save is a new version (`scouting_form_versions`), and every
+report keeps the wording it was answered under, so changing a form changes no earlier report.
+
+**Pit scouting.** Scouting > Pits lists which robots still need a visit and takes the pit questions, notes and up to 6
+photos per robot and event (`workspaces/pit_scouting.py`). The browser shrinks a photo to about 1,280 pixels and drops
+the location a phone stores in it. Photos are kept in the database, at most 150 MB in all.
+
+**Without a connection.** Everything a scout sends is first saved on the phone (`frontend/src/workspace/outbox.ts`) and
+sends itself when StratAI can be reached: at once, when the connection returns, or within 30 seconds, while StratAI is
+open. Each entry carries an id, and the server stores an id once, so sending it twice is safe. The page itself also opens
+offline (`frontend/public/sw.js`), with the last saved schedule, form and assignments and a notice saying from when.
+This needs one visit with a connection first. Unsent entries stay on that phone after signing out and are sent only when
+the same member signs in again; clearing the browser's data deletes them.
+
+**Where it shows.** Match pages, team pages and the live draft board show the team's own ratings, answers, notes, pit
+report and photos to administrators, strategy and drive. The match board (`/drive-team/board`) shows our next match in
+large text. None of this enters a prediction or the shared defense and feeding ratings.
 
 ### 6.1 Importing a ScoutRadioz CSV export (audit 2026-11-26, workstream 8)
 

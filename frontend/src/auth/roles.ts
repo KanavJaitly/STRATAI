@@ -43,6 +43,7 @@ const PAGE_PERMISSIONS: [RegExp, string[]][] = [
   [/^\/report\/[^/]+\/?$/, ['strategy_tools']],
   [/^\/alliance-selection\/live\/?$/, ['alliance_selection']],
   [/^\/drive-team\/?$/, ['match_predictions', 'strategy_tools', 'scouting_view', 'alliance_selection']],
+  [/^\/drive-team\/board\/?$/, ['match_predictions']],
   [/^\/scouting\/?$/, ['scouting_forms']],
   [/^\/scouting\/import\/?$/, ['scouting_import']],
   [/^\/team\/?$/, ['team_management']],

@@ -16,12 +16,15 @@ import { pageAllowed } from './auth/roles'
 import { SignOutButton } from './auth/SignOutButton'
 import { SessionProvider, useSession } from './state/session'
 import { useWriteAccess } from './state/useWriteAccess'
-import { DriveTeamDashboardPage, HomeRedirect, ScoutingDashboardPage } from './workspace/RoleDashboards'
+import { DriveTeamDashboardPage, HomeRedirect } from './workspace/RoleDashboards'
+import { ScoutingDashboardPage } from './workspace/ScoutingPage'
+import { MatchBoardPage } from './workspace/MatchBoardPage'
 import { LiveDraftPage } from './workspace/LiveDraftPage'
 import { ScoutingImportPage } from './workspace/ScoutingImportPage'
 import { TeamManagementPage } from './workspace/TeamManagementPage'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Icon } from './components/icons'
+import { SavedCopyNotice } from './components/SavedCopyNotice'
 import { WakingNotice } from './components/WakingNotice'
 import { hasOwnBranding, teamBranding } from './team/branding'
 import { OverviewPage } from './pages/OverviewPage'
@@ -269,6 +272,7 @@ export function Shell() {
       {/* A season change remounts the page: no state from another season survives. */}
       <main id="main" tabIndex={-1} key={season}>
         <ErrorBoundary resetKey={pathname}>
+        <SavedCopyNotice />
         {waiting && unreachable ? (
             <div className="notice notice-warn" role="alert">
               <p><strong>StratAI cannot be reached right now.</strong> You have not been signed out. Check your
@@ -295,6 +299,7 @@ export function Shell() {
           <Route path="/team" element={<RequirePermission permission="team_management"><TeamManagementPage /></RequirePermission>} />
           <Route path="/drive-team" element={<RequireSignedIn><DriveTeamDashboardPage /></RequireSignedIn>} />
           <Route path="/alliance-selection/live" element={<RequirePermission permission="alliance_selection"><LiveDraftPage /></RequirePermission>} />
+          <Route path="/drive-team/board" element={<RequirePermission permission="match_predictions"><MatchBoardPage /></RequirePermission>} />
           <Route path="/scouting" element={<RequirePermission permission="scouting_forms"><ScoutingDashboardPage /></RequirePermission>} />
           <Route path="/scouting/import" element={<RequirePermission permission="scouting_import"><ScoutingImportPage /></RequirePermission>} />
           <Route path="/" element={<EventsPage />} />

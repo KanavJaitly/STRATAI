@@ -12,6 +12,7 @@ import { CalibratedProbabilityView, EpaSourceNote, ResourceView, When } from '..
 import { SCORE_RATING } from '../labels'
 import { StrategyWorkbench } from '../strategy'
 import { ResultCell } from '../common'
+import { MatchNotebook } from '../../workspace/TeamNotebook'
 import { eventOfMatch, matchLabel, reportPath, seasonOf } from '../routing'
 
 /** P8-M4: the match strategy view for one scheduled match, plus its M6/M7 win probability (a separate model). */
@@ -71,6 +72,7 @@ export function MatchPage() {
           {(data) => <WinProbabilityView data={data} />}
         </ResourceView>
       </section>
+      <MatchNotebook eventKey={eventKey} red={red} blue={blue} />
       {tools && (
         <fieldset className="side-choice">
           <legend>Plan for</legend>

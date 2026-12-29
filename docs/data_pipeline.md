@@ -708,10 +708,51 @@ A team's own scouting report, private to its workspace. It uses the same rating 
 `scouting_observations`, and never feeds the shared `team_metrics`.
 
 - **PK** `id`. **Columns:** `user_id`, `event_key`, `match_key`, `team_number`, `defense_rating`, `feeding_rating`,
-  `notes`, `assignment_id`, `submitted_at`.
+  `notes`, `assignment_id`, `submitted_at`; since 0019 `answers` (JSON array of `{id, label, type, value}`: the team's
+  own questions) and `client_id` (the id the scout's phone gave the report; unique per scout, so a resend is stored
+  once).
 - **FKs:** the canonical event, match and team; `(workspace_id, user_id)` → a membership, and
   `(workspace_id, assignment_id)` → an assignment, both of the same workspace.
-- **CHECKs:** ratings 0–5, at least one rating, and the match belongs to the event.
+- **CHECKs:** ratings 0–5, at least one rating or answer, and the match belongs to the event.
+
+#### `scouting_form_versions` (migration 0019)
+
+The team's own questions for its match and pit forms (`workspaces/scouting_forms.py`). Each save is a new row and none is
+updated, because a phone that was offline sends answers to the version it had.
+
+- **PK** `id`; `UNIQUE (workspace_id, id)`. **Columns:** `workspace_id`, `kind` ∈ {match, pit}, `questions` (JSON
+  array), `created_by_user_id`, `created_at`.
+
+#### `workspace_pit_reports` (migration 0019)
+
+What a team saw and was told in another team's pit, private to its workspace. Needs no match.
+
+- **PK** `id`. **Columns:** `workspace_id`, `user_id`, `event_key`, `team_number`, `answers`, `notes`, `client_id`,
+  `submitted_at`. A report has an answer or a note.
+
+#### `workspace_pit_photos` (migration 0019)
+
+Photos of robots, private to the workspace, kept here because the host's disk is wiped on restart. The application allows
+6 per robot and event, and 150 MB in all.
+
+- **PK** `id`. **Columns:** `workspace_id`, `user_id`, `event_key`, `team_number`, `media_type` ∈ {image/jpeg, image/png,
+  image/webp}, `content` (at most 700,000 bytes), `client_id`, `taken_at`.
+
+#### `match_video_stats` (migration 0019)
+
+What frcscout.app ("FRC Vision Scout", a community project) measured from match video: averages per match for one team,
+at one event or over the season. Loaded by hand: `python -m scripts.import_match_video` (`data/match_video.py`). The
+downloaded file is stored untouched in `raw_source_payloads` first (source `frcscout`), and its rows then replace that
+season's rows in one transaction. **Shown only as a credited section on team pages; no rating, prediction or strategy
+reads it** (`tests/test_match_video.py` checks that).
+
+- **PK** `(scope, season, team_number)`; `scope` is an event key, or `season` for the whole-season line. **FK**
+  `raw_payload_id` → the stored file. No FK to `events` or `teams`: the source may cover events StratAI has not loaded.
+- **Columns:** `matches`; `seen_share` (share of the match a camera saw the robot; the rest is estimated);
+  `doubtful_matches` (the team number may be wrong); `defending_seconds` (within 5 ft of an opponent in the opponents'
+  zone), `defended_seconds` (an opponent within 5 ft in its own zone); `own_zone_share`, `middle_share` (bumps
+  included), `opponent_zone_share`; `distance_m`; `top_speed_m_s` (the speed it stays under for 95% of a match);
+  `measured_at` (when the source produced the file).
 
 #### `draft_records` (migration 0013, Phase 11)
 
@@ -1217,10 +1258,11 @@ DELETE FROM source_watermarks WHERE scope_key = '2024casj';
 | `0016_more_team_roles.sql` | Three more team roles: widens the `team_memberships` role CHECK to admin, base, strategy, drive and scout; changes no row. What each role may do is fixed in code (`workspaces/permissions.py` `ROLE_GRANTS`) |
 | `0017_stored_artifacts.sql` | `stored_artifacts`: the durable copy of the game manual system's files (PDFs, ledgers, structures, OCR records, verification reports, ruleset approval records) for a host with an ephemeral filesystem (`data/durable_store.py`, `ARTIFACT_PERSISTENCE=database`). Triggers keep write-once rows immutable and logs append-only. Additive: changes no existing row |
 | `0018_raw_payload_reversions.sql` | Replaces the unique checksum index of `0004` with a plain one, so a payload that returns to an earlier version can land again and become current. Changes no row. Deploy the matching writer code first, then `python -m scripts.check_manual_system --apply-0018` |
+| `0019_scouting_forms_and_pits.sql` | Scouting for a new game without a code change: creates `scouting_form_versions`, `workspace_pit_reports` and `workspace_pit_photos`; adds `answers` and `client_id` to `workspace_scouting_reports`; and creates `match_video_stats`. Changes no row. Apply it before its code goes live, with `python -m scripts.check_manual_system --apply-0019`; it does not wait for 0018 |
 
 Migrations are plain SQL applied in filename order and recorded in `migrations_applied`.
 **There is no Alembic and none should be added.** To add one, create
-`database/migrations/0019_<name>.sql` and run `database/migrate.py`.
+`database/migrations/0020_<name>.sql` and run `database/migrate.py`.
 
 ### 8.7 Watching a live event
 

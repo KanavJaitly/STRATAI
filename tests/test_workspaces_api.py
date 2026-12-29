@@ -14,8 +14,10 @@ only (season 9988, teams 9988xx): nothing here is evidence about any real team.
 
 from __future__ import annotations
 
+import base64
 import email as email_parser
 import re
+import uuid
 from datetime import datetime, timezone
 from email import policy as email_policy
 from pathlib import Path
@@ -30,7 +32,7 @@ from data.config import Settings
 from database.connection import Database, DatabaseConfig
 from scripts import set_role
 from tests.test_live_epa import _isolated_db_name
-from workspaces import passwords
+from workspaces import passwords, pit_scouting
 from workspaces.sessions import COOKIE_NAME
 
 pytestmark = pytest.mark.skipif(_isolated_db_name() is None, reason="needs an isolated stratai_* database copy")
@@ -925,3 +927,124 @@ def test_any_other_data_error_stays_a_generic_500(monkeypatch):
 
     response = TestClient(app, raise_server_exceptions=False).get("/boom")
     assert response.status_code == 500 and "secret" not in response.text
+
+
+# --- the team's own questions, pit scouting, and who sees it (2026-12-29) ---------------------------------------
+
+JPEG = b"\xff\xd8\xff\xe0" + b"SENTINEL" * 20
+MATCH_FORM = [{"label": "Pieces scored", "type": "number"}, {"label": "Climbed", "type": "yes_no", "required": True},
+              {"label": "Start", "type": "choice", "options": ["Left", "Right"]}, {"label": "Driver", "type": "text"}]
+
+
+def _photo(**over) -> dict:
+    return {"event_key": EVENT, "team_number": TEAMS[0], "image_base64": base64.b64encode(JPEG).decode(), **over}
+
+
+def test_an_administrator_changes_the_questions_and_every_scouts_answers_are_checked_against_them():
+    app = make_app()
+    admin = member(app, "ada")
+    scout = join(app, admin, "sky", "scout")
+    first = scout.get("/workspace/scouting/forms").json()
+    assert first["match"] == {"form_id": None, "questions": []} and first["pit"]["questions"][0]["id"] == "drivetrain"
+    body = {"kind": "match", "questions": MATCH_FORM, "based_on": None}
+    assert scout.post("/workspace/scouting/forms", json=body).status_code == 403
+    saved = admin.post("/workspace/scouting/forms", json=body).json()
+    assert scout.get("/workspace/scouting/forms").json()["match"] == saved
+    assert admin.post("/workspace/scouting/forms", json=body).status_code == 422  # someone else saved meanwhile
+    scored, climbed, start, driver = (q["id"] for q in saved["questions"])
+    report = {"match_key": f"{EVENT}_qm1", "team_number": TEAMS[0], "form_id": saved["form_id"]}
+
+    def send(answers, **more):
+        return scout.post("/workspace/scouting/reports", json={**report, "answers": answers, **more})
+    for bad in ({scored: 3}, {climbed: 1}, {climbed: True, start: "Middle"}, {climbed: True, scored: -1},
+                {climbed: True, scored: True}, {climbed: True, "other": 1}, {climbed: True, driver: "x" * 501}):
+        assert send(bad).status_code == 422, bad
+    answered = send({climbed: True, scored: 7, start: "Left", driver: " calm "})
+    assert answered.status_code == 201  # the team's own questions are enough without a defense or feeding rating
+    assert [(a["label"], a["value"]) for a in answered.json()["answers"]] == [
+        ("Pieces scored", 7), ("Climbed", True), ("Start", "Left"), ("Driver", "calm")]
+    # A phone that was offline still sends answers to the version it had, after the form changed.
+    changed = admin.post("/workspace/scouting/forms", json={"kind": "match", "questions": [], "based_on": saved["form_id"]})
+    assert changed.status_code == 201
+    late = {**report, "match_key": f"{EVENT}_qm2", "answers": {climbed: False, scored: 2}, "defense_rating": 3}
+    assert scout.post("/workspace/scouting/reports", json=late).status_code == 201
+    team = admin.get("/workspace/scouting/summary", params={"event_key": EVENT}).json()["teams"][0]
+    assert team["reports"] == 2 and team["profile"]["defense_observation_count"] == 1  # an unrated report is not a 0
+    summary = {a["label"]: a for a in team["answers"]}
+    assert (summary["Pieces scored"]["average"], summary["Pieces scored"]["highest"], summary["Pieces scored"]["answers"]) == (4.5, 7, 2)
+    assert summary["Climbed"]["counts"] == [{"value": True, "count": 1}, {"value": False, "count": 1}]
+    assert "Driver" not in summary
+
+
+@pytest.mark.parametrize("questions", [
+    [{"label": " ", "type": "number"}], [{"label": "A", "type": "choice", "options": ["one"]}],
+    [{"label": "A", "type": "choice", "options": ["x", "x"]}], [{"label": "A", "type": "number"}, {"label": "A", "type": "text"}],
+    [{"label": f"Q{n}", "type": "number"} for n in range(31)], [{"label": "A", "type": "slider"}]])
+def test_a_form_that_cannot_be_filled_in_is_refused(questions):
+    admin = member(make_app(), "ada")
+    answer = admin.post("/workspace/scouting/forms", json={"kind": "match", "questions": questions, "based_on": None})
+    assert answer.status_code == 422
+
+
+def test_the_same_report_sent_again_by_a_phone_is_stored_once():
+    app = make_app()
+    admin = member(app, "ada")
+    sent = {"match_key": f"{EVENT}_qm1", "team_number": TEAMS[0], "defense_rating": 4, "client_id": str(uuid.uuid4())}
+    one, two = (admin.post("/workspace/scouting/reports", json=sent) for _ in range(2))
+    assert (one.status_code, two.status_code) == (201, 201) and one.json() == two.json()
+    pit = {"event_key": EVENT, "team_number": TEAMS[0], "answers": {"weight": 112.5}, "client_id": str(uuid.uuid4())}
+    one, two = (admin.post("/workspace/scouting/pits", json=pit) for _ in range(2))
+    assert (one.status_code, two.status_code) == (201, 201) and one.json() == two.json()
+    photo = _photo(client_id=str(uuid.uuid4()))
+    one, two = (admin.post("/workspace/scouting/photos", json=photo) for _ in range(2))
+    assert (one.status_code, two.status_code) == (201, 201) and one.json() == two.json()
+    assert admin.get("/workspace/scouting/pits", params={"event_key": EVENT}).json()["teams"] == [
+        {"team_number": TEAMS[0], "reports": 1, "photos": 1}]
+
+
+def test_ratings_notes_and_pits_reach_administrators_strategy_and_drive_and_nobody_else():
+    app = make_app()
+    admin = member(app, "ada")
+    strategy, drive, scout, base = (join(app, admin, who, role) for who, role in (
+        ("sol", "strategy"), ("dee", "drive"), ("sky", "scout"), ("bo", "base")))
+    scout.post("/workspace/scouting/reports", json={"match_key": f"{EVENT}_qm1", "team_number": TEAMS[0],
+                                                    "defense_rating": 4, "notes": "pins well"})
+    scout.post("/workspace/scouting/pits", json={"event_key": EVENT, "team_number": TEAMS[1],
+                                                 "answers": {"drivetrain": "Tank"}, "notes": "friendly"})
+    photo = scout.post("/workspace/scouting/photos", json=_photo()).json()["photo_id"]
+    ask = {"event_key": EVENT, "team": TEAMS[:3]}
+    for reader in (admin, strategy, drive):
+        first, second, third = reader.get("/workspace/scouting/teams", params=ask).json()["teams"]
+        assert first["notes"][0]["notes"] == "pins well" and first["reports"] == 1 and first["pit"] is None
+        assert first["photos"][0]["photo_id"] == photo and first["photos"][0]["can_delete"] is (reader is admin)
+        assert second["pit"]["answers"][0]["value"] == "Tank" and second["pit"]["event_key"] == EVENT
+        assert third["reports"] == 0 and third["pit"] is None and third["photos"] == []
+        picture = reader.get(f"/workspace/scouting/photos/{photo}")
+        assert picture.content == JPEG and picture.headers["content-type"] == "image/jpeg"
+        assert "private" in picture.headers["cache-control"] and picture.headers["x-content-type-options"] == "nosniff"
+    for outsider in (scout, base):
+        assert outsider.get("/workspace/scouting/teams", params=ask).status_code == 403
+    assert scout.get(f"/workspace/scouting/photos/{photo}").status_code == 200  # the scout's own
+    assert base.get(f"/workspace/scouting/photos/{photo}").status_code == 403
+    assert drive.post("/workspace/scouting/pits", json={"event_key": EVENT, "team_number": TEAMS[1], "notes": "x"}).status_code == 403
+    assert admin.get("/workspace/scouting/teams", params={"event_key": EVENT, "team": TEAMS + [998807]}).status_code == 422
+    assert strategy.post(f"/workspace/scouting/photos/{photo}/delete").status_code == 403
+    assert scout.post(f"/workspace/scouting/photos/{photo}/delete").json()["deleted"] is True
+    assert admin.get(f"/workspace/scouting/photos/{photo}").status_code == 404
+
+
+def test_a_pit_photo_must_be_a_small_picture_and_the_limits_hold(monkeypatch):
+    admin = member(make_app(), "ada")
+    url = "/workspace/scouting/photos"
+    script = base64.b64encode(b"<svg onload=alert(1)>").decode()
+    assert admin.post(url, json=_photo(image_base64=script)).status_code == 422
+    assert admin.post(url, json=_photo(image_base64="not base64!")).status_code == 422
+    assert admin.post(url, json=_photo(image_base64=base64.b64encode(JPEG + b"0" * 700_000).decode())).status_code == 422
+    assert admin.post(url, json=_photo(team_number=998899)).status_code == 422
+    for _ in range(pit_scouting.MAX_PHOTOS_PER_ROBOT):
+        assert admin.post(url, json=_photo()).status_code == 201
+    assert code(admin.post(url, json=_photo())) == "photo_limit_reached"
+    monkeypatch.setattr(pit_scouting, "MAX_TOTAL_PHOTO_BYTES", 1)
+    assert code(admin.post(url, json=_photo(team_number=TEAMS[1]))) == "photo_storage_full"
+    empty = admin.post("/workspace/scouting/pits", json={"event_key": EVENT, "team_number": TEAMS[0]})
+    assert empty.status_code == 422

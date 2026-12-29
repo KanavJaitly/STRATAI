@@ -58,7 +58,8 @@ EMPTIED_TABLES = ("game_spec_versions", "game_manuals", "season_rulesets", "capa
 # private. All are emptied; each must be empty afterwards, except workspaces, which keeps exactly the one team
 # workspace (team 11) that migration 0015 creates and sign-up needs. The 0012-only tables are listed for an older
 # source; a table the source lacks is skipped.
-WORKSPACE_TABLES = ("workspace_scouting_reports", "scouting_assignments", "draft_actions", "draft_records",
+WORKSPACE_TABLES = ("workspace_pit_photos", "workspace_pit_reports", "scouting_form_versions",
+                    "workspace_scouting_reports", "scouting_assignments", "draft_actions", "draft_records",
                     "activity_logs", "auth_sessions", "password_reset_codes", "password_reset_tokens", "invitations",
                     "workspace_role_permissions", "team_memberships", "workspaces", "users", "auth_attempts")
 # Recreated after the scrub, on a source with migration 0015 (the same row 0015 inserts).

@@ -2,6 +2,7 @@
 
     python -m scripts.check_manual_system                      # report; exit 1 if a production requirement fails
     python -m scripts.check_manual_system --apply-0017         # apply migration 0017 alone (refuses unless safe)
+    python -m scripts.check_manual_system --apply-0019         # apply migration 0019 alone (before its code is live)
     python -m scripts.check_manual_system --apply-0018         # apply migration 0018 alone (after its code is live)
 
 Run it where the API runs (the Render Shell for `stratai-api`), so it checks the real environment: the installed OCR
@@ -18,6 +19,9 @@ else, and nothing when 0017 is already recorded. Take a backup first (docs/DEPLO
 **`--apply-0018` applies exactly `0018_raw_payload_reversions.sql`** (an index change; no row changes) with the same
 guard, so it needs 0001-0017. Run it only after the code that contains it is deployed: earlier code cannot store any
 new source data once the old unique index is gone.
+
+**`--apply-0019` applies exactly `0019_scouting_forms_and_pits.sql`** (new tables and columns, for scouting and the match-video section; no row changes). Its code
+needs it, so run it before that code goes live. It needs 0001-0017 recorded but not 0018, which comes after the deploy.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from database.migrate import MIGRATIONS_DIR
 
 TARGET = "0017_stored_artifacts.sql"
 TARGET_0018 = "0018_raw_payload_reversions.sql"
+TARGET_0019 = "0019_scouting_forms_and_pits.sql"
 
 
 def _engine() -> dict[str, Any]:
@@ -128,10 +133,15 @@ def apply_0018(settings: Settings) -> str:
     return _apply_alone(settings, TARGET_0018)
 
 
-def _apply_alone(settings: Settings, target: str) -> str:
-    """Apply one migration, refusing unless every earlier one is recorded."""
+def apply_0019(settings: Settings) -> str:
+    """Apply 0019 alone, only when 0001-0017 are all recorded; it does not depend on 0018 (see the docstring)."""
+    return _apply_alone(settings, TARGET_0019, independent_of=(TARGET_0018,))
+
+
+def _apply_alone(settings: Settings, target: str, independent_of: tuple[str, ...] = ()) -> str:
+    """Apply one migration, refusing unless every earlier one it depends on is recorded."""
     database = Database(DatabaseConfig(settings.database_url))
-    earlier = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql") if p.name < target)
+    earlier = sorted(p.name for p in MIGRATIONS_DIR.glob("*.sql") if p.name < target and p.name not in independent_of)
     with database.cursor() as cursor:
         cursor.execute("SELECT to_regclass('public.migrations_applied') IS NOT NULL")
         if not cursor.fetchone()[0]:
@@ -155,12 +165,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply-0017", action="store_true", help="apply migration 0017 alone (refuses unless safe)")
     parser.add_argument("--apply-0018", action="store_true",
                         help="apply migration 0018 alone (refuses unless safe); only after its code is deployed")
+    parser.add_argument("--apply-0019", action="store_true",
+                        help="apply migration 0019 alone (refuses unless safe); before its code is deployed")
     args = parser.parse_args(argv)
     settings = Settings()
     if args.apply_0017:
         print(apply_0017(settings))
     if args.apply_0018:
         print(apply_0018(settings))
+    if args.apply_0019:
+        print(apply_0019(settings))
     result, problems = report(settings)
     print(json.dumps({**result, "problems": problems, "ok": not problems}, indent=1, default=str))
     return 0 if not problems else 1

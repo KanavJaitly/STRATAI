@@ -7,6 +7,7 @@
 
 import { API_BASE } from '../api/client'
 import { requestJson } from '../api/http'
+import { forgetSavedCopies } from '../api/savedCopies'
 
 export const CSRF_HEADER = 'X-StratAI-CSRF'
 
@@ -39,6 +40,14 @@ export const WORKSPACE_ENDPOINTS = {
   reports: ['GET', '/workspace/scouting/reports'],
   submitReport: ['POST', '/workspace/scouting/reports'],
   scoutingSummary: ['GET', '/workspace/scouting/summary'],
+  scoutingTeams: ['GET', '/workspace/scouting/teams'],
+  scoutingForms: ['GET', '/workspace/scouting/forms'],
+  saveScoutingForm: ['POST', '/workspace/scouting/forms'],
+  pits: ['GET', '/workspace/scouting/pits'],
+  submitPit: ['POST', '/workspace/scouting/pits'],
+  addPhoto: ['POST', '/workspace/scouting/photos'],
+  photo: ['GET', '/workspace/scouting/photos/{photo_id}'],
+  deletePhoto: ['POST', '/workspace/scouting/photos/{photo_id}/delete'],
   previewScoutingImport: ['POST', '/workspace/scouting/imports/preview'],
   importScouting: ['POST', '/workspace/scouting/imports'],
   drafts: ['GET', '/workspace/alliance-selection/drafts'],
@@ -183,6 +192,31 @@ export interface Assignment {
   report_submitted: boolean
 }
 
+export type Answer = string | number | boolean
+export interface ScoutingQuestion { id: string; label: string; type: 'number' | 'rating' | 'yes_no' | 'choice' | 'text'
+  required: boolean; options?: string[] }
+/** form_id is null until the team saves its own version of a form. */
+export interface ScoutingFormVersion { form_id: number | null; questions: ScoutingQuestion[] }
+export interface ScoutingForms { match: ScoutingFormVersion; pit: ScoutingFormVersion }
+export interface StoredAnswer { id: string; label: string; type: ScoutingQuestion['type']; value: Answer }
+export interface AnswerSummary { id: string; label: string; type: ScoutingQuestion['type']; answers: number
+  average?: number; highest?: number; counts?: { value: Answer; count: number }[] }
+
+interface FormAnswers { form_id: number | null; answers: Record<string, Answer>; notes: string | null; client_id?: string }
+export interface ReportBody extends FormAnswers { match_key: string; team_number: number; defense_rating: number | null
+  feeding_rating: number | null; assignment_id?: number | null }
+export interface PitReportBody extends FormAnswers { event_key: string; team_number: number }
+export interface PhotoBody { event_key: string; team_number: number; image_base64: string; client_id?: string }
+
+export interface PitProgress { event_key: string; teams: { team_number: number; reports: number; photos: number }[] }
+
+/** Everything the team recorded about one robot (GET /workspace/scouting/teams). */
+export interface TeamNotes extends TeamScoutingSummary {
+  notes: ScoutingReport[]
+  pit: { event_key: string; answers: StoredAnswer[]; notes: string | null; submitted_at: string; scout: string } | null
+  photos: { photo_id: number; event_key: string; taken_at: string; can_delete: boolean }[]
+}
+
 export interface ScoutingReport {
   report_id: number
   event_key: string
@@ -191,6 +225,7 @@ export interface ScoutingReport {
   defense_rating: number | null
   feeding_rating: number | null
   notes: string | null
+  answers: StoredAnswer[]
   assignment_id: number | null
   submitted_at: string
   scout: string
@@ -200,10 +235,14 @@ export interface ScoutingSummary {
   event_key: string
   source: string
   method: string
-  teams: {
+  teams: TeamScoutingSummary[]
+}
+
+export interface TeamScoutingSummary {
     team_number: number
     reports: number
     scouts: number
+    answers: AnswerSummary[]
     profile: {
       defense_score: number | null
       defense_observation_count: number
@@ -214,13 +253,14 @@ export interface ScoutingSummary {
       feeding_agreement: number | null
       feeding_insufficient_data: boolean
     }
-  }[]
 }
 
 interface CallOptions {
   params?: Record<string, string | number>
-  query?: Record<string, string | number | boolean | undefined | null>
+  query?: Record<string, string | number | boolean | number[] | undefined | null>
   body?: unknown
+  /** Writes wait for the server unless this is set: only for one the server stores once however often it is sent. */
+  timeoutMs?: number
 }
 
 function path(name: EndpointName, params: Record<string, string | number> = {}): string {
@@ -234,7 +274,8 @@ async function call<T>(name: EndpointName, options: CallOptions = {}): Promise<T
   const [method] = WORKSPACE_ENDPOINTS[name]
   let url = API_BASE + path(name, options.params)
   const query = Object.entries(options.query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
-  if (query.length) url += '?' + new URLSearchParams(query.map(([k, v]) => [k, String(v)])).toString()
+  if (query.length) url += '?' + new URLSearchParams(
+    query.flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((one) => [k, String(one)]))).toString()
   const headers: Record<string, string> = {}
   let body: string | undefined
   if (method !== 'GET') headers[CSRF_HEADER] = '1'
@@ -243,15 +284,15 @@ async function call<T>(name: EndpointName, options: CallOptions = {}): Promise<T
     body = JSON.stringify(options.body)
   }
   // As in api/client.ts: only reads time out; a write waits for the server's answer so it is never resubmitted blind.
-  return requestJson<T>(url, { method, headers, body, timeoutMs: method === 'GET' ? undefined : 0 })
+  return requestJson<T>(url, { method, headers, body, timeoutMs: options.timeoutMs ?? (method === 'GET' ? undefined : 0) })
 }
 
 export const auth = {
   session: () => call<SessionInfo>('session'),
   signup: (body: { full_name: string; email: string; password: string; join_code: string }) =>
-    call<SessionInfo>('signup', { body }),
-  login: (body: { email: string; password: string }) => call<SessionInfo>('login', { body }),
-  logout: () => call<{ authenticated: false }>('logout'),
+    call<SessionInfo>('signup', { body }).finally(forgetSavedCopies),
+  login: (body: { email: string; password: string }) => call<SessionInfo>('login', { body }).finally(forgetSavedCopies),
+  logout: () => call<{ authenticated: false }>('logout').finally(forgetSavedCopies),
   changePassword: (body: { current_password: string; new_password: string }) =>
     call<{ changed: true }>('changePassword', { body }),
   forgotPassword: (body: { email: string }) =>
@@ -296,9 +337,17 @@ export const teamScouting = {
   cancelAssignment: (id: number) => call<unknown>('cancelAssignment', { params: { assignment_id: id } }),
   reports: (query: { mine?: boolean; event_key?: string; team_number?: number } = {}) =>
     call<ScoutingReport[]>('reports', { query }),
-  submitReport: (body: { match_key: string; team_number: number; defense_rating: number | null;
-    feeding_rating: number | null; notes: string | null; assignment_id?: number | null }) =>
-    call<ScoutingReport>('submitReport', { body }),
+  submitReport: (body: ReportBody, timeoutMs?: number) => call<ScoutingReport>('submitReport', { body, timeoutMs }),
+  forms: () => call<ScoutingForms>('scoutingForms'),
+  saveForm: (body: { kind: 'match' | 'pit'; based_on: number | null;
+    questions: (Omit<ScoutingQuestion, 'id'> & { id?: string })[] }) => call<ScoutingFormVersion>('saveScoutingForm', { body }),
+  teams: (eventKey: string, teams: number[]) => call<{ event_key: string; teams: TeamNotes[] }>('scoutingTeams',
+    { query: { event_key: eventKey, team: teams } }),
+  pits: (eventKey: string) => call<PitProgress>('pits', { query: { event_key: eventKey } }),
+  submitPit: (body: PitReportBody, timeoutMs?: number) => call<unknown>('submitPit', { body, timeoutMs }),
+  addPhoto: (body: PhotoBody, timeoutMs?: number) => call<unknown>('addPhoto', { body, timeoutMs }),
+  photoUrl: (id: number) => API_BASE + path('photo', { photo_id: id }),
+  deletePhoto: (id: number) => call<unknown>('deletePhoto', { params: { photo_id: id } }),
   summary: (eventKey: string) => call<ScoutingSummary>('scoutingSummary', { query: { event_key: eventKey } }),
 }
 

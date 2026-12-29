@@ -5,7 +5,9 @@ import type { EventMatchesResponse, ScoutingView, TeamMetricsResponse, TeamStren
 import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { useOurTeam } from '../../team/ours'
+import { TeamNotebook } from '../../workspace/TeamNotebook'
 import { AsOfControl } from '../asOf'
+import { MatchVideo } from '../MatchVideo'
 import { BarChart, type ChartPoint } from '../charts'
 import { teamResults } from '../teamResults'
 import { AllianceTeams, PageHeader } from '../common'
@@ -44,6 +46,8 @@ export function TeamPage() {
       <ResourceView resource={strength} what="strength view">
         {(data) => <><StrengthView view={data.strength} /><EpaSourceNote epa={data.epa} /></>}
       </ResourceView>
+      {!asOf && <TeamNotebook eventKey={eventKey} team={team} />}
+      {!asOf && <MatchVideo eventKey={eventKey} team={team} />}
       <ResourceView resource={matches} what="match history">
         {(data) => <HistoryView data={data} team={team} />}
       </ResourceView>

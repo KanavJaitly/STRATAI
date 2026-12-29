@@ -20,6 +20,7 @@ import { BarChart, type ChartPoint } from '../dashboard/charts'
 import { Absent, EpaSourceNote, MeasureValue, ResourceView, ValidationBadge, When } from '../dashboard/display'
 import { matchLabel } from '../dashboard/routing'
 import { outcome, ownColour, teamResults } from '../dashboard/teamResults'
+import { TeamNotebook } from './TeamNotebook'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, '
   + 'summary, [tabindex]:not([tabindex="-1"])'
@@ -110,6 +111,7 @@ export function TeamProfileDrawer({ team, eventKey, asOf, asOfNote, info, boardS
           {info.projection}
         </section>
 
+        <TeamNotebook eventKey={eventKey} team={team} level={3} />
         <ResourceView resource={matches} what="match history">
           {(data) => <MatchesPart data={data} team={team} heading={heading} />}
         </ResourceView>

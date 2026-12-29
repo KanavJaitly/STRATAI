@@ -12,12 +12,14 @@ import { workspace, type ActivityPage, type Member, type Role } from '../auth/ap
 import { useAuth } from '../auth/authState'
 import { ROLE_LABEL, ROLE_ORDER } from '../auth/roles'
 import { EventChooser, EventName } from './EventChooser'
+import { ScoutingFormTab } from './ScoutingFormEditor'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'members', label: 'Members' },
   { id: 'analytics', label: 'Analytics' },
   { id: 'settings', label: 'Settings' },
+  { id: 'scouting', label: 'Scouting form' },
   { id: 'activity', label: 'Activity log' },
 ]
 
@@ -34,6 +36,7 @@ export function TeamManagementPage() {
         {active === 'members' && <MembersTab />}
         {active === 'analytics' && <AnalyticsTab />}
         {active === 'settings' && <SettingsTab />}
+        {active === 'scouting' && <ScoutingFormTab />}
         {active === 'activity' && <ActivityTab />}
       </TabPanel>
     </div>

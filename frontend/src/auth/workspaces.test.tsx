@@ -462,7 +462,7 @@ describe('admin dashboards', () => {
     await user.click(screen.getByRole('button', { name: 'Submit report' }))
     await waitFor(() => expect(api.writes()).toHaveLength(1))
     expect(api.writes()[0].body).toEqual({ match_key: '2099synth_qm1', team_number: 9002, defense_rating: 4,
-      feeding_rating: null, notes: null, assignment_id: 5 })
+      feeding_rating: null, notes: null, assignment_id: 5, form_id: null, answers: {}, client_id: expect.any(String) })
   })
 })
 
