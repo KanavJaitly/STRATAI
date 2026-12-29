@@ -87,6 +87,8 @@ If Render gives the service a name other than `stratai-api.onrender.com`, change
 | `BREVO_API_KEY` | a Brevo API key (SMTP & API → API keys) | set by hand. Render's free plan blocks outgoing SMTP, so set this there: email then goes through Brevo's HTTPS API, from `SMTP_FROM`, which must be a verified sender in Brevo |
 | `AUTH_TRUSTED_PROXY_HOPS` | `2` (Vercel, then Render) | set by hand; without it every request shares the proxy's address for rate limiting |
 | `PUBLIC_APP_URL` | `https://mortstratai.vercel.app` (optional) | set by hand; named in reset emails |
+| `TBA_API_KEY` | a Blue Alliance Read API key | set by hand (`sync: false`), never committed |
+| `LIVE_RESULTS_REFRESH` | `true`: an open event page keeps that event's results current (`data/live_refresh.py`) | `render.yaml` |
 | `HUMAN_INPUTS_WRITE_AUTH` | `session` | `render.yaml` (section 6) |
 | `ARTIFACT_PERSISTENCE` | `database` | `render.yaml` (section 6) |
 | `ARTIFACT_STORE_DIR` | `/tmp/stratai/uploads` (the local cache) | `render.yaml` (section 6) |

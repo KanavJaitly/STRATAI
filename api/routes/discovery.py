@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from http import HTTPStatus
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from api.contract import Validation, error_responses
@@ -114,9 +114,12 @@ class EventDataStatusResponse(BaseModel):
     responses=error_responses({}),
 )
 def list_season_events(
+    request: Request,
     season: int = Query(ge=1992, description="FRC season, e.g. 2026."),
     database: Database = Depends(get_database),
 ) -> SeasonEventsResponse:
+    if (refresher := request.app.state.live_refresher) is not None:
+        refresher.season_viewed(season)
     events = [EventOut(**vars(event)) for event in season_events(database, season)]
     return SeasonEventsResponse(season=season, validation=_VALIDATION, events=events)
 
@@ -173,11 +176,14 @@ def list_event_matches(
     responses=error_responses({HTTPStatus.NOT_FOUND: [CODE_EVENT_NOT_FOUND]}),
 )
 def get_event_data_status(
+    request: Request,
     event_key: str = Path(min_length=1),
     database: Database = Depends(get_database),
 ) -> EventDataStatusResponse:
     if not event_exists(database, event_key):
         raise event_not_found_error(event_key)
+    if (refresher := request.app.state.live_refresher) is not None:
+        refresher.event_viewed(event_key)  # answers now with what is stored; the next check sees the new results
     return EventDataStatusResponse(**vars(event_data_status(database, event_key, datetime.now(timezone.utc))))
 
 

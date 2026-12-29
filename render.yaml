@@ -46,10 +46,12 @@ services:
         value: p6m10-v1
       - key: ML_STRATEGY_MODEL_SHA256
         value: aded2c829a1f2edbd1ddb50e099b0e88df8a5cc4033efe0fa7270dae235fbf5f
-      # Settings requires TBA_API_KEY, but only the sync pipeline (data/clients/tba.py) uses it. The API never calls
-      # TBA, and this deployment runs no sync, so a non-secret placeholder is enough.
+      # While someone has an event open, the API refreshes its results from The Blue Alliance (data/live_refresh.py).
+      # The key is a secret, set by hand. With a wrong key pages still work and say how old the results are.
+      - key: LIVE_RESULTS_REFRESH
+        value: "true"
       - key: TBA_API_KEY
-        value: unused-by-api
+        sync: false
       # Team accounts (docs/team_workspaces.md). Every analytics route needs a signed-in member.
       - key: ACCESS_POLICY
         value: members

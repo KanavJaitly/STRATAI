@@ -39,7 +39,7 @@ ask() {  # ask <secret name> <variable> <required|optional>
   done
   echo "  Could not let the API read $name. Run this again."; exit 1
 }
-echo "Copy each value from Render > stratai-api > Environment:"
+echo "Copy each value from Render > stratai-api > Environment. TBA_API_KEY is a Read API key from thebluealliance.com/account:"
 for pair in "${REQUIRED_SECRETS[@]}"; do ask "${pair%%=*}" "${pair##*=}" required; done
 for pair in "${OPTIONAL_SECRETS[@]}"; do ask "${pair%%=*}" "${pair##*=}" optional; done
 echo "Setup done. Next: deploy/cloud_run/deploy_api.sh"

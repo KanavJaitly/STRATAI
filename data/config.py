@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     database_url: PostgresDsn
     tba_api_key: str
     statbotics_api_key: str | None = None
+    # Let the API refresh an event's results while someone has it open (data/live_refresh.py). Needs a real TBA_API_KEY.
+    live_results_refresh: bool = False
     tba_timeout: float = Field(default=10.0, gt=0)
     # ge=1, not ge=0: request_with_retries treats this as a total attempt
     # count (range(1, max_retries + 1)), so 0 would make zero HTTP requests

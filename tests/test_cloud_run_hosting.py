@@ -19,7 +19,7 @@ from data.config import Settings
 ROOT = Path(__file__).resolve().parents[1]
 CLOUD = ROOT / "deploy" / "cloud_run"
 SECRETS = {"DATABASE_URL", "TEAM_JOIN_CODE", "TEAM_ADMIN_JOIN_CODE", "ADMIN_EMAILS", "BREVO_API_KEY", "SMTP_PASSWORD",
-           "SMTP_USERNAME", "SMTP_FROM", "SMTP_HOST", "HUMAN_INPUTS_WRITE_TOKEN", "ANTHROPIC_API_KEY"}
+           "SMTP_USERNAME", "SMTP_FROM", "SMTP_HOST", "HUMAN_INPUTS_WRITE_TOKEN", "ANTHROPIC_API_KEY", "TBA_API_KEY"}
 
 
 def cloud_env() -> dict[str, str]:

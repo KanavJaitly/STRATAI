@@ -53,6 +53,7 @@ from api.routes.workspace import router as workspace_router
 from api.session import permission_gate, platform_gate, strategy_gate
 from data.config import Settings
 from data.human_inputs import MAX_MANUAL_BYTES
+from data.live_refresh import LiveRefresher
 from database.connection import Database, DatabaseConfig
 from ml.features.score_breakdown import UnsupportedSeasonError
 
@@ -160,6 +161,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = Database(DatabaseConfig(
         settings.database_url, connect_timeout=settings.db_connect_timeout_seconds,
         statement_timeout_ms=settings.api_db_statement_timeout_ms or None))  # P10-M1 (Phase 7 R7)
+
+    app.state.live_refresher = LiveRefresher(settings) if settings.live_results_refresh else None
 
     # ML models (Phase 4 Milestone 12; aligned with D18 on 2026-10-02): loaded once here
     # from the registry pins in Settings (type, version tag, sha256) -- small local

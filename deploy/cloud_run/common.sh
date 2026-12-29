@@ -7,9 +7,9 @@ SERVICE=stratai-api
 SITE="${STRATAI_SITE:-mort-stratai}"   # StratAI's own Hosting site; the project's other sites are never touched
 SERVICE_ACCOUNT="stratai-api@${GCP_PROJECT_ID}.iam.gserviceaccount.com"
 export CLOUDSDK_CORE_PROJECT="$GCP_PROJECT_ID"
-# Secret Manager name = environment variable. The first three are required.
+# Secret Manager name = environment variable. The first four are required.
 REQUIRED_SECRETS=(stratai-database-url=DATABASE_URL stratai-team-join-code=TEAM_JOIN_CODE
-  stratai-team-admin-join-code=TEAM_ADMIN_JOIN_CODE)
+  stratai-team-admin-join-code=TEAM_ADMIN_JOIN_CODE stratai-tba-api-key=TBA_API_KEY)
 OPTIONAL_SECRETS=(stratai-admin-emails=ADMIN_EMAILS stratai-smtp-from=SMTP_FROM stratai-brevo-api-key=BREVO_API_KEY
   stratai-smtp-host=SMTP_HOST stratai-smtp-username=SMTP_USERNAME stratai-smtp-password=SMTP_PASSWORD)
 secret_exists() {  # true when the secret has a usable value
