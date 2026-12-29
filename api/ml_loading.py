@@ -22,6 +22,7 @@ the database, applied to the ML layer).
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -33,7 +34,8 @@ from ml.models.calibrated_win_prob import CALIBRATED_WIN_PROB_MODEL_TYPE, Calibr
 from ml.models.ranking_xgb_v2 import FEATURE_NAMES_V2, RankingXGBModelV2
 from ml.models.win_prob import FEATURE_NAMES as WIN_PROB_FEATURE_NAMES
 from ml.ratings.score_rating import SCORE_RATING_INPUTS, SCORE_RATING_MODEL_TYPE, ScoreRatingModel
-from ml.registry import ModelManifest, load_registered_model, model_file_sha256
+from ml.ratings.team_strength import STRENGTH_INPUTS, STRENGTH_MODEL_VERSION, TeamStrengthModel
+from ml.registry import MANIFEST_FILENAME, ModelManifest, load_registered_model, model_file_sha256
 
 __all__ = [
     "NOT_SERVABLE_MODEL_TYPES",
@@ -136,10 +138,24 @@ def load_pinned_win_prob_model(settings: Settings) -> ServedModel | None:
                  settings.ml_win_prob_model_version_tag, settings.ml_win_prob_model_sha256, settings)
 
 
+def _registered_version(settings: Settings) -> str | None:
+    """The pinned rating's model_version, which says which of the two rules it holds. An unreadable manifest is None:
+    `_load` then refuses it and says why."""
+    tag = settings.ml_score_rating_model_version_tag
+    try:
+        manifest = Path(settings.ml_registry_dir) / SCORE_RATING_MODEL_TYPE / str(tag) / MANIFEST_FILENAME
+        return json.loads(manifest.read_text(encoding="utf-8")).get("model_version")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def load_pinned_score_rating(settings: Settings) -> ServedModel | None:
     """The pinned scores-only rating, or None. Read `settings.ml_score_rating_model_version_tag` to tell "not pinned"
     (the D18 models serve) from "pinned but refused" (model_not_loaded; never a silent switch to the other model)."""
-    return _load("score_rating", {SCORE_RATING_MODEL_TYPE: (ScoreRatingModel, tuple(SCORE_RATING_INPUTS))},
+    rule = (ScoreRatingModel, tuple(SCORE_RATING_INPUTS))
+    if _registered_version(settings) == STRENGTH_MODEL_VERSION:
+        rule = (TeamStrengthModel, tuple(STRENGTH_INPUTS))
+    return _load("score_rating", {SCORE_RATING_MODEL_TYPE: rule},
                  SCORE_RATING_MODEL_TYPE, settings.ml_score_rating_model_version_tag,
                  settings.ml_score_rating_model_sha256, settings)
 
