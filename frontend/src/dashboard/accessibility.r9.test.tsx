@@ -50,14 +50,14 @@ describe('busy actions keep focus and stay guarded (P8-R9)', () => {
     const { container } = renderAt('/matches/:matchKey', `/matches/${MATCH}`, <MatchPage />)
     await screen.findByRole('heading', { name: 'AI recommendation' })
     const regionsBefore = new Set(container.querySelectorAll('[role="status"]'))
-    await userEvent.click(screen.getByRole('button', { name: 'Evaluate side by side' }))
-    const busy = screen.getByRole('button', { name: 'Evaluating…' })
+    await userEvent.click(screen.getByRole('button', { name: 'Compare the two plans' }))
+    const busy = screen.getByRole('button', { name: 'Comparing…' })
     expect(busy).toHaveAttribute('aria-disabled', 'true')
     expect(busy).toBeEnabled() // not `disabled`: it stays focusable
     expect(busy).toHaveFocus()
     await userEvent.click(busy)
     expect(api.calls.filter((c) => c.path.endsWith('/compare'))).toHaveLength(1) // guarded
-    const announcing = screen.getByText('Evaluating both strategies…')
+    const announcing = screen.getByText('Comparing both plans…')
     expect(regionsBefore.has(announcing)).toBe(true) // the region existed before the action
     pending.resolve({ side: 'red', context: CONTEXT, model: STRATEGY_MODEL, epa: EPA,
       opponent_strategy: RECOMMEND.recommended!.opponent_strategy, label: 'within one display step',
@@ -94,7 +94,7 @@ describe('report print pagination (P8-R11; verified on A4 in a real browser in t
     expect(print).not.toMatch(/\.card \{[^}]*break-inside: avoid;/)
   })
   it('keeps table rows, small items and the footer whole, and keeps headings with what follows', () => {
-    expect(print).toMatch(/tr, \.not-produced, \.notice, \.absent-part, \.facts dt, \.facts dd, \.card-head, \.report-footer \{ break-inside: avoid; \}/)
+    expect(print).toMatch(/tr, \.notice, \.absent-part, \.facts dt, \.facts dd, \.card-head, \.report-footer \{ break-inside: avoid; \}/)
     expect(print).toMatch(/h1, h2, h3, h4, \.report details > summary, \.card-head \{ break-after: avoid; \}/)
   })
 })

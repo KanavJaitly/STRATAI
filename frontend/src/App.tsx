@@ -27,10 +27,7 @@ import { Icon } from './components/icons'
 import { SavedCopyNotice } from './components/SavedCopyNotice'
 import { WakingNotice } from './components/WakingNotice'
 import { hasOwnBranding, teamBranding } from './team/branding'
-import { OverviewPage } from './pages/OverviewPage'
 import { GameSpecPage } from './pages/GameSpecPage'
-import { ProfilesPage } from './pages/ProfilesPage'
-import { ReviewPage } from './pages/ReviewPage'
 import { EventPage } from './dashboard/pages/EventPage'
 import { EventsPage } from './dashboard/pages/EventsPage'
 import { MatchPage } from './dashboard/pages/MatchPage'
@@ -41,16 +38,11 @@ import { StrategyLabPage } from './dashboard/pages/StrategyLabPage'
 import { TeamPage } from './dashboard/pages/TeamPage'
 import { ManualsPage } from './pages/ManualsPage'
 import { RulesetsPage } from './pages/RulesetsPage'
-import { ReadinessPage } from './pages/ReadinessPage'
-import { ExplorerPage } from './pages/ExplorerPage'
-import { EventPage as ExplorerEventPage } from './pages/EventPage'
-import { TeamPage as ExplorerTeamPage } from './pages/TeamPage'
 import { seasonOption, SUPPORTED_SEASONS } from './lib/format'
 
-// Three areas share one shell: the dashboard (Phase 8); the human-input pages (Phase 5, under /inputs; the old paths
-// redirect); and the season pages (game manuals, rulesets, readiness, the historical explorer), each read for one
-// selected season.
-const SEASON_AREA = /^\/(manuals|rulesets|readiness|explorer)(\/|$)/
+// Two areas share one shell: the dashboard, and the season pages administrators use when a new game comes out (game
+// manual, season ruleset, game spec), each read for one selected season.
+const SEASON_AREA = /^\/(manuals|rulesets)(\/|$)/
 
 function SessionBar() {
   const { actor, setActor, token, setToken, access, season, setSeason, refreshAccess, accountWrites } = useSession()
@@ -61,13 +53,13 @@ function SessionBar() {
   useWriteAccess() // keep it current while the bar is shown (a token typed here is checked again)
   const inInputs = pathname.startsWith('/inputs')
   const inSeasonArea = SEASON_AREA.test(pathname)
-  let accessText = 'API unreachable'
+  let accessText = 'Cannot reach the server'
   if (access) {
-    if (!access.writes_enabled) accessText = 'writes disabled on server'
-    else if (accountWrites) accessText = access.token_accepted ? `writes authorized as ${access.actor ?? 'you'}`
-      : access.auth_mode === 'session_and_token' ? 'read-only (sign in as an administrator and enter the token)'
-        : 'read-only (sign in as an administrator)'
-    else accessText = access.token_accepted ? 'write token accepted' : 'read-only (no valid token)'
+    if (!access.writes_enabled) accessText = 'Saving is turned off'
+    else if (accountWrites) accessText = access.token_accepted ? 'You can make changes'
+      : access.auth_mode === 'session_and_token' ? 'View only (sign in as an administrator and enter the access key)'
+        : 'View only (sign in as an administrator)'
+    else accessText = access.token_accepted ? 'You can make changes' : 'View only (no valid access key)'
   }
   // On a phone the fields fold behind a toggle (CSS shows the toggle only on narrow screens); the access state stays
   // visible either way.
@@ -92,7 +84,7 @@ function SessionBar() {
         </label>
       )}
       <button type="button" className="session-toggle link" aria-expanded={expanded} aria-controls="session-fields"
-        onClick={() => setExpanded(!expanded)}>Session</button>
+        onClick={() => setExpanded(!expanded)}>Your access</button>
       <div className="session-fields" id="session-fields">
       <label>
         Your name
@@ -102,9 +94,9 @@ function SessionBar() {
       </label>
       {(!accountWrites || access?.auth_mode === 'session_and_token') && (
         <label>
-          Write token
+          Access key
           <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off"
-            aria-label="Write token" />
+            aria-label="Access key" />
         </label>
       )}
       </div>
@@ -115,9 +107,9 @@ function SessionBar() {
   )
 }
 
-// The admin pages (system status, historical seasons, the human-input pages) sit behind one "Admin" entry, so the
+// The admin pages (system status, scouting import, the season pages) sit behind one "Admin" entry, so the
 // navigation shows a handful of choices. It closes on navigation, on Escape and on a click elsewhere.
-const ADMIN_AREA = /^\/(status|explorer|inputs|readiness|manuals|rulesets)(\/|$)/
+const ADMIN_AREA = /^\/(status|inputs|manuals|rulesets)(\/|$)/
 
 function AdminMenu({ pathname, children }: { pathname: string; children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null)
@@ -246,21 +238,16 @@ export function Shell() {
           )}
           {showDriveTeam && <NavLink to="/drive-team"><Icon name="drive" />Drive team</NavLink>}
           {can('scouting_forms') && <NavLink to="/scouting"><Icon name="scouting" />Scouting</NavLink>}
-          {(isAdmin || can('season_explorer') || can('platform_inputs')) && (
+          {(isAdmin || can('platform_inputs')) && (
             <AdminMenu pathname={pathname}>
               {isAdmin && <NavLink to="/status">System status</NavLink>}
-              {can('scouting_import') && <NavLink to="/scouting/import">Import scouting CSV</NavLink>}
-              {can('season_explorer') && <NavLink to="/explorer">Historical seasons</NavLink>}
+              {can('scouting_import') && <NavLink to="/scouting/import">Import scouting file</NavLink>}
               {can('platform_inputs') && (
                 <>
                   <span className="nav-sep" aria-hidden="true" />
-                  <NavLink to="/inputs" end>Inputs overview</NavLink>
-                  <NavLink to="/readiness">Readiness &amp; tasks</NavLink>
                   <NavLink to="/manuals">Game manual</NavLink>
-                  <NavLink to="/rulesets">Season ruleset</NavLink>
-                  <NavLink to="/inputs/game">Game manual &amp; spec</NavLink>
-                  <NavLink to="/inputs/profiles">Team profiles</NavLink>
-                  <NavLink to="/inputs/review">Human review</NavLink>
+                  <NavLink to="/rulesets">Season rules</NavLink>
+                  <NavLink to="/inputs/game">Game details</NavLink>
                 </>
               )}
             </AdminMenu>
@@ -309,19 +296,14 @@ export function Shell() {
           <Route path="/matches/:matchKey" element={<MatchPage />} />
           <Route path="/report/:matchKey" element={<ReportPage />} />
           <Route path="/status" element={<StatusPage />} />
-          <Route path="/inputs" element={<OverviewPage />} />
           <Route path="/inputs/game" element={<GameSpecPage />} />
-          <Route path="/inputs/profiles" element={<ProfilesPage />} />
-          <Route path="/inputs/review" element={<ReviewPage />} />
-          <Route path="/readiness" element={<ReadinessPage />} />
           <Route path="/manuals" element={<ManualsPage />} />
           <Route path="/rulesets" element={<RulesetsPage />} />
-          <Route path="/explorer" element={<ExplorerPage />} />
-          <Route path="/explorer/events/:eventKey" element={<ExplorerEventPage />} />
-          <Route path="/explorer/teams/:teamNumber" element={<ExplorerTeamPage />} />
           <Route path="/game" element={<Navigate to="/inputs/game" replace />} />
-          <Route path="/profiles" element={<Navigate to="/inputs/profiles" replace />} />
-          <Route path="/review" element={<Navigate to="/inputs/review" replace />} />
+          {/* Pages removed on 2026-12-29 (RUNNING_NOTES.md): an old bookmark lands on what replaces them. */}
+          {['/inputs', '/inputs/profiles', '/inputs/review', '/profiles', '/review', '/readiness'].map((old) => (
+            <Route key={old} path={old} element={<Navigate to="/manuals" replace />} />))}
+          <Route path="/explorer/*" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </>)}

@@ -12,6 +12,8 @@
 // in its URL; the selected tile and scroll position travel in router state (never browser storage) and are restored
 // on return, by its back link or the browser's back button.
 
+import { dateTimeText, statusName } from '../dashboard/labels'
+import { missingText, plainReason } from './draftText'
 import { OurEventsSwitch } from '../team/OurEventsSwitch'
 import { useTeamEvents } from '../team/teamEvents'
 import { Icon } from '../components/icons'
@@ -293,23 +295,23 @@ function DraftBoard({ recordId, eventKey, pollMs, restore }: { recordId: number;
 function selectionMoment(data: DraftRecommendations | null): { asOf: string | null; note: string } {
   const moment = data?.provenance?.selection_moment
   if (!data || typeof moment !== 'string') {
-    return { asOf: null, note: data ? 'The selection moment is not known (no qualification schedule is stored), so '
-      + 'these values are as of now.' : 'The selection moment is not known yet, so these values are as of now.' }
+    return { asOf: null, note: data ? 'These numbers use everything up to now, because the qualification schedule is '
+      + 'not loaded.' : 'These numbers use everything up to now.' }
   }
-  const when = new Date(moment).toLocaleString()
+  const when = dateTimeText(moment)
   if (Date.parse(moment) > Date.parse(data.computed_at)) {
-    return { asOf: null, note: `The selection moment (${when}) has not come yet, so these values are as of now.` }
+    return { asOf: null, note: `These numbers use everything up to now. Alliance selection starts around ${when}.` }
   }
-  return { asOf: moment, note: `As of the selection moment, ${when}: only data from before it.` }
+  return { asOf: moment, note: `These numbers use everything up to the start of alliance selection, ${when}.` }
 }
 
 function BoardStatus({ draft, recs, stale, refreshFailed }: { draft: DraftRecord; recs: RecState; stale: boolean;
   refreshFailed: boolean }) {
   return (
     <p role="status" aria-live="polite">
-      Board: record #{draft.record_seq}{refreshFailed ? ' (could not refresh; showing this version)' : ''} · picks:{' '}
-      {recs.data ? <>record #{recs.data.record_seq}{stale ? <strong> (stale)</strong> : ' (current)'}</>
-        : recs.failure ? 'not calculated' : 'calculating…'}
+      Board after step {draft.record_seq}{refreshFailed ? ' (could not refresh, so this may be old)' : ''}. Your picks:{' '}
+      {recs.data ? (stale ? <strong>out of date (made after step {recs.data.record_seq})</strong> : 'up to date')
+        : recs.failure ? 'not worked out' : 'being worked out…'}
     </p>
   )
 }
@@ -320,47 +322,46 @@ function profileInfo(team: number, draft: DraftRecord, recs: RecState, stale: bo
   const available = draft.available.find((t) => t.team_number === team)
   const unavailable = draft.unavailable.find((t) => t.team_number === team)
   const standing = available
-    ? `available${available.projected_captain_of !== null ? ` · projected captain of alliance ${available.projected_captain_of}` : ''}`
+    ? `available${available.projected_captain_of !== null ? ` · likely captain of alliance ${available.projected_captain_of}` : ''}`
       + (available.declined_earlier ? ' · declined an invitation earlier' : '')
     : unavailable ? `${REASON_LABEL[unavailable.reason]}${unavailable.seed !== null ? ` (alliance ${unavailable.seed})` : ''}`
-      : 'not in the record’s pool'
+      : 'not one of the teams that can be picked'
   return { rank, standing, why: whyLines(team, draft, recs, stale, available !== undefined),
     projection: <ProjectionPart team={team} recs={recs} /> }
 }
 
 function whyLines(team: number, draft: DraftRecord, recs: RecState, stale: boolean, available: boolean): string[] {
   const data = recs.data
-  if (!data) return [recs.failure ? `The picks could not be calculated: ${recs.failure}.` : 'The picks are still being calculated.']
+  if (!data) return [recs.failure ? `Your picks could not be worked out: ${recs.failure}.` : 'Your picks are still being worked out.']
   const lines: string[] = []
-  if (data.status !== 'current') lines.push(`No picks right now: ${data.withheld?.message ?? 'withheld'}.`)
+  if (data.status !== 'current') lines.push(`No picks right now: ${data.withheld?.message ?? 'not available'}.`)
   else {
     const listed = [data.primary, ...data.backups].filter((t): t is RecommendedTeam => t !== null)
     const index = listed.findIndex((t) => t.team_number === team)
     const card = data.candidate_projections?.find((t) => t.team_number === team)
     if (data.source === 'fallback_p11_fb2' && card) {
-      lines.push(index === 0 ? 'Your primary pick.' : index > 0 ? `Backup ${index}.`
-        : 'Not in your current primary and backups.')
-      lines.push(...(card.reasons ?? []))
+      lines.push(index === 0 ? 'Your first choice.' : index > 0 ? `Backup ${index}.`
+        : 'Not one of your suggested picks right now.')
+      lines.push(...(card.reasons ?? []).map(plainReason))
     } else if (index >= 0) {
       const pick = listed[index]
-      lines.push(index === 0 ? 'Your primary pick.' : `Backup ${index}.`)
+      lines.push(index === 0 ? 'Your first choice.' : `Backup ${index}.`)
       if (data.source === 'fallback_p11_fb1' && pick.ordering_position !== null) {
-        lines.push(`Position #${pick.ordering_position} in the team-strength ordering P11-FB1 uses `
-          + `(${String(data.provenance.ordering_policy ?? 'P5-M4')}).`)
+        lines.push(`Number ${pick.ordering_position} in the order of team strength.`)
       }
       if (pick.win_event?.display) {
-        lines.push(`P(your alliance wins the event): ${pick.win_event.display}, `
-          + `${pick.win_event.validation.status.replaceAll('_', ' ')}.`)
+        lines.push(`Chance your alliance wins the event: ${pick.win_event.display} `
+          + `(${statusName(pick.win_event.validation.status).toLowerCase()}).`)
       }
     } else {
       const excluded = data.excluded.find((e) => e.team_number === team)
       lines.push(excluded ? `Not recommended: ${excluded.reason}.`
-        : data.unranked_available.includes(team) ? 'Not in the strength ordering, so never recommended.'
-          : available ? 'Available, but not in your current primary and backups.' : 'Not available to pick.')
+        : data.unranked_available.includes(team) ? 'StratAI does not know how strong this team is, so it never suggests it.'
+          : available ? 'Available, but not one of your suggested picks right now.' : 'Not available to pick.')
     }
-    if (data.validation) lines.push(`Label: ${data.validation.status.replaceAll('_', ' ')}.`)
+    if (data.validation) lines.push(`${statusName(data.validation.status)}.`)
   }
-  if (stale) lines.push(`These reflect record #${data.record_seq}, not the board’s #${draft.record_seq} (stale).`)
+  if (stale) lines.push(`This is out of date: it was made after step ${data.record_seq}, and the board is at step ${draft.record_seq}.`)
   return lines
 }
 
@@ -372,16 +373,16 @@ function ProjectionPart({ team, recs }: { team: number; recs: RecState }) {
     return (
       <div className="small">
         <p><strong>{projected.value.toFixed(1)}</strong> points with teams {projected.robots.join(', ')}
-          {' '}<span className="badge badge-warn">{projected.validation.status.replaceAll('_', ' ')}</span></p>
-        <p className="muted">Assumes your alliance as it stands ({(card.projection_members ?? []).join(', ')}) plus
-          this team, and no later pick. {projected.method}; {projected.fouls_included ? 'fouls included'
-            : 'fouls excluded'}. {projected.validation.reasons.join(' ')}.</p>
+          {' '}<span className="badge badge-warn">{statusName(projected.validation.status)}</span></p>
+        <p className="muted">Your alliance now ({(card.projection_members ?? []).join(', ')}) plus this team,
+          before any later pick. {projected.fouls_included ? 'Fouls are counted' : 'Fouls are not counted'}.</p>
+        <details className="muted"><summary>Technical details</summary>{projected.method}. {projected.validation.reasons.join(' ')}</details>
         {card.fit && card.fit.length > 0 && (
           <div className="table-scroll">
             <table className="grid compact">
-              <caption className="visually-hidden">Team {team}: estimate and gap filled per component</caption>
-              <thead><tr><th scope="col">Component</th><th scope="col">Estimate</th><th scope="col">Counted</th>
-                <th scope="col">Your gap</th><th scope="col">Filled</th></tr></thead>
+              <caption className="visually-hidden">Team {team}: points in each part of the match and what it covers</caption>
+              <thead><tr><th scope="col">Part of the match</th><th scope="col">Adds</th><th scope="col">Counted as</th>
+                <th scope="col">You are short</th><th scope="col">It covers</th></tr></thead>
               <tbody>{card.fit.map((f) => (
                 <tr key={f.component}><th scope="row">{f.component}</th><td>{f.estimate.toFixed(1)}</td>
                   <td>{f.effective.toFixed(1)}</td><td>{f.gap.toFixed(1)}</td><td>{f.filled.toFixed(1)}</td></tr>))}
@@ -392,13 +393,13 @@ function ProjectionPart({ team, recs }: { team: number; recs: RecState }) {
       </div>
     )
   }
-  const text = !data ? 'Not available yet: the picks are still being calculated.'
-    : data.status !== 'current' ? `Not available: there are no picks right now (${data.withheld?.message ?? 'withheld'}).`
-      : data.source === 'fallback_p11_fb2' ? (card ? `Not available: ${card.reasons?.[0] ?? 'no estimate'}`
-        : 'Not available: this team is not available to pick, so it has no projection.')
-        : data.source === 'fallback_p11_fb1' ? 'Not available: the fallback rule in use, P11-FB1, orders teams by '
-          + 'strength and does not project alliance scores.'
-          : 'Not available: the alliance selection engine reports P(win event), not a projected score.'
+  const text = !data ? 'Not available yet: your picks are still being worked out.'
+    : data.status !== 'current' ? `Not available: there are no picks right now (${data.withheld?.message ?? 'not available'}).`
+      : data.source === 'fallback_p11_fb2' ? (card ? `Not available: ${card.reasons?.[0] ? plainReason(card.reasons[0]) : 'no estimate'}`
+        : 'Not available: this team cannot be picked, so there is no estimate.')
+        : data.source === 'fallback_p11_fb1' ? 'Not available: teams are only put in order of strength right now, '
+          + 'without an estimated alliance score.'
+          : 'Not available: these picks use the chance to win the event, not an estimated score.'
   return <p className="small">{text}</p>
 }
 
@@ -433,19 +434,19 @@ function SetupNotes({ draft }: { draft: DraftRecord }) {
     <section className="card">
       <p className="small">
         Rules: {rules.n_alliances} alliances, {rules.picks_per_alliance} pick{rules.picks_per_alliance === 1 ? '' : 's'}
-        {' '}each, serpentine · {rules.source === 'approved_ruleset' ? 'from the approved ruleset'
-          : 'entered at the event (manual)'}
-        {rules.backup_robots ? ' · backup robots used' : ''} · record #{draft.record_seq}
+        {' '}each, picking order reverses every round · {rules.source === 'approved_ruleset' ? 'from the approved season rules'
+          : 'typed in at the event'}
+        {rules.backup_robots ? ' · backup robots used' : ''} · step {draft.record_seq}
         {draft.status === 'closed' && <strong> · closed</strong>}
       </p>
       {setup.missing.length > 0 && (
-        <div className="notice notice-warn"><strong>Missing:</strong>
-          <ul>{setup.missing.map((m) => <li key={m}>{m}</li>)}</ul>
-          Recording works; checks that need the missing data are marked unchecked.</div>
+        <div className="notice notice-warn"><strong>Not ready yet:</strong>
+          <ul>{setup.missing.map((m) => <li key={m} title={m}>{missingText(m)}</li>)}</ul>
+          You can still record picks. StratAI just cannot check every one against the rules.</div>
       )}
       {draft.flags.length > 0 && (
-        <div className="notice notice-error" role="alert"><strong>Needs review:</strong> these recorded actions became
-          invalid after a correction or a setup change. Correct them in the history.
+        <div className="notice notice-error" role="alert"><strong>Needs review:</strong> these steps no longer fit after
+          a correction or a change to the rules. Fix them in the history.
           <ul>{draft.flags.map((f) => <li key={f.action_id}>{f.message ?? f.code} ({f.status.replace('_', ' ')})</li>)}</ul>
         </div>
       )}
@@ -478,8 +479,8 @@ function AllianceTable({ draft }: { draft: DraftRecord }) {
             <tr key={a.seed} className={draft.turn?.seed === a.seed ? 'row-current' : undefined}>
               <th scope="row">{a.seed}</th>
               <td>{a.captain !== null ? team(a.captain) : a.projected_captain !== null
-                ? <span className="muted" title="Projected from the rules and ranks; not yet recorded">
-                  <TeamButton team={a.projected_captain} /> (projected)</span> : <span className="muted">—</span>}</td>
+                ? <span className="muted" title="Expected from the rankings; not recorded yet">
+                  <TeamButton team={a.projected_captain} /> (expected)</span> : <span className="muted">—</span>}</td>
               <td>{a.picks.length ? a.picks.map((t, i) => <span key={t}>{i ? ', ' : ''}{team(t)}</span>)
                 : <span className="muted">—</span>}</td>
             </tr>
@@ -498,45 +499,49 @@ function RecommendationPanel({ draft, recs }: { draft: DraftRecord; recs: RecSta
   return (
     <section className="card" aria-label="Your picks">
       <h2>Your picks</h2>
-      {!data && !recs.failure && <p className="muted">Calculating…</p>}
-      {!data && recs.failure && <p className="notice notice-error">Could not calculate: {recs.failure}</p>}
+      {!data && !recs.failure && <p className="muted">Working out your picks…</p>}
+      {!data && recs.failure && <p className="notice notice-error">Could not work out your picks: {recs.failure}</p>}
       {data && stale && (
-        <p className="notice notice-warn" role="status"><strong>Stale</strong>: these reflect record #{data.record_seq}
-          , not #{draft.record_seq}{recs.failure ? ` — refresh failed at ${new Date(recs.failedAt ?? '').toLocaleTimeString()}: ${recs.failure}` : ' — updating…'}.</p>
+        <p className="notice notice-warn" role="status"><strong>Out of date</strong>: these were made after step {data.record_seq},
+          and the board is at step {draft.record_seq}{recs.failure ? `. Refresh failed at ${new Date(recs.failedAt ?? '').toLocaleTimeString()}: ${recs.failure}` : '. Updating…'}.</p>
       )}
       {data?.status === 'withheld' && data.withheld && (
-        <p className="notice notice-info">No recommendation: {data.withheld.message}.</p>)}
+        <p className="notice notice-info">No suggestion: {data.withheld.message}.</p>)}
       {data?.status === 'current' && (
         <>
           <p className="small">
             {SOURCE_TEXT[data.source ?? ''] ?? data.source} for alliance {data.seed}
-            {data.selecting_as === 'projected_captain' ? ' (your projected alliance)' : ''} ·{' '}
-            <span className="badge badge-warn">{data.validation?.status.replaceAll('_', ' ')}</span>
+            {data.selecting_as === 'projected_captain' ? ' (your expected alliance)' : ''} ·{' '}
+            <span className="badge badge-warn">{statusName(data.validation?.status ?? '')}</span>
             {data.turns_before ? ` · ${data.turns_before} pick${data.turns_before === 1 ? '' : 's'} before your turn` : ' · your turn'}
           </p>
-          {data.primary && <RecommendedRow label="Primary" team={data.primary} primary />}
+          {data.primary && <RecommendedRow label="First choice" team={data.primary} primary />}
           {data.backups.length > 0 && (
             <ol className="backup-list" aria-label="Backup picks">
               {data.backups.map((t) => <li key={t.team_number}><RecommendedRow label="Backup" team={t} /></li>)}
             </ol>)}
           {data.movement.length > 0 && <ul className="movement small">{data.movement.map((m) => <li key={m}>{m}</li>)}</ul>}
           {(data.source === 'fallback_p11_fb1' || data.source === 'fallback_p11_fb2') && (
-            <details className="small"><summary>Why this is not validated</summary>
-              <ul>{data.validation?.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-              {data.unranked_available.length > 0 && <p>Not in the ordering (never recommended):{' '}
+            <details className="small"><summary>How sure is this?</summary>
+              <p>{data.source === 'fallback_p11_fb2'
+                ? 'These picks come from a simple rule. It looks at what each team would add to your alliance: points, the parts of the match you are short in, reliability and consistency. Points per robot are estimates, because only whole-alliance scores are recorded.'
+                : 'These picks come from a simple rule: the teams still available, strongest first.'}{' '}
+                Nobody has shown yet that it picks better than a person would, and it does not give a chance of winning the event.</p>
+              <details><summary>Technical details</summary><ul>{data.validation?.reasons.map((r) => <li key={r}>{r}</li>)}</ul></details>
+              {data.unranked_available.length > 0 && <p>Not suggested, because StratAI does not know how strong they are:{' '}
                 {data.unranked_available.map((t, i) => <span key={t}>{i ? ', ' : ''}<TeamButton team={t} /></span>)}</p>}
             </details>)}
         </>
       )}
-      {data && <p className="muted small">Calculated <When value={data.computed_at} /> for record #{data.record_seq}</p>}
+      {data && <p className="muted small">Worked out <When value={data.computed_at} />, after step {data.record_seq}</p>}
     </section>
   )
 }
 
 const SOURCE_TEXT: Record<string, string> = {
-  engine_p6_m7: 'From the alliance selection engine',
-  fallback_p11_fb2: 'Fallback rule P11-FB2: available teams ranked by what each adds to your alliance',
-  fallback_p11_fb1: 'Fallback rule P11-FB1: available teams in team-strength order',
+  engine_p6_m7: 'Best picks',
+  fallback_p11_fb2: 'Available teams, ordered by what each would add to your alliance,',
+  fallback_p11_fb1: 'Available teams, strongest first,',
 }
 
 function RecommendedRow({ label, team, primary = false }: { label: string; team: RecommendedTeam; primary?: boolean }) {
@@ -547,19 +552,19 @@ function RecommendedRow({ label, team, primary = false }: { label: string; team:
       <p>
         <span className="muted small">{label}</span> <strong><TeamButton team={team.team_number} touch /></strong>
         {team.qualification_rank != null && <span className="small"> · rank {team.qualification_rank}</span>}
-        {projected && <span className="small"> · projected {projected.value.toFixed(0)} with{' '}
+        {projected && <span className="small"> · about {projected.value.toFixed(0)} points with{' '}
           {projected.robots.join(', ')}{' '}
-          <span className="badge badge-warn">{projected.validation.status.replaceAll('_', ' ')}</span></span>}
+          <span className="badge badge-warn">{statusName(projected.validation.status)}</span></span>}
         {!projected && team.ordering_position !== null
           && <span className="muted small"> · #{team.ordering_position} in predicted strength when qualification
             ended</span>}
-        {team.win_event?.display && <span className="small"> · P(win event) {team.win_event.display}</span>}
+        {team.win_event?.display && <span className="small"> · chance to win the event {team.win_event.display}</span>}
       </p>
       {team.decline_flag && <p className="small decline-flag">{team.decline_flag}</p>}
       {reasons.length > 0 && (primary
-        ? <ul className="reasons small" aria-label={`Why team ${team.team_number}`}>{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+        ? <ul className="reasons small" aria-label={`Why team ${team.team_number}`}>{reasons.map((r) => <li key={r}>{plainReason(r)}</li>)}</ul>
         : <details className="reasons small"><summary>Why {team.team_number}</summary>
-          <ul>{reasons.map((r) => <li key={r}>{r}</li>)}</ul></details>)}
+          <ul>{reasons.map((r) => <li key={r}>{plainReason(r)}</li>)}</ul></details>)}
     </div>
   )
 }
@@ -633,7 +638,7 @@ function Recorder({ draft, onChange, recommendation, selected, onSelect: setSele
                   onClick={() => { setSelected(t.team_number); setPending(null); action.clear() }}>
                   <strong>{t.team_number}</strong>
                   <span className="small">{t.rank !== null ? `rank ${t.rank}` : 'unranked'}
-                    {t.projected_captain_of !== null ? ` · proj. captain ${t.projected_captain_of}` : ''}</span>
+                    {t.projected_captain_of !== null ? ` · likely captain ${t.projected_captain_of}` : ''}</span>
                 </button>
                 <TileInfo team={t.team_number} />
               </div>
@@ -665,10 +670,10 @@ function Recorder({ draft, onChange, recommendation, selected, onSelect: setSele
         <form className="notice notice-error" aria-label="Override"
           onSubmit={(e) => { e.preventDefault(); void submit(pending, reason) }}>
           <p role="alert"><strong>Refused:</strong> {pending.refusal.message}</p>
-          <label>If the room really did this, say why and record it as an override:
+          <label>If the room really did this, say why and record it anyway:
             <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
           <div className="actions">
-            <button type="submit" disabled={!reason.trim() || action.busy}>Record with override</button>
+            <button type="submit" disabled={!reason.trim() || action.busy}>Record it anyway</button>
             <button type="button" className="button-secondary" onClick={() => { setPending(null); action.clear() }}>
               Cancel</button>
           </div>
@@ -753,8 +758,8 @@ function History({ draft, onChange, recordable }: { draft: DraftRecord; onChange
             <li key={h.action_id} className={h.in_effect ? undefined : 'superseded'}>
               <span className="muted small">#{h.seq}</span> <SummaryWithTeam summary={h.summary} team={h.team_number} />
               {live && live.status !== 'accepted' && <span className="badge badge-warn"> {live.status.replace('_', ' ')}</span>}
-              {h.override_reason && <span className="small"> · override: {h.override_reason}</span>}
-              {!h.in_effect && <span className="muted small"> · superseded</span>}
+              {h.override_reason && <span className="small"> · recorded anyway: {h.override_reason}</span>}
+              {!h.in_effect && <span className="muted small"> · replaced</span>}
               <span className="muted small"> · {h.recorded_by} · <When value={h.recorded_at} /></span>
               {recordable && live && (
                 <button type="button" className="link-button small" onClick={() => setCorrecting(live)}>Correct</button>)}

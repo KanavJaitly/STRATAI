@@ -691,6 +691,7 @@ def test_each_new_role_reaches_its_own_pages_and_nothing_more(monkeypatch):
         "/workspace/members": (False, False, False),
         "/workspace/settings": (False, False, False),
         "/explorer/seasons": (False, False, False),
+        f"/explorer/teams/{TEAMS[0]}/seasons/{SEASON}": (True, True, False),  # on the team page
     }
     for path, allowed in reach.items():
         for who, ok in zip((strategy, drive, scout), allowed):

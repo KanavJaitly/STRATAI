@@ -75,7 +75,7 @@ describe('EventsPage (P8-M2 a)', () => {
   it('shows a failure with a retry', async () => {
     mockApi({ 'GET /events': apiError(500, 'internal_error', 'Internal server error') })
     renderAt('/', '/?season=2099', <EventsPage />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Server error')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 })

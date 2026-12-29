@@ -19,10 +19,10 @@ describe('EventPage (P8-M2 b)', () => {
     expect(within(ranking).getByText(/no score \(no EPA\)/)).toBeInTheDocument() // a null score is an absence
     expect(within(ranking).getByText('not ranked')).toBeInTheDocument() // and no rank number either
     expect(within(ranking).queryByRole('cell', { name: '6' })).toBeNull()
-    expect(screen.getByText('raw EPA')).toBeInTheDocument()
+    expect(screen.getByText(/^Ordered by/)).toHaveTextContent(/^Ordered by EPA · EPA alone is used until/)
     expect(screen.getByText(/Likely alliance captains/)).toBeInTheDocument()
     expect(screen.getByText('synthetic captains')).toBeInTheDocument()
-    expect(screen.getByText(/share of scheduled matches with a recorded result/)).toBeInTheDocument()
+    expect(screen.getByText(/share of its scheduled matches that have a result/)).toBeInTheDocument()
     expect(api.calls.filter((c) => c.path.endsWith('/analysis'))).toHaveLength(1)
     expect(await axeViolations(container)).toEqual([])
   })
@@ -35,14 +35,14 @@ describe('EventPage (P8-M2 b)', () => {
     expect(screen.getByText('team ratings from match scores')).toBeInTheDocument()
     expect(within(ranking).queryByRole('columnheader', { name: 'EPA source' })).toBeNull()
     expect(within(ranking).getByText(/no match on record/)).toBeInTheDocument()
-    expect(screen.queryByText(/switch point/)).toBeNull()
+    expect(screen.queryByText(/is used until/)).toBeNull()
   })
 
   it('shows model_not_loaded as an explained unavailable state, not a crash', async () => {
     mockApi({ 'GET /events': EVENTS, [`GET /events/${EVENT}/analysis`]: apiError(404, 'model_not_loaded',
       'No ranking_xgb_v2 (M5 v2) model of record is pinned/loadable.') })
     renderAt(PATTERN, `/events/${EVENT}`, <EventPage />)
-    const notice = (await screen.findByText(/Model not loaded/)).closest('.refusal') as HTMLElement
+    const notice = (await screen.findByText(/Prediction not available/)).closest('.refusal') as HTMLElement
     expect(notice).toHaveAttribute('role', 'status')
     expect(notice).toHaveTextContent('ranking_xgb_v2')
   })
@@ -57,7 +57,7 @@ describe('EventPage (P8-M2 b)', () => {
     const table = await screen.findByRole('table', { name: /Matches at/ })
     expect(within(table).getByText('not played yet')).toBeInTheDocument() // a withheld result shows its reason
     expect(within(table).getByRole('link', { name: 'Qual 1' })).toHaveAttribute('href', `/matches/${EVENT}_qm1`)
-    await userEvent.click(screen.getByRole('tab', { name: 'Rankings & contenders' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Rankings' }))
     await screen.findByRole('table', { name: /Predicted ranking/ })
     expect(api.calls.filter((c) => c.path.endsWith('/analysis'))).toHaveLength(1)
   })
@@ -67,7 +67,7 @@ describe('EventPage (P8-M2 b)', () => {
       [`GET /events/${EVENT}/matches`]: MATCHES })
     renderAt(PATTERN, `/events/${EVENT}`, <EventPage />)
     await screen.findByRole('table', { name: /Predicted ranking/ })
-    const first = screen.getByRole('tab', { name: 'Rankings & contenders' })
+    const first = screen.getByRole('tab', { name: 'Rankings' })
     first.focus()
     await userEvent.keyboard('{ArrowRight}{ArrowRight}') // past Teams to Matches: focus only
     expect(screen.getByRole('tab', { name: 'Matches' })).toHaveFocus()
@@ -79,7 +79,7 @@ describe('EventPage (P8-M2 b)', () => {
     expect(screen.getByRole('tab', { name: 'Matches' })).toHaveAttribute('aria-selected', 'true')
     expect(currentUrl()).toBe(`/events/${EVENT}?tab=matches`)
     await userEvent.keyboard('{End}') // Home/End also move focus only
-    expect(screen.getByRole('tab', { name: 'Qualification forecast' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Forecast' })).toHaveFocus()
     await userEvent.keyboard('{Home}{ArrowRight}[Space]')
     expect(screen.getByRole('tab', { name: 'Teams' })).toHaveAttribute('aria-selected', 'true')
     expect(api.calls.filter((c) => c.path.endsWith('/teams'))).toHaveLength(1) // fetched once, on activation

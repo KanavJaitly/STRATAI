@@ -13,7 +13,7 @@ import { ApiRequestError } from '../api/client'
 import type { CalibratedWinProbability, EpaSourceInfo, Measure, StrategyOdds, Validation } from '../api/generated'
 import type { Resource } from '../components/useResource'
 import { refusalInfo } from './refusals'
-import { epaText, formatNumber, reasonText, statusName, strategyUnavailable, VALIDATION_LABELS } from './labels'
+import { dateTimeText, epaText, formatNumber, reasonText, statusName, strategyUnavailable, VALIDATION_LABELS } from './labels'
 
 /**
  * A validation label, shown verbatim as served. The badge is a toggle that reveals the plain explanation inline
@@ -24,7 +24,7 @@ import { epaText, formatNumber, reasonText, statusName, strategyUnavailable, VAL
 export function ValidationBadge({ validation, compact = false, interactive = true }: { validation: Validation;
   compact?: boolean; interactive?: boolean }) {
   const known = VALIDATION_LABELS[validation.status]
-  const explanation = known?.text ?? 'A label this dashboard has no explanation for; shown as served.'
+  const explanation = known?.text ?? 'StratAI has no explanation for this label.'
   const reasons = validation.reasons ?? []
   const [open, setOpen] = useState(false)
   const id = useId()
@@ -40,7 +40,7 @@ export function ValidationBadge({ validation, compact = false, interactive = tru
       {!compact && reasons.length > 0 && (
         // Phrasing elements with list semantics, not <ul>: a badge sits inside paragraphs (the odds line), where a
         // <ul> is invalid HTML (React's validateDOMNesting warning on the match and report pages; audit 2026-11-26).
-        <span className="reasons" role="list" aria-label="Qualifiers">
+        <span className="reasons" role="list" aria-label="Good to know">
           {reasons.some((reason) => reason.startsWith('missing_input:'))  // one code per team and input: said once
             ? strategyUnavailable(reasons).map((text) => <span key={text} role="listitem" className="reason">{text}</span>)
             : reasons.map((reason) => <span key={reason} role="listitem" className="reason" data-reason={reason}>
@@ -71,8 +71,8 @@ export function Absent({ reason }: { reason?: string | null }) {
 }
 
 /** A Phase 3/5 measurement: its value with n and uncertainty, or its absence with the reason. */
-export function MeasureValue({ measure, digits = 1, unit, hideReason = false }: { measure: Measure; digits?: number;
-  unit?: string; hideReason?: boolean }) {
+export function MeasureValue({ measure, digits = 1, unit, hideReason = false, of = 'match', bare = false }: { measure: Measure; digits?: number;
+  unit?: string; hideReason?: boolean; /** What n counts. */ of?: 'match' | 'report'; /** The value alone, without n. */ bare?: boolean }) {
   // hideReason: the section states the shared reason once instead of in every cell
   if (measure.value === null) return <Absent reason={hideReason ? null : measure.absent_reason} />
   const sd = measure.uncertainty.kind === 'sd' && measure.uncertainty.value != null
@@ -80,7 +80,7 @@ export function MeasureValue({ measure, digits = 1, unit, hideReason = false }: 
   return (
     <span className="measure">
       <span className="measure-value">{formatNumber(measure.value, digits)}{unit ? ` ${unit}` : ''}</span>
-      <span className="muted small">{sd} (n = {measure.n})</span>
+      {!bare && <span className="muted small">{sd} ({measure.n} {of === 'match' ? (measure.n === 1 ? 'match' : 'matches') : measure.n === 1 ? 'report' : 'reports'})</span>}
     </span>
   )
 }
@@ -91,7 +91,7 @@ export function OddsView({ odds }: { odds: StrategyOdds }) {
     <span className="odds">
       {odds.display !== null
         ? <strong className="odds-value"><SoftText text={odds.display} /></strong>
-        : <span className="odds-none">No probability</span>}{' '}
+        : <span className="odds-none">No odds</span>}{' '}
       <ValidationBadge validation={odds.validation} />
     </span>
   )
@@ -141,14 +141,15 @@ export function SoftText({ text }: { text: string }) {
 }
 
 /** The M6/M7 win probability (P7-Q3): a validated value is a probability; an unvalidated value is not. */
-export function CalibratedProbabilityView({ value }: { value: CalibratedWinProbability }) {
+export function CalibratedProbabilityView({ value, reasonsAbove = false }: { value: CalibratedWinProbability;
+  /** The same reasons apply to every row of a table and are stated once above it. */ reasonsAbove?: boolean }) {
   if (value.validated_value !== null) {
     return (
       <div className="calibrated">
         <div className="prob-line"><strong className="prob-value"><SoftText text={favoured(value.validated_value)} /></strong>
           <FieldBar pRed={value.validated_value} />{' '}
           <span className="muted">chance to win</span></div>
-        <ValidationBadge validation={value.validation} />
+        <ValidationBadge validation={value.validation} compact={reasonsAbove} />
       </div>
     )
   }
@@ -156,12 +157,13 @@ export function CalibratedProbabilityView({ value }: { value: CalibratedWinProba
     <div className="calibrated calibrated-unvalidated">
       <FieldBar pRed={null} />
       <div>
-        <span className="unvalidated-tag">Unvalidated model output</span>{' '}
+        <span className="unvalidated-tag">Estimate</span>{' '}
         <span className="unvalidated-value">{value.unvalidated_value !== null
           ? favoured(value.unvalidated_value) : '—'}</span>{' '}
-        <span className="muted">chance to win, not a validated probability ({value.unvalidated_reason ? reasonText(value.unvalidated_reason) : 'no reason given'})</span>
+        <span className="muted">chance to win{!reasonsAbove && value.unvalidated_reason && !(value.validation.reasons ?? []).includes(value.unvalidated_reason)
+          ? ` (${reasonText(value.unvalidated_reason)})` : ''}</span>
       </div>
-      <ValidationBadge validation={value.validation} />
+      <ValidationBadge validation={value.validation} compact={reasonsAbove} />
     </div>
   )
 }
@@ -172,7 +174,7 @@ export function EpaSourceNote({ epa }: { epa: EpaSourceInfo }) {
   return (
     <p className="epa-note small muted">
       EPA source: {epaText(epa.epa_source)}
-      {epa.evaluated_configuration ? ' (the evaluated configuration)' : ' (not the configuration the models were evaluated on)'}
+      {epa.evaluated_configuration ? ' (the source the predictions were checked with)' : ' (not the source the predictions were checked with)'}
       {flags.length > 0 && <> · {flags.map(reasonText).join(', ')}</>}
     </p>
   )
@@ -187,10 +189,12 @@ export function RefusalNotice({ error, what }: { error: unknown; what?: string }
       <div className={`notice ${tone} refusal`} role={info.kind === 'failure' ? 'alert' : 'status'}>
         <strong>{what ? `${what}: ` : ''}{info.title}</strong>
         <p className="refusal-text">{info.explanation}</p>
-        <p className="small muted">
+        {info.kind === 'input' && error.message !== info.explanation && <p className="refusal-text">{error.message}</p>}
+        <details className="small muted">
+          <summary>Technical details</summary>
           <code>{error.code}</code>{error.status ? ` (${error.status})` : ''}: {error.message}
           {error.requestId && <> · request <code>{error.requestId}</code></>}
-        </p>
+        </details>
       </div>
     )
   }
@@ -240,5 +244,5 @@ export function ActionStatus({ busy, done, failed, busyText, doneText, failedTex
 
 export function When({ value }: { value: string | null | undefined }) {
   if (!value) return <Absent />
-  return <time dateTime={value} title={value}>{new Date(value).toLocaleString()}</time>
+  return <time dateTime={value} title={value}>{dateTimeText(value)}</time>
 }

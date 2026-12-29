@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { dateTimeText } from '../dashboard/labels'
 import { ApiRequestError } from '../api/client'
 import { useAuth } from '../auth/authState'
 import { useSession } from '../state/session'
@@ -12,8 +13,9 @@ export function ErrorNotice({ error }: { error: unknown }) {
   if (error instanceof ApiRequestError) {
     return (
       <div className="notice notice-error" role="alert">
-        <strong>{error.code}</strong> ({error.status}): {error.message}
-        {error.requestId && <span className="muted"> · request {error.requestId}</span>}
+        {error.message}
+        <details className="small muted"><summary>Technical details</summary><code>{error.code}</code> ({error.status})
+          {error.requestId && <> · request {error.requestId}</>}</details>
       </div>
     )
   }
@@ -50,7 +52,7 @@ export function Sha({ value }: { value: string | null | undefined }) {
 
 export function When({ value }: { value: string | null | undefined }) {
   if (!value) return <span className="muted">—</span>
-  return <time dateTime={value} title={value}>{new Date(value).toLocaleString()}</time>
+  return <time dateTime={value} title={value}>{dateTimeText(value)}</time>
 }
 
 export function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
@@ -75,20 +77,19 @@ export function WriteGate({ children }: { children: ReactNode }) {
   const memberWithoutToken = signedIn && role !== 'admin'
   useWriteAccess(!memberWithoutToken)
   if (memberWithoutToken) {
-    return <p className="notice notice-info">Changes here need the platform write token, which only an administrator
-      can enter.</p>
+    return <p className="notice notice-info">Only an administrator can make changes here.</p>
   }
   if (canWrite) return <>{children}</>
-  let reason = 'Checking write access…'
-  if (access && !access.writes_enabled) reason = 'Writes are disabled on this server: no write token is configured. '
+  let reason = 'Checking whether you can make changes…'
+  if (access && !access.writes_enabled) reason = 'Saving is turned off on this server. '
     + 'This site is read-only. To add or change anything, run StratAI with HUMAN_INPUTS_WRITE_TOKEN set (see docs/DEPLOYMENT.md).'
   else if (access && !access.token_accepted) reason = accountWrites
     ? (access.auth_mode === 'session_and_token'
-      ? 'Sign in as an administrator and enter the write token (top of the page) to make changes.'
-      : 'Sign in as an administrator to make changes: writes are authorized by your account.')
-    : 'Enter a valid write token (top of the page) to make changes.'
-  else if (access && !actor.trim()) reason = 'Enter your name (top of the page): every change records who made it.'
-  else if (!access) reason = 'The API is unreachable, so changes cannot be made.'
+      ? 'Sign in as an administrator and enter the access key (top of the page) to make changes.'
+      : 'Sign in as an administrator to make changes.')
+    : 'Enter a valid access key (top of the page) to make changes.'
+  else if (access && !actor.trim()) reason = 'Enter your name (top of the page), so StratAI can record who made the change.'
+  else if (!access) reason = 'StratAI cannot be reached, so you cannot make changes right now.'
   return <p className="notice notice-info">{reason}</p>
 }
 

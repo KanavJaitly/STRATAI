@@ -6,8 +6,7 @@ export function Rating({ of: profile, what }: { of: TeamScoutingSummary['profile
   const agreement = profile[`${what}_agreement`]
   const count = profile[`${what}_observation_count`]
   if (profile[`${what}_insufficient_data`] || score === null) {
-    return <span className="muted">insufficient ({count} rating{count === 1 ? '' : 's'})</span>
+    return <span className="muted">{count === 0 ? 'no ratings yet' : 'only 1 rating so far'}</span>
   }
-  return <>{score.toFixed(1)} <span className="muted small">· agreement {agreement === null ? '—'
-    : `${Math.round(agreement * 100)}%`} · {count} ratings</span></>
+  return <>{score.toFixed(1)} <span className="muted small">· {count} ratings{agreement === null ? '' : `, ${Math.round(agreement * 100)}% agreement`}</span></>
 }

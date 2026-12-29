@@ -70,14 +70,27 @@ function Upload({ season, onUploaded }: { season: number; onUploaded: (manual: M
       {!file && <p className="small muted">Then press <strong>Upload and process</strong>. Processing runs by itself and
         takes about a minute.</p>}
       {problem && <div className="notice notice-error" role="alert">{problem}</div>}
-      {localSha && <p className="small">This file's sha256: <code>{localSha}</code></p>}
+      {localSha && <p className="small muted">File fingerprint (sha256): <code>{localSha}</code></p>}
       <ErrorNotice error={action.error} />
       {outcome && <div className="notice notice-ok" role="status">{outcome} Next: when processing shows
-        “succeeded”, enter the <Link to="/game">game spec</Link> and the <Link to="/rulesets">season ruleset</Link> from
+        “done”, enter the <Link to="/game">game details</Link> and the <Link to="/rulesets">season rules</Link> from
         the manual.</div>}
     </WriteGate>
   )
 }
+
+const PROCESSING_TEXT: Record<string, string> = { succeeded: 'done', failed: 'could not be read', running: 'reading…',
+  not_started: 'not started', needs_resolution: 'needs your check' }
+
+function processingText(status: string): string {
+  return PROCESSING_TEXT[status] ?? status.replaceAll('_', ' ')
+}
+
+const NEEDED_FOR: Record<string, string> = { game_manual: 'The manual itself', season_ruleset: 'Alliance selection and playoff rules',
+  score_components: 'Auto, teleop and endgame points' }
+const NOT_READY: Record<string, string> = {
+  season_ruleset: 'The season rules have not been approved yet.',
+  score_components: 'StratAI does not know how this game\'s scores split up yet. That needs a code change once real match scores exist.' }
 
 function Progress({ state }: { state: ProcessingState }) {
   if (state.status !== 'running') return null
@@ -96,17 +109,18 @@ function ProcessingPanel({ manual, state, onChange }: { manual: Manual; state: P
       <dl className="facts">
         <dt>Manual</dt><dd>#{manual.id} · {manual.filename} · {manual.game_name}</dd>
         <dt>Season</dt><dd>{manual.season}</dd>
-        <dt>sha256</dt><dd><code>{manual.content_sha256}</code></dd>
+        <dt>File fingerprint (sha256)</dt><dd><code>{manual.content_sha256}</code></dd>
         <dt>Size</dt><dd>{(manual.byte_size / 1048576).toFixed(2)} MB</dd>
         <dt>Uploaded</dt><dd>{manual.uploaded_by} · <When value={manual.uploaded_at} /></dd>
         <dt>Processing</dt>
-        <dd><StateBadge state={PROCESSING_TONE[state.status]} label={state.status.replaceAll('_', ' ')} />
+        <dd><StateBadge state={PROCESSING_TONE[state.status]} label={processingText(state.status)} />
           <span className="muted small"> · {state.processor_version}</span></dd>
       </dl>
       <Progress state={state} />
       {state.status === 'failed' && lastFailure && (  // why it failed, without expanding the history (D3, 2026-10-12)
         <div className="notice notice-error" role="alert">
-          Attempt #{lastFailure.attempt} failed: <strong>{lastFailure.error?.code}</strong>: {lastFailure.error?.message}
+          <strong>StratAI could not read this file.</strong> {lastFailure.error?.code === 'wrong_season'
+            ? `It looks like the manual of another season, not ${manual.season}. ` : ''}<span className="small">(Attempt {lastFailure.attempt}, {lastFailure.error?.code}: {lastFailure.error?.message})</span>
         </div>
       )}
       <div className="actions">
@@ -125,15 +139,15 @@ function ProcessingPanel({ manual, state, onChange }: { manual: Manual; state: P
       <SuccessNotice message={action.message} />
       {report && (
         <>
-          <h3>Report</h3>
+          <h3>What StratAI found</h3>
           <dl className="facts">
-            <dt>Identity</dt>
+            <dt>Season check</dt>
             <dd>{report.identity.decision} — {report.identity.reason}
               {report.identity.revision && <> · revision {report.identity.revision}</>}
               {report.identity.date && <> · {report.identity.date}</>}</dd>
             <dt>Pages</dt><dd>{report.page_count} ({report.text_pages} with text)</dd>
             <dt>Sections / suggestions</dt><dd>{report.sections} / {report.suggestions}</dd>
-            <dt>Extraction sha256</dt><dd><Sha value={report.extraction_sha256} /></dd>
+            <dt>Fingerprint of the text (sha256)</dt><dd><Sha value={report.extraction_sha256} /></dd>
           </dl>
           <p className="notice notice-info small">{report.note}</p>
           {report.warnings.length > 0 && (
@@ -150,7 +164,7 @@ function ProcessingPanel({ manual, state, onChange }: { manual: Manual; state: P
             {' '}manual only if you have checked the document itself.</p>
           <WriteGate>
             <label>Note (what you checked)<textarea value={note} onChange={(e) => setNote(e.target.value)}
-              aria-label="Resolution note" /></label>
+              aria-label="What you checked" /></label>
             <button type="button" disabled={action.busy || !note.trim()}
               onClick={() => void action.run(async () => {
                 await api.resolveIdentity(manual.id, { season: manual.season, resolved_by: actor, note })
@@ -209,9 +223,8 @@ function ExtractionView({ manual }: { manual: Manual }) {
       </div>
       {tab === 'suggestions' && (
         <>
-          <p className="notice notice-warn small">Machine-extracted and unverified. Each value comes with the page and
-            the exact text it was read from. Check it against the manual before entering it into the game spec or the
-            ruleset; nothing here is entered or approved automatically.</p>
+          <p className="notice notice-warn small">A computer read these from the PDF, so some may be wrong. Each one shows its page and the exact
+            words. Check it against the manual before you use it. Nothing here is filled in or approved for you.</p>
           <DataTable rows={data.suggestions as unknown as Record<string, unknown>[]}
             columns={['rule', 'target', 'value', 'page', 'snippet', 'status']}
             empty="No suggestions were found in this manual."
@@ -254,16 +267,15 @@ function ExtractionView({ manual }: { manual: Manual }) {
 function DependentFeatures({ season }: { season: number }) {
   const { data, error, loading } = useLoad(() => api.readiness(season), [season])
   if (loading || error || !data) return <LoadState loading={loading} error={error} />
-  const dependent = data.features.filter((f) => ['game_manual', 'game_analysis', 'season_ruleset', 'score_components']
+  const dependent = data.features.filter((f) => ['game_manual', 'season_ruleset', 'score_components']
     .includes(f.key))
   return (
     <>
-      <DataTable rows={dependent as unknown as Record<string, unknown>[]} columns={['name', 'available', 'reasons', 'requires_human']}
-        render={{ available: (r) => <StateBadge state={r.available ? 'approved' : 'missing'} label={r.available ? 'ready' : 'not yet'} />,
-          reasons: (r) => (r.reasons as string[]).join('; ') || '—', requires_human: (r) => (r.requires_human as string) ?? '—' }} />
+      <DataTable rows={dependent as unknown as Record<string, unknown>[]} columns={['needed for', 'ready', 'what is missing', 'what to do']}
+        render={{ 'needed for': (r) => NEEDED_FOR[r.key as string] ?? String(r.name), ready: (r) => <StateBadge state={r.available ? 'approved' : 'missing'} label={r.available ? 'ready' : 'not yet'} />,
+          'what is missing': (r) => (r.reasons as string[]).length ? <span title={(r.reasons as string[]).join('; ')}>{NOT_READY[r.key as string] ?? (r.reasons as string[]).join('; ')}</span> : '—', 'what to do': (r) => (r.requires_human as string)?.replace('ruleset', 'season rules') ?? '—' }} />
       <p className="small">
-        Next: <Link to="/game">enter the game spec</Link> · <Link to="/rulesets">draft the season ruleset</Link> ·{' '}
-        <Link to="/readiness">see every remaining task</Link>
+        Next: <Link to="/game">enter the game details</Link>, then <Link to="/rulesets">write the season rules</Link>.
       </p>
     </>
   )
@@ -273,10 +285,10 @@ function DependentFeatures({ season }: { season: number }) {
 function PipelineState({ document }: { document: SeasonDocument }) {
   return (
     <span className="small">
-      <StateBadge state={PROCESSING_TONE[document.processing_status] ?? 'draft'} label={document.processing_status.replace('_', ' ')} />{' '}
+      <StateBadge state={PROCESSING_TONE[document.processing_status] ?? 'draft'} label={processingText(document.processing_status)} />{' '}
       {document.structured
-        ? <><StateBadge state="computed" label={`structured: ${document.rules} rules`} /> <RevisionBadge status={document.revision_status} /></>
-        : <StateBadge state="draft" label="not structured" />}
+        ? <><StateBadge state="computed" label={`${document.rules} rules found`} /> <RevisionBadge status={document.revision_status} /></>
+        : <StateBadge state="draft" label="rules not read yet" />}
     </span>
   )
 }
@@ -285,9 +297,8 @@ function StorageNotice() {
   const { access } = useSession()
   const storage = access?.storage
   if (!storage || storage.persistence !== 'database' || storage.durable !== false) return null
-  return <p className="notice notice-error" role="alert">Durable storage for manual files is not available on this
-    server, so uploading, processing and verifying are refused until it is fixed (docs/DEPLOYMENT.md). Nothing already
-    stored is affected.</p>
+  return <p className="notice notice-error" role="alert">This server cannot keep manual files safely right now, so
+    uploading is turned off until that is fixed (docs/DEPLOYMENT.md). Files already saved are not affected.</p>
 }
 
 export function ManualsPage() {
@@ -316,21 +327,19 @@ export function ManualsPage() {
 
   return (
     <>
-      <Section title={`Game manual — ${season}`}>
+      <Section title={`${season} game manual`}>
         <ol className="steps">
           <li>Download the season's official game manual (PDF) from{' '}
             <a href="https://www.firstinspires.org/resource-library/frc/competition-manual-qa-system" target="_blank"
               rel="noreferrer">FIRST's game manual page</a>.</li>
-          <li>{accountWrites ? 'Sign in as an administrator: your account authorizes the upload and its name is '
-            + 'recorded.' : 'Enter your name and the write token at the top of the page (uploading is off without '
-            + 'them).'}</li>
+          <li>{accountWrites ? 'Sign in as an administrator. StratAI records who uploaded the file.'
+            : 'Enter your name and the access key at the top of the page. You cannot upload without them.'}</li>
           <li>Choose the PDF, type the game's name and press <strong>Upload and process</strong>.</li>
-          <li>Wait for processing to show “succeeded”, then use the extracted sections and page references below to
-            fill in the <Link to="/game">game spec</Link> and the <Link to="/rulesets">season ruleset</Link>.</li>
+          <li>Wait until it says “done”. Then use the pages and sections listed below to fill in
+            the <Link to="/game">game details</Link> and the <Link to="/rulesets">season rules</Link>.</li>
         </ol>
-        <p className="small muted">STRATAI keeps the original file unchanged. Processing reads the page text, the
-          season and revision, and builds a section index with suggestions; the suggestions are unverified, and
-          nothing is approved until a named reviewer approves the game spec and ruleset.</p>
+        <p className="small muted">StratAI keeps your file unchanged. It reads the text and suggests values, which can be
+          wrong. Nothing is used until a person checks and approves the game details and the season rules.</p>
         <StorageNotice />
         <Upload season={season} onUploaded={(m) => { setSelected(m.id); void manuals.reload() }} />
       </Section>
@@ -340,7 +349,7 @@ export function ManualsPage() {
         {manuals.data && manuals.data.length > 0 && (
           <div className="table-scroll">
             <table className="grid compact">
-              <thead><tr><th>#</th><th>File</th><th>Game</th><th>Version</th><th>Pipeline</th><th>sha256</th>
+              <thead><tr><th>#</th><th>File</th><th>Game</th><th>Version</th><th>Status</th><th>Fingerprint</th>
                 <th>Uploaded</th><th /></tr></thead>
               <tbody>
                 {manuals.data.map((m) => (
@@ -359,7 +368,7 @@ export function ManualsPage() {
         )}
       </Section>
       {current && (
-        <Section title={`Processing — manual #${current.id}`}>
+        <Section title={`Manual ${current.id}: reading the file`}>
           <ErrorNotice error={stateError} />
           {state && state.manual_id === current.id && (
             <ProcessingPanel manual={current} state={state} onChange={refresh} />
@@ -367,12 +376,12 @@ export function ManualsPage() {
         </Section>
       )}
       {current && state?.status === 'succeeded' && state.manual_id === current.id && (
-        <Section title="Extracted structure (review aid)">
+        <Section title="What StratAI read (check it yourself)">
           <ExtractionView manual={current} />
         </Section>
       )}
       {current && state?.status === 'succeeded' && state.manual_id === current.id && (
-        <Section title="Rules, scoring tables and checks (review aid)">
+        <Section title="Rules and scoring tables (check them yourself)">
           <StructurePanel manual={current} />
         </Section>
       )}
@@ -380,12 +389,12 @@ export function ManualsPage() {
         <ManualSearch season={season} />
       </Section>
       {documents.data && documents.data.documents.filter((d) => d.structured).length > 1 && (
-        <Section title="Compare revisions">
+        <Section title="Compare versions of the manual">
           <RevisionCompare key={`${season}-${documents.data.documents.map((d) => d.manual_id).join(',')}`}
             documents={documents.data.documents} />
         </Section>
       )}
-      <Section title="What this manual feeds">
+      <Section title="What still needs this manual">
         <DependentFeatures season={season} />
       </Section>
     </>

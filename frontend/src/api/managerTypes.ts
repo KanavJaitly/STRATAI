@@ -264,9 +264,12 @@ export interface TeamSeason {
   team: { team_number: number; name: string | null; city: string | null; state_province: string | null;
     country: string | null; rookie_year: number | null }
   season: number
-  events: { event_key: string; name: string; start_date: string | null; epa_total: string | null;
+  events: { event_key: string; name: string; start_date: string | null; end_date: string | null; epa_total: string | null;
     epa_auto: string | null; epa_teleop: string | null; epa_endgame: string | null; wins: number | null;
-    losses: number | null; ties: number | null; matches_played: number | null; metrics_computed: boolean }[]
+    losses: number | null; ties: number | null; matches_played: number | null; metrics_computed: boolean;
+    /** Counted from the stored matches; null before the first result (absent from an API older than 2026-12-29). */
+    results?: { played: number; wins: number; ties: number; losses: number; disqualified: number; no_winner: number;
+      average_score: number | null } | null }[]
 }
 
 /** The analysis endpoints are shown as returned: their own validation statuses and evidence are the point. */

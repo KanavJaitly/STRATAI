@@ -10,6 +10,7 @@
 // - the same strength operation at the team's earlier events this season, for the trend by event.
 // Nothing is computed here that the server did not serve, except counting wins and losses.
 
+import { epaSourceText } from '../dashboard/labels'
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -98,7 +99,7 @@ export function TeamProfileDrawer({ team, eventKey, asOf, asOfNote, info, boardS
           <button ref={close} type="button" className="button-secondary drawer-close" onClick={onClose}>Close</button>
         </div>
         <p className="small">Qualification rank: {info.rank !== null ? <strong>{info.rank}</strong>
-          : <Absent reason="not in the record's final ranks" />} · {info.standing}</p>
+          : <Absent reason="not known" />} · {info.standing}</p>
         <p className="small muted">{asOfNote}</p>
         <div className="small drawer-board-status">{boardStatus}</div>
 
@@ -107,19 +108,19 @@ export function TeamProfileDrawer({ team, eventKey, asOf, asOfNote, info, boardS
           <ul className="small">{info.why.map((line) => <li key={line}>{line}</li>)}</ul>
         </section>
         <section aria-labelledby={`${heading}-projection`}>
-          <h3 id={`${heading}-projection`}>Projected score with your alliance</h3>
+          <h3 id={`${heading}-projection`}>Estimated score with your alliance</h3>
           {info.projection}
         </section>
 
         <TeamNotebook eventKey={eventKey} team={team} level={3} />
-        <ResourceView resource={matches} what="match history">
+        <ResourceView resource={matches} what="Match history">
           {(data) => <MatchesPart data={data} team={team} heading={heading} />}
         </ResourceView>
-        <ResourceView resource={strength} what="strength view">
+        <ResourceView resource={strength} what="Team strength">
           {(data) => <StrengthPart data={data} heading={heading} />}
         </ResourceView>
         {strength.data && (
-          <ResourceView resource={season} what="earlier events this season">
+          <ResourceView resource={season} what="Earlier events this season">
             {(data) => <SeasonPart current={strength.data!} earlier={data} heading={heading} />}
           </ResourceView>
         )}
@@ -138,7 +139,7 @@ function MatchesPart({ data, team, heading }: { data: EventMatchesResponse; team
   return (
     <section aria-labelledby={`${heading}-matches`}>
       <h3 id={`${heading}-matches`}>Matches at this event</h3>
-      {r.mine.length === 0 ? <p className="empty small">No matches for this team before this moment.</p> : (
+      {r.mine.length === 0 ? <p className="empty small">No matches for this team yet.</p> : (
         <>
           <p className="small">Record: <strong>{r.wins}–{r.losses}–{r.ties}</strong> (won–lost–tied) in {r.played.length}
             {' '}played{r.disqualified > 0 ? ` · ${r.disqualified} disqualified` : ''}{r.noWinner > 0 ? ` · ${r.noWinner} without a recorded winner` : ''}
@@ -177,7 +178,7 @@ function ScoutingLine({ label, view }: { label: string; view: ScoutingView }) {
     <>
       <dt>{label}</dt>
       <dd>{view.score.value === null ? <>not enough scouting <Absent reason={view.score.absent_reason} /></>
-        : <><MeasureValue measure={view.score} digits={2} /> · agreement <MeasureValue measure={view.agreement} digits={2} />
+        : <><MeasureValue measure={view.score} digits={1} of="report" />{view.agreement.value !== null && `, ${Math.round(view.agreement.value * 100)}% agreement`}
           {' '}<ValidationBadge validation={{ status: view.validation_status }} compact /></>}</dd>
     </>
   )
@@ -192,14 +193,13 @@ function StrengthPart({ data, heading }: { data: TeamStrengthResponse; heading: 
     <>
       <section aria-labelledby={`${heading}-epa`}>
         <h3 id={`${heading}-epa`}>EPA</h3>
-        {withheld && <p className="small">EPA withheld: <Absent reason={epa.withheld_reason} /></p>}
+        {withheld && <p className="small">No EPA: <Absent reason={epa.withheld_reason} /></p>}
         <dl className="facts">
           <dt>Total</dt><dd><MeasureValue measure={epa.total} hideReason={withheld} /></dd>
           <dt>Auto</dt><dd><MeasureValue measure={epa.auto} hideReason={withheld} /></dd>
           <dt>Teleop</dt><dd><MeasureValue measure={epa.teleop} hideReason={withheld} /></dd>
           <dt>Endgame</dt><dd><MeasureValue measure={epa.endgame} hideReason={withheld} /></dd>
-          <dt>Source</dt><dd className="small">{[epa.epa_value_source, epa.source_event_key && `from ${epa.source_event_key}`,
-            epa.epa_source_state].filter(Boolean).join(' · ') || <Absent />}</dd>
+          <dt>From</dt><dd className="small">{epaSourceText(epa) || <Absent />}</dd>
         </dl>
         <EpaSourceNote epa={data.epa} />
       </section>
@@ -207,14 +207,13 @@ function StrengthPart({ data, heading }: { data: TeamStrengthResponse; heading: 
         <h3 id={`${heading}-scoring`}>Scoring at this event</h3>
         <dl className="facts">
           <dt>Average score</dt><dd><MeasureValue measure={s.average_score} /></dd>
-          <dt>Spread (SD)</dt><dd><MeasureValue measure={s.score_stddev} /></dd>
-          <dt>Consistency</dt><dd><MeasureValue measure={s.consistency_rating} /></dd>
-          <dt>Reliability (estimate)</dt><dd><MeasureValue measure={s.reliability_score} /></dd>
-          <dt>Matches considered</dt><dd>{s.matches_considered}</dd>
+          <dt>Usual swing up or down</dt><dd><MeasureValue measure={s.score_stddev} unit="points" bare /></dd>
+          <dt>Consistency (0–100)</dt><dd><MeasureValue measure={s.consistency_rating} bare /></dd>
+          <dt>Reliability (0–100)</dt><dd><MeasureValue measure={s.reliability_score} bare /></dd>
+          <dt>Matches scheduled so far</dt><dd>{s.matches_considered}</dd>
         </dl>
-        <p className="small muted">Phase 3 measures from the alliance&apos;s score in each match. Consistency is
-          100 × (1 − SD / average); reliability is the share of scheduled matches with a recorded result. Neither is
-          shown for fewer matches than Phase 3 needs; neither is ever filled in.</p>
+        <p className="small muted">Scores are the whole alliance&apos;s. Consistency is higher when scores change less from match
+          to match. Reliability is the share of its scheduled matches that have a result; it does not count breakdowns.</p>
       </section>
       <section aria-labelledby={`${heading}-scouting`}>
         <h3 id={`${heading}-scouting`}>Defense and feeding</h3>
@@ -222,9 +221,9 @@ function StrengthPart({ data, heading }: { data: TeamStrengthResponse; heading: 
           <ScoutingLine label="Defense" view={view.defense} />
           <ScoutingLine label="Feeding" view={view.feeding} />
         </dl>
-        <p className="small muted">Measured only from scouting observations, never inferred from scoring.</p>
+        <p className="small muted">Only from scouting reports, never guessed from scores.</p>
       </section>
-      <p className="small muted">Strength view as of <When value={view.as_of} />.</p>
+      <p className="small muted">Using results up to <When value={view.as_of} />.</p>
     </>
   )
 }
@@ -237,7 +236,7 @@ function SeasonPart({ current, earlier, heading }: { current: TeamStrengthRespon
   return (
     <section aria-labelledby={`${heading}-season`}>
       <h3 id={`${heading}-season`}>This season, by event</h3>
-      {views.length < 2 ? <p className="small muted">No earlier event this season before this moment.</p> : (
+      {views.length < 2 ? <p className="small muted">No earlier event this season.</p> : (
         <BarChart title="Average alliance score by event" unit="points" points={points} height={180} />
       )}
     </section>

@@ -1,5 +1,6 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 
+import { explorer } from '../../api/client'
 import { dashboardApi } from '../../api/dashboard'
 import type { EventMatchesResponse, ScoutingView, TeamMetricsResponse, TeamStrengthView, Validation } from '../../api/generated'
 import { DataFreshness } from '../../components/DataFreshness'
@@ -10,11 +11,13 @@ import { AsOfControl } from '../asOf'
 import { MatchVideo } from '../MatchVideo'
 import { BarChart, type ChartPoint } from '../charts'
 import { teamResults } from '../teamResults'
+import { TeamSeasonView } from '../TeamSeason'
 import { AllianceTeams, PageHeader } from '../common'
 import { Absent, EpaSourceNote, MeasureValue, ResourceView, ValidationBadge, When } from '../display'
 import { useAsOf } from '../asOfParams'
 import { ResultCell } from '../common'
-import { formatNumber } from '../labels'
+import { epaSourceText, formatNumber } from '../labels'
+import { useEventName } from '../../workspace/events'
 import { FROM_LIVE_DRAFT, liveDraftPath, matchLabel, matchPath, seasonOf } from '../routing'
 
 export function TeamPage() {
@@ -27,7 +30,10 @@ export function TeamPage() {
   const metrics = useResource((s) => dashboardApi.teamMetrics(team, eventKey, s), `metrics:${team}:${eventKey}`, valid)
   const matches = useResource((s) => dashboardApi.eventMatches(eventKey, asOf, s), `matches:${eventKey}:${asOf}`, valid)
   const season = seasonOf(eventKey)
+  // Where the team stands now, so not shown for a past moment.
+  const teamSeason = useResource(() => explorer.teamSeason(team, season ?? 0), `season:${team}:${season}`, valid && season !== null && !asOf)
   const ours = useOurTeam()
+  const eventName = useEventName(valid ? eventKey : '')
   const back = <BackToLiveDraft />
 
   if (!valid) return <>{back}<PageHeader title="Team not found" subtitle={`“${params.team}” is not a team number.`} /></>
@@ -36,22 +42,27 @@ export function TeamPage() {
       {back}
       <PageHeader title={`Team ${team}`}
         crumbs={[{ to: season ? `/?season=${season}` : '/', label: season ? `${season} events` : 'Events' },
-          { to: `/events/${encodeURIComponent(eventKey)}`, label: eventKey }]}
-        subtitle={<>{team === ours && <span className="ours-tag">Our team</span>}At <Link to={`/events/${encodeURIComponent(eventKey)}`}><code>{eventKey}</code></Link></>} />
+          { to: `/events/${encodeURIComponent(eventKey)}`, label: eventName }]}
+        subtitle={<>{team === ours && <span className="ours-tag">Our team</span>}At <Link to={`/events/${encodeURIComponent(eventKey)}`}>{eventName}</Link></>} />
       <DataFreshness eventKey={eventKey} onChanged={() => {
         metrics.refresh()
-        if (!asOf) { strength.refresh(); matches.refresh() }
+        if (!asOf) { strength.refresh(); matches.refresh(); teamSeason.refresh() }
       }} />
-      <AsOfControl defaultNote="Default: now. The strength view and match history use only data available before the moment." />
-      <ResourceView resource={strength} what="strength view">
+      <AsOfControl defaultNote="Leave empty to see everything up to now." />
+      <ResourceView resource={strength} what="Team strength">
         {(data) => <><StrengthView view={data.strength} /><EpaSourceNote epa={data.epa} /></>}
       </ResourceView>
       {!asOf && <TeamNotebook eventKey={eventKey} team={team} />}
       {!asOf && <MatchVideo eventKey={eventKey} team={team} />}
-      <ResourceView resource={matches} what="match history">
+      <ResourceView resource={matches} what="Match history">
         {(data) => <HistoryView data={data} team={team} />}
       </ResourceView>
-      <ResourceView resource={metrics} what="stored metrics">
+      {!asOf && season !== null && (
+        <ResourceView resource={teamSeason} what="Events this season">
+          {(data) => <TeamSeasonView data={data} eventKey={eventKey} />}
+        </ResourceView>
+      )}
+      <ResourceView resource={metrics} what="Whole-event numbers">
         {(data) => <StoredMetricsView data={data} />}
       </ResourceView>
     </>
@@ -77,8 +88,8 @@ function ScoutingRow({ label, view }: { label: string; view: ScoutingView }) {
   return (
     <tr>
       <th scope="row">{label}</th>
-      <td><MeasureValue measure={view.score} digits={2} /></td>
-      <td><MeasureValue measure={view.agreement} digits={2} /></td>
+      <td><MeasureValue measure={view.score} digits={1} of="report" /></td>
+      <td>{view.score.value === null ? <Absent /> : view.agreement.value === null ? <Absent reason={view.agreement.absent_reason} /> : `${Math.round(view.agreement.value * 100)}%`}</td>
       <td><ValidationBadge validation={{ status: view.validation_status }} compact /></td>
     </tr>
   )
@@ -96,8 +107,7 @@ export function StrengthView({ view, compact = false, level = 2 }: { view: TeamS
   // When every EPA part is absent for one reason, the reason is stated once instead of in each cell.
   const sharedEpaReason = epaParts.every((m) => m.value === null && m.absent_reason === epa.total.absent_reason)
     && !epa.withheld_reason ? epa.total.absent_reason : null
-  const source = [epa.epa_value_source, epa.source_event_key && `from ${epa.source_event_key}`, epa.epa_source_state]
-    .filter(Boolean).join(' · ')
+  const source = epaSourceText(epa)
   const autoPoints: ChartPoint[] = view.auto_points.season_by_event.map((e) => ({
     label: e.event_key, value: e.average_auto_points.value, note: e.average_auto_points.absent_reason,
   }))
@@ -105,50 +115,52 @@ export function StrengthView({ view, compact = false, level = 2 }: { view: TeamS
     <section className="card" aria-labelledby={`strength-${view.team_number}`}>
       <div className="card-head">
         <Title id={`strength-${view.team_number}`}>{compact ? `Team ${view.team_number}` : 'Strength'}</Title>
-        <span className="small muted">as of <When value={view.as_of} /></span>
+        <span className="small muted">using results up to <When value={view.as_of} /></span>
       </div>
       <Part>EPA</Part>
-      <p className="small">Label: <ValidationBadge validation={{ status: epa.validation_status ?? 'descriptive' }} compact /></p>
-      {epa.withheld_reason && <p className="small">EPA withheld: <Absent reason={epa.withheld_reason} /></p>}
-      {sharedEpaReason && <p className="small">No EPA parts: <Absent reason={sharedEpaReason} /></p>}
+      <p className="small"><ValidationBadge validation={{ status: epa.validation_status ?? 'descriptive' }} compact /></p>
+      {epa.withheld_reason && <p className="small">No EPA: <Absent reason={epa.withheld_reason} /></p>}
+      {sharedEpaReason && <p className="small">No EPA: <Absent reason={sharedEpaReason} /></p>}
       <dl className="facts">
         <dt>Total</dt><dd><MeasureValue measure={epa.total} hideReason={!!sharedEpaReason || !!epa.withheld_reason} /></dd>
         <dt>Auto</dt><dd><MeasureValue measure={epa.auto} hideReason={!!sharedEpaReason || !!epa.withheld_reason} /></dd>
         <dt>Teleop</dt><dd><MeasureValue measure={epa.teleop} hideReason={!!sharedEpaReason || !!epa.withheld_reason} /></dd>
         <dt>Endgame</dt><dd><MeasureValue measure={epa.endgame} hideReason={!!sharedEpaReason || !!epa.withheld_reason} /></dd>
-        <dt>Source</dt><dd className="small">{source || <Absent />}</dd>
+        <dt>From</dt><dd className="small">{source || <Absent />}</dd>
       </dl>
-      <p className="small muted">EPA components are each team's expected point contribution by phase, from the last event it
-        finished before the moment above, other than this one. If this event is over, that can be a later event: choose a
-        moment during this event to see what was known then.</p>
+      <p className="small muted">EPA is how many points this robot usually adds to its alliance in a match. It comes from the
+        last event the team finished, not from this one. For an old event that can be a later one: use “Look back to” above to
+        see what was known then.</p>
       <Part>Scoring at this event</Part>
-      <p className="small">Label: <ValidationBadge validation={{ status: s.validation_status ?? 'descriptive' }} compact /></p>
+      <p className="small"><ValidationBadge validation={{ status: s.validation_status ?? 'descriptive' }} compact /></p>
       <dl className="facts">
         <dt>Average score</dt><dd><MeasureValue measure={s.average_score} /></dd>
-        <dt>Score SD</dt><dd><MeasureValue measure={s.score_stddev} /></dd>
-        <dt>Consistency</dt><dd><MeasureValue measure={s.consistency_rating} /></dd>
-        <dt>Reliability (estimate)</dt><dd><MeasureValue measure={s.reliability_score} /></dd>
-        <dt>Good / average / bad days</dt><dd>
-          <MeasureValue measure={s.good_day_count} digits={0} /> / <MeasureValue measure={s.average_day_count} digits={0} /> / <MeasureValue measure={s.bad_day_count} digits={0} /></dd>
-        <dt>Matches considered</dt><dd>{s.matches_considered}</dd>
-        <dt>Auto points (this event)</dt><dd><MeasureValue measure={view.auto_points.this_event} /></dd>
+        <dt>Usual swing up or down</dt><dd><MeasureValue measure={s.score_stddev} unit="points" bare /></dd>
+        <dt>Consistency (0–100)</dt><dd><MeasureValue measure={s.consistency_rating} bare /></dd>
+        <dt>Reliability (0–100)</dt><dd><MeasureValue measure={s.reliability_score} bare /></dd>
+        <dt>Good / average / bad matches</dt><dd>
+          {s.good_day_count.value === null ? <Absent reason={s.good_day_count.absent_reason} />
+            : <><MeasureValue measure={s.good_day_count} digits={0} bare /> / <MeasureValue measure={s.average_day_count} digits={0} bare /> / <MeasureValue measure={s.bad_day_count} digits={0} bare /></>}</dd>
+        <dt>Matches scheduled so far</dt><dd>{s.matches_considered}</dd>
+        <dt>Alliance auto points</dt><dd><MeasureValue measure={view.auto_points.this_event} /></dd>
       </dl>
-      <p className="small muted">Scores are the alliance's score in each match the team played. Reliability is an
-        estimate (the share of scheduled matches with a recorded result, not a robot-failure measure).</p>
+      <p className="small muted">Scores are the whole alliance&apos;s, not this robot&apos;s alone. Consistency is higher when
+        scores change less from match to match. Reliability is the share of its scheduled matches that have a result; it does
+        not count breakdowns.</p>
       <Part>Defense and feeding</Part>
       <div className="table-scroll">
         <table className="grid compact">
           <caption className="visually-hidden">Defense and feeding ratings for team {view.team_number}</caption>
-          <thead><tr><th scope="col">Measure</th><th scope="col">Score (0–5)</th><th scope="col">Scout agreement</th><th scope="col">Status</th></tr></thead>
+          <thead><tr><th scope="col">Skill</th><th scope="col">Rating (0–5)</th><th scope="col">Ratings agree</th><th scope="col">Good to know</th></tr></thead>
           <tbody>
             <ScoutingRow label="Defense" view={view.defense} />
             <ScoutingRow label="Feeding" view={view.feeding} />
           </tbody>
         </table>
       </div>
-      <p className="small muted">Measured only from scouting observations, never inferred from scoring.</p>
+      <p className="small muted">Only from scouting reports, never guessed from scores.</p>
       {!compact && autoPoints.length > 0 && (
-        <BarChart title="Average auto points by event this season" unit="points" points={autoPoints} />
+        <BarChart title="Average alliance auto points at each event this season" unit="points" points={autoPoints} />
       )}
     </section>
   )
@@ -161,19 +173,19 @@ function HistoryView({ data, team }: { data: EventMatchesResponse; team: number 
   return (
     <section className="card" aria-labelledby="history-heading">
       <div className="card-head">
-        <h2 id="history-heading">Performance history at this event</h2>
+        <h2 id="history-heading">Matches at this event</h2>
         <ValidationBadge validation={data.validation} compact />
       </div>
-      {mine.length === 0 ? <p className="empty">No matches for this team at this moment.</p> : (
+      {mine.length === 0 ? <p className="empty">No matches for this team yet.</p> : (
         <>
           <p>{played.length} played: {wins} won, {ties} tied, {losses} lost
             {disqualified > 0 && <span className="muted"> · {disqualified} disqualified (not counted as won or lost)</span>}
             {noWinner > 0 && <span className="muted"> · {noWinner} without a recorded winner</span>}
-            {mine.length > played.length && <span className="muted"> · {mine.length - played.length} without a result at this moment</span>}.</p>
+            {mine.length > played.length && <span className="muted"> · {mine.length - played.length} without a result yet</span>}.</p>
           {surrogate > 0 && <p className="small muted">{surrogate === 1 ? 'One of these was' : `${surrogate} of these were`} played
             as a surrogate, which does not count for this team's ranking.</p>}
-          {untimed > 0 && <p className="small">{untimed} match{untimed === 1 ? ' has' : 'es have'} no scheduled time on
-            record, so {untimed === 1 ? 'it is' : 'they are'} left out of Strength and this history. The stored metrics below
+          {untimed > 0 && <p className="small">{untimed} match{untimed === 1 ? ' has' : 'es have'} no scheduled time, so
+            {untimed === 1 ? ' it is' : ' they are'} left out here and in Strength. The whole-event numbers below
             include {untimed === 1 ? 'it' : 'them'} once played.</p>}
           <BarChart title="Alliance score in each match" unit="points" points={points} digits={0} />
           <div className="table-scroll">
@@ -204,6 +216,10 @@ function v(value: number | null | undefined, digits = 1) {
   return value === null || value === undefined ? <Absent /> : formatNumber(value, digits)
 }
 
+function percent(value: number | null | undefined) {
+  return value === null || value === undefined ? <Absent /> : `${Math.round(value * 100)}%`
+}
+
 function StoredLabel({ validation }: { validation: Validation }) {
   return <ValidationBadge validation={validation} />
 }
@@ -214,33 +230,33 @@ function StoredMetricsView({ data }: { data: TeamMetricsResponse }) {
   return (
     <section className="card" aria-labelledby="metrics-heading">
       <div className="card-head">
-        <h2 id="metrics-heading">Stored metrics</h2>
-        <span className="small muted">computed <When value={data.computed_at} /></span>
+        <h2 id="metrics-heading">Whole-event numbers</h2>
+        <span className="small muted">worked out <When value={data.computed_at} /></span>
       </div>
-      <p className="small muted">The latest computed snapshot for the whole event, including matches after any moment chosen above.</p>
+      <p className="small muted">Every match at this event, even ones after a time chosen above.</p>
       <h3>Scoring</h3>
       <StoredLabel validation={data.validation.scoring} />
       <dl className="facts">
-        <dt>Matches used / scheduled</dt><dd>{s.matches_used} / {s.matches_scheduled}</dd>
+        <dt>Matches played / scheduled</dt><dd>{s.matches_used} / {s.matches_scheduled}</dd>
         <dt>Average score</dt><dd>{v(s.average_score)}</dd>
-        <dt>Score SD</dt><dd>{v(s.score_stddev)}</dd>
-        <dt>Consistency</dt><dd>{v(s.consistency_rating)}</dd>
-        <dt>Reliability (estimate)</dt><dd>{v(s.reliability_score)}</dd>
-        <dt>Good / average / bad days</dt><dd>{v(s.good_day_count, 0)} / {v(s.average_day_count, 0)} / {v(s.bad_day_count, 0)}</dd>
+        <dt>Usual swing up or down</dt><dd>{v(s.score_stddev)}</dd>
+        <dt>Consistency (0–100)</dt><dd>{v(s.consistency_rating)}</dd>
+        <dt>Reliability (0–100)</dt><dd>{v(s.reliability_score)}</dd>
+        <dt>Good / average / bad matches</dt><dd>{v(s.good_day_count, 0)} / {v(s.average_day_count, 0)} / {v(s.bad_day_count, 0)}</dd>
       </dl>
       <h3>Defense</h3>
       <StoredLabel validation={data.validation.defense} />
       <dl className="facts">
-        <dt>Score</dt><dd>{df.defense_insufficient_data ? <Absent reason="insufficient data" /> : v(df.defense_score, 2)}</dd>
-        <dt>Observations</dt><dd>{df.defense_observation_count}</dd>
-        <dt>Agreement</dt><dd>{v(df.defense_agreement, 2)}</dd>
+        <dt>Rating (0–5)</dt><dd>{df.defense_insufficient_data ? <Absent reason="insufficient_data" /> : v(df.defense_score, 2)}</dd>
+        <dt>Scouting reports</dt><dd>{df.defense_observation_count}</dd>
+        <dt>Ratings agree</dt><dd>{percent(df.defense_agreement)}</dd>
       </dl>
       <h3>Feeding</h3>
       <StoredLabel validation={data.validation.feeding} />
       <dl className="facts">
-        <dt>Score</dt><dd>{df.feeding_insufficient_data ? <Absent reason="insufficient data" /> : v(df.feeding_score, 2)}</dd>
-        <dt>Observations</dt><dd>{df.feeding_observation_count}</dd>
-        <dt>Agreement</dt><dd>{v(df.feeding_agreement, 2)}</dd>
+        <dt>Rating (0–5)</dt><dd>{df.feeding_insufficient_data ? <Absent reason="insufficient_data" /> : v(df.feeding_score, 2)}</dd>
+        <dt>Scouting reports</dt><dd>{df.feeding_observation_count}</dd>
+        <dt>Ratings agree</dt><dd>{percent(df.feeding_agreement)}</dd>
       </dl>
     </section>
   )

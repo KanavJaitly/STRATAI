@@ -38,13 +38,13 @@ export function DriveTeamDashboardPage() {
   const eventName = useEventName(eventKey)
   const event = encodeURIComponent(eventKey)
   const tools = [
-    { permission: 'event_analysis', title: 'Event analysis', text: 'Rankings, contenders and the event overview.',
+    { permission: 'event_analysis', title: 'Rankings', text: 'Predicted rankings and the strongest teams.',
       to: `/events/${event}` },
-    { permission: 'match_predictions', title: 'Match predictions', text: 'Win probability for every match.',
+    { permission: 'match_predictions', title: 'Match predictions', text: 'Each alliance’s chance to win every match.',
       to: `/events/${event}?tab=matches` },
     { permission: 'team_analytics', title: 'Team comparisons', text: 'Compare the teams at this event.',
       to: `/events/${event}?tab=teams` },
-    { permission: 'qualification_forecast', title: 'Qualification forecast', text: 'Projected final rankings.',
+    { permission: 'qualification_forecast', title: 'Forecast', text: 'How many matches each team should win.',
       to: `/events/${event}?tab=forecast` },
     { permission: 'alliance_selection', title: 'Live alliance selection',
       text: 'Record each pick as it happens; your picks update after every one.',
@@ -149,7 +149,7 @@ function NextMatchNumbers({ matchKey, side, news }: { matchKey: string; side: 'r
                 <span>{roleText(r)}</span></li>
             ))}
           </ol>
-          <p className="small">AI recommendation · odds <OddsView odds={plan.data.recommended.odds} /></p>
+          <p className="small">AI recommendation. Odds of winning: <OddsView odds={plan.data.recommended.odds} /></p>
         </div>
       )}
       {plan.error == null && plan.data && !plan.data.recommended && plan.data.unavailable_reasons.length > 0 && (
@@ -166,7 +166,7 @@ export function ScoutingSummaryCard({ eventKey }: { eventKey: string }) {
     <section className="card">
       <h2>Your team&apos;s scouting at {eventName}</h2>
       <p className="muted small">Only your own scouts&apos; reports, private to your team. Defense and feeding come only from
-        what scouts recorded (median, 0–5); below two ratings a value is shown as insufficient, never estimated.</p>
+        what scouts recorded, from 0 to 5. A number appears once a team has at least two ratings.</p>
       <LoadState loading={summary.loading} error={summary.error} />
       {summary.data && (summary.data.teams.length === 0 ? <p className="muted">No reports yet for this event.</p> : (
         <div className="table-scroll">

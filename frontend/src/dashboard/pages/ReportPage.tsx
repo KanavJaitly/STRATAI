@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { dashboardApi, type Side } from '../../api/dashboard'
-import type { AssessmentOut, NotProduced, PreMatchReportResponse, PreMatchTeam, RobotPlan, StrategySide } from '../../api/generated'
+import type { AssessmentOut, PreMatchReportResponse, PreMatchTeam, RobotPlan, StrategySide } from '../../api/generated'
 import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { AllianceTeams } from '../common'
@@ -12,13 +12,14 @@ import { StrategyTable } from '../strategy'
 import { SynergyView } from '../synergy'
 import { StrengthView } from './TeamPage'
 import { useAsOf } from '../asOfParams'
-import { reasonText, strategyUnavailable } from '../labels'
+import { comparisonText, reasonText, selectionText, strategyUnavailable } from '../labels'
+import { useEventName } from '../../workspace/events'
 import { eventOfMatch, matchPath } from '../routing'
 
 /**
  * P8-M6: the shareable pre-match report (GET /matches/{m}/pre-match-report). Everything comes from that one response,
- * taken at one moment. The six items no engine produces are explicit absences with their meaning (P7-Q12, P8-Q6):
- * nothing is derived, guessed or written here. The URL (match, `as_of`, our alliance) reproduces the report exactly.
+ * taken at one moment. The items no engine produces are named in one line at the end (P7-Q12, P8-Q6): nothing is
+ * derived, guessed or written here. The URL (match, `as_of`, our alliance) reproduces the report exactly.
  */
 export function ReportPage() {
   const matchKey = useParams().matchKey ?? ''
@@ -31,7 +32,7 @@ export function ReportPage() {
   return (
     <article className="report">
       <DataFreshness eventKey={eventOfMatch(matchKey)} />
-      <ResourceView resource={report} what="pre-match report" loadingText="Assembling the pre-match report (a few seconds)…">
+      <ResourceView resource={report} what="Pre-match report" loadingText="Putting the pre-match report together (a few seconds)…">
         {(data) => <Report data={data} ours={ours} setOurs={setOurs} asOf={asOf} />}
       </ResourceView>
     </article>
@@ -54,18 +55,8 @@ function ShareBar() {
       <button type="button" className="secondary" onClick={() => void copy()}>Copy link</button>
       <button type="button" className="secondary" onClick={() => window.print()}>Print</button>
       <span role="status" className="small muted">
-        {copied === 'ok' ? 'Link copied.' : copied === 'failed' ? <>Copy this link: <code>{url}</code></> : 'The link reproduces this report, at this moment.'}
+        {copied === 'ok' ? 'Link copied.' : copied === 'failed' ? <>Copy this link: <code>{url}</code></> : 'The link opens this same report.'}
       </span>
-    </div>
-  )
-}
-
-function NotProducedItem({ title, item }: { title: string; item: NotProduced }) {
-  return (
-    <div className="not-produced">
-      <h4>{title}</h4>
-      <p><span className="badge badge-old">not produced by any engine</span></p>
-      <p className="small muted">{item.semantics}</p>
     </div>
   )
 }
@@ -96,8 +87,17 @@ function useOpenDetailsForPrint() {
 /** The strategy the report shows for one side: the engine's recommendation, else its baseline. */
 function planFor(side: StrategySide | undefined): { plan: AssessmentOut | null; label: string } {
   if (side?.recommended) return { plan: side.recommended, label: 'AI recommendation' }
-  if (side?.baseline) return { plan: side.baseline, label: 'baseline' }
+  if (side?.baseline) return { plan: side.baseline, label: 'basic plan' }
   return { plan: null, label: '' }
+}
+
+/** "Qual 12" from a match key and its level; playoff keys (sf3m1) read "Semifinal 3-1"; anything else stays as it is. */
+function matchName(matchKey: string, level: string | null): string {
+  const part = matchKey.split('_')[1] ?? matchKey
+  const qual = /^qm(\d+)$/.exec(part)
+  const playoff = /^[a-z]+(\d+)m(\d+)$/.exec(part)
+  if (qual) return `Qual ${qual[1]}`
+  return playoff && level ? `${level.charAt(0).toUpperCase()}${level.slice(1)} ${playoff[1]}-${playoff[2]}` : part
 }
 
 function roleOf(robot: RobotPlan | undefined): string {
@@ -105,11 +105,10 @@ function roleOf(robot: RobotPlan | undefined): string {
   const role = robot.role ?? 'scoring'
   if (role === 'defense') return `Defense on ${robot.defense_target}`
   if (role === 'feeding') return `Feeding ${robot.feed_target}`
-  return `Scoring (${(robot.components ?? ['auto', 'teleop', 'endgame']).join(', ') || 'none'})`
+  return `Scoring (${(robot.components ?? ['auto', 'teleop', 'endgame']).join(', ') || 'nothing'})`
 }
 
-function AllianceSection({ data, side, title, perRobotItem, allianceItems }: { data: PreMatchReportResponse; side: Side;
-  title: string; perRobotItem: { title: string; item: NotProduced }; allianceItems: { title: string; item: NotProduced }[] }) {
+function AllianceSection({ data, side, title }: { data: PreMatchReportResponse; side: Side; title: string }) {
   const teams = data.teams.filter((t) => t.alliance === side)
   const strategySide = data.strategy.sides.find((s) => s.side === side)
   const { plan, label } = planFor(strategySide)
@@ -126,8 +125,8 @@ function AllianceSection({ data, side, title, perRobotItem, allianceItems }: { d
       <h2 id={`report-${side}`}>{title} <AllianceTeams teams={teams.map((t) => t.team_number)} eventKey={data.event_key} tone={side} /></h2>
       <div className="table-scroll">
         <table className="grid compact">
-          <caption className="visually-hidden">{title}: role and expected contribution per robot</caption>
-          <thead><tr><th scope="col">Robot</th><th scope="col">Role{label ? ` (${label})` : ''}</th>
+          <caption className="visually-hidden">{title}: what each robot does and the points it usually adds</caption>
+          <thead><tr><th scope="col">Robot</th><th scope="col">Job{label ? ` (${label})` : ''}</th>
             <th scope="col">EPA total</th><th scope="col">Auto</th><th scope="col">Teleop</th><th scope="col">Endgame</th></tr></thead>
           <tbody>
             {teams.map((t: PreMatchTeam) => (
@@ -146,21 +145,16 @@ function AllianceSection({ data, side, title, perRobotItem, allianceItems }: { d
       {sharedEpaReason && <p className="small">No EPA for these robots: <Absent reason={sharedEpaReason} /></p>}
       {lastGame.length > 0 && <p className="small">EPA for {lastGame.map((t) => `${t.team_number} (${t.strength.epa.source_event_key})`).join(', ')} is
         from an earlier season’s game, so its auto, teleop and endgame points do not describe this game.</p>}
-      {!plan && <p className="small">No roles: <Absent reason={data.strategy.absent_code ?? 'no strategy'} /></p>}
-      <p className="small muted">Expected scoring contribution: each robot's EPA by phase (points), with its n; strategy roles are the
-        strategy model's; its odds carry their served validation status.</p>
-      {plan && strategySide && <p className="small">Odds for this alliance under its {label}: <OddsView odds={plan.odds} /></p>}
-      {strategySide && strategySide.unavailable_reasons.length > 0 && (
+      {!plan && <p className="small">No jobs: <Absent reason={data.strategy.absent_code ?? 'no strategy'} /></p>}
+      <p className="small muted">EPA is how many points each robot usually adds, in total and in each part of the match. The jobs
+        come from the AI strategy tool.</p>
+      {plan && strategySide && <p className="small">Odds for this alliance with the {label}: <OddsView odds={plan.odds} /></p>}
+      {!plan && strategySide && strategySide.unavailable_reasons.length > 0 && (
         <p className="small muted">No strategy odds: {strategyUnavailable(strategySide.unavailable_reasons).join(' ')}</p>
       )}
-      <h3>Synergy</h3>
+      <h3>How well they fit together</h3>
       {synergy?.score ? <SynergyView data={synergy.score} status={synergy.validation.status} />
         : <AbsentPart code={synergy?.absent_code ?? null} reason={synergy?.absent_reason ?? null} />}
-      <h3>Not produced by any engine</h3>
-      <div className="not-produced-grid">
-        <NotProducedItem title={perRobotItem.title} item={perRobotItem.item} />
-        {allianceItems.map((i) => <NotProducedItem key={i.title} title={i.title} item={i.item} />)}
-      </div>
     </section>
   )
 }
@@ -169,17 +163,17 @@ function Report({ data, ours, setOurs, asOf }: { data: PreMatchReportResponse; o
   asOf: string | null }) {
   const theirs: Side = ours === 'red' ? 'blue' : 'red'
   const eventKey = data.event_key ?? eventOfMatch(data.match_key)
-  const np = data.not_produced
   const win = data.win_probability
+  const eventName = useEventName(eventKey)
   useOpenDetailsForPrint()
   return (
     <>
       <header className="report-header">
-        <p className="small muted no-print"><Link to={`/events/${encodeURIComponent(eventKey)}`}>{eventKey}</Link> ·{' '}
-          <Link to={matchPath(data.match_key)}>match strategy</Link></p>
-        <h1>Pre-match report · {data.match_key}</h1>
-        <p>Scheduled <When value={data.scheduled_time} /> · {data.competition_level ?? 'level unknown'} · taken at <When value={data.as_of} /> (
-          {data.as_of_source === 'scheduled_time' ? 'the scheduled time' : data.as_of_source === 'requested' ? 'the requested moment' : 'now: the match is still ahead'})</p>
+        <p className="small muted no-print"><Link to={`/events/${encodeURIComponent(eventKey)}`}>{eventName}</Link> ·{' '}
+          <Link to={matchPath(data.match_key)}>match page</Link></p>
+        <h1>Pre-match report · {matchName(data.match_key, data.competition_level)}</h1>
+        <p>Scheduled <When value={data.scheduled_time} /> · {data.competition_level ?? 'kind of match not known'} · using results up to <When value={data.as_of} />{' '}
+          ({data.as_of_source === 'scheduled_time' ? 'when the match was due to start' : data.as_of_source === 'requested' ? 'the time you chose' : 'now, because the match is still ahead'})</p>
         <p><AllianceTeams teams={data.red_team_numbers} eventKey={eventKey} tone="red" /> <span className="muted">vs</span>{' '}
           <AllianceTeams teams={data.blue_team_numbers} eventKey={eventKey} tone="blue" /></p>
         <fieldset className="side-choice no-print">
@@ -194,42 +188,31 @@ function Report({ data, ours, setOurs, asOf }: { data: PreMatchReportResponse; o
         </fieldset>
         <ShareBar />
       </header>
-      <AllianceSection data={data} side={ours} title="Our alliance"
-        perRobotItem={{ title: 'Strengths and weaknesses per robot', item: np.strengths_and_weaknesses }} allianceItems={[]} />
-      <AllianceSection data={data} side={theirs} title="Opposing alliance"
-        perRobotItem={{ title: 'Defensive threats', item: np.defensive_threats }}
-        allianceItems={[{ title: 'Key risks', item: np.key_risks }]} />
+      <AllianceSection data={data} side={ours} title="Our alliance" />
+      <AllianceSection data={data} side={theirs} title="The other alliance" />
       <section className="card" aria-labelledby="forecast-heading">
-        <h2 id="forecast-heading">Match forecast</h2>
-        <h3>Win probability (statistical model)</h3>
+        <h2 id="forecast-heading">Chance to win</h2>
         {win.value ? <CalibratedProbabilityView value={win.value} /> : <AbsentPart code={win.absent_code} reason={win.absent_reason} />}
-        <p className="small muted">Scope: {win.probability_scope}. A separate model from the strategy odds; the two are never combined.</p>
-        <h3>Not produced by any engine</h3>
-        <div className="not-produced-grid">
-          <NotProducedItem title="Predicted flow" item={np.predicted_flow} />
-          <NotProducedItem title="Critical matchups" item={np.critical_matchups} />
-          <NotProducedItem title="Key success factors" item={np.key_success_factors} />
-        </div>
+        <p className="small muted">For a {win.probability_scope} match. The strategy odds are worked out separately, so the two can differ.</p>
       </section>
       <section className="card" aria-labelledby="strategy-heading">
-        <h2 id="strategy-heading">Strategy detail</h2>
+        <h2 id="strategy-heading">Plan for each alliance</h2>
         {data.strategy.absent_code ? <AbsentPart code={data.strategy.absent_code} reason={data.strategy.absent_reason} /> : (
           data.strategy.sides.map((s) => {
             const { plan, label } = planFor(s)
             return (
               <div key={s.side}>
-                <h3>{s.side === 'red' ? 'Red' : 'Blue'}: {label || 'no strategy'}</h3>
-                {plan && <StrategyTable strategy={plan.strategy} caption={`${s.side} strategy`} />}
-                {s.recommended && <p className="small muted">{s.selection_note}{s.vs_baseline_label && ` · versus the baseline: ${s.vs_baseline_label}`}</p>}
+                <h3>{s.side === 'red' ? 'Red' : 'Blue'}: {label || 'no plan'}</h3>
+                {plan && <StrategyTable strategy={plan.strategy} caption={`${s.side} plan`} />}
+                {s.recommended && <p className="small muted">{selectionText(s.candidates_evaluated)}{s.vs_baseline_label && ` Compared with the basic plan: ${comparisonText(s.vs_baseline_label)}.`}</p>}
               </div>
             )
           })
         )}
       </section>
       <section className="card" aria-labelledby="evidence-heading">
-        <h2 id="evidence-heading">Evidence per robot</h2>
-        <p className="small muted">Each robot's full point-in-time strength view at the report's moment (defense and feeding are
-          scouting-only; reliability is an estimate from recorded results).</p>
+        <h2 id="evidence-heading">More about each robot</h2>
+        <p className="small muted">Tap a team for its scoring, defense and feeding, using only what was known before the match.</p>
         {data.teams.map((t) => (
           <details key={t.team_number}>
             <summary>Team {t.team_number} ({t.alliance}) <ValidationBadge validation={t.validation} compact
@@ -241,9 +224,10 @@ function Report({ data, ours, setOurs, asOf }: { data: PreMatchReportResponse; o
       <BriefingPanel matchKey={data.match_key} asOf={asOf} reportAsOf={data.as_of} />
       <footer className="report-footer small muted">
         <EpaSourceNote epa={data.epa} />
-        <p>Generated by StratAI from its engines' structured outputs; no item of the report is written by an LLM (the readable
-          briefing can only be arranged by one, and says so). Items marked “not produced
-          by any engine” have no engine behind them yet.</p>
+        <p>Everything here comes from StratAI&apos;s own numbers. No AI chatbot wrote any of it. If one arranges the
+          plain-sentence version, that version says so.</p>
+        <p>Not covered, because StratAI has no way to work them out yet: {Object.keys(data.not_produced)
+          .map((name) => name.replaceAll('_', ' ')).join(', ')}.</p>
       </footer>
     </>
   )

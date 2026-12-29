@@ -9,7 +9,8 @@ import { useResource } from '../../components/useResource'
 import { RecordObservation, SaveCoachStrategy } from '../coachInputs'
 import { AllianceTeams, PageHeader } from '../common'
 import { CalibratedProbabilityView, EpaSourceNote, ResourceView, When } from '../display'
-import { SCORE_RATING } from '../labels'
+import { epaText, reasonText, SCORE_RATING } from '../labels'
+import { useEventName } from '../../workspace/events'
 import { StrategyWorkbench } from '../strategy'
 import { ResultCell } from '../common'
 import { MatchNotebook } from '../../workspace/TeamNotebook'
@@ -31,6 +32,7 @@ export function MatchPage() {
   const ours = side === 'red' ? red : blue
   const theirs = side === 'red' ? blue : red
   const season = seasonOf(eventKey)
+  const eventName = useEventName(eventKey)
   // The strategy workbench and coach inputs are the strategy tools; a role with only the read-only match plan (the
   // Drive team) sees the plan on the Drive team page instead. Signed out (open access, a page on its own): as before.
   const { signedIn, can } = useAuth()
@@ -53,9 +55,9 @@ export function MatchPage() {
 
   return (
     <>
-      <PageHeader title={match ? `${matchLabel(match)} · ${eventKey}` : matchKey}
+      <PageHeader title={match ? `${matchLabel(match)} · ${eventName}` : matchKey}
         crumbs={[{ to: season ? `/?season=${season}` : '/', label: season ? `${season} events` : 'Events' },
-          { to: `/events/${encodeURIComponent(eventKey)}?tab=matches`, label: eventKey }]}
+          { to: `/events/${encodeURIComponent(eventKey)}?tab=matches`, label: eventName }]}
         subtitle={match ? <>Scheduled <When value={match.scheduled_time} /> · result: <ResultCell match={match} /></> : undefined}
         actions={<Link className="button-link" to={reportPath(matchKey)}>Pre-match report</Link>} />
       <DataFreshness eventKey={eventKey} onChanged={update} />
@@ -65,9 +67,9 @@ export function MatchPage() {
           <span className="muted">vs</span>{' '}<AllianceTeams teams={blue} eventKey={eventKey} tone="blue" /></p>
       )}
       <section className="card" aria-labelledby="winprob-heading">
-        <h2 id="winprob-heading">Match win probability (statistical model, no strategy)</h2>
-        <p className="small muted">The statistical model's chance of each alliance winning, from both alliances' data. It is a separate model from
-          the strategy odds below and is never combined with them.</p>
+        <h2 id="winprob-heading">Chance to win</h2>
+        <p className="small muted">Worked out from how both alliances have played so far, without looking at strategy. The strategy
+          odds further down are worked out separately, so the two can differ.</p>
         <ResourceView resource={winProbability} what="win probability">
           {(data) => <WinProbabilityView data={data} />}
         </ResourceView>
@@ -85,9 +87,9 @@ export function MatchPage() {
         </fieldset>
       )}
       {tools && planOutdated && (
-        <p className="notice notice-info" role="status">New results have arrived since this strategy was worked out.{' '}
+        <p className="notice notice-info" role="status">New results have come in since this plan was made.{' '}
           <button type="button" className="secondary" onClick={() => { setPlanOutdated(false); recommendation.refresh() }}>
-            Update the strategy</button></p>
+            Update the plan</button></p>
       )}
       {!tools ? null : ours.length === 3 || recommendation.loading || recommendation.error
         ? <StrategyWorkbench key={`${side}:${ours.join(',')}`} side={side} recommendation={recommendation} ours={ours} theirs={theirs}
@@ -95,7 +97,7 @@ export function MatchPage() {
             coachActions={(coach, valid) => ours.length === 3
               ? <SaveCoachStrategy eventKey={eventKey} matchKey={matchKey} strategy={coach} valid={valid} /> : null} />
         : matches.loading ? <p className="loading" role="status">Loading the match…</p>
-          : <p className="notice notice-warn">This match does not have three teams per alliance at this moment, so no strategy can be built.</p>}
+          : <p className="notice notice-warn">This match does not have three teams on each alliance yet, so there is no plan to show.</p>}
       {tools && red.length + blue.length > 0 && (
         <section className="card" aria-labelledby="coach-heading">
           <h2 id="coach-heading">Coach inputs</h2>
@@ -110,21 +112,21 @@ export function WinProbabilityView({ data }: { data: WinProbabilityResponse }) {
   return (
     <>
       <CalibratedProbabilityView value={data.win_probability} />
-      <p className="small">Scope: {data.probability_scope}{data.competition_level ? ` (${data.competition_level})` : ''} · features as of <When value={data.as_of} /></p>
+      <p className="small">For a {data.probability_scope} match, using results up to <When value={data.as_of} />.</p>
       {data.warning && <p className="notice notice-warn">{data.warning}</p>}
       <p className="small muted">{data.evidence}</p>
-      {data.model_type === SCORE_RATING ? <p className="small muted">This model uses final match scores only, not EPA.</p> : <>
+      {data.model_type === SCORE_RATING ? <p className="small muted">It uses match scores only, not EPA.</p> : <>
       <details>
-        <summary>EPA provenance per team</summary>
+        <summary>Where each team's EPA comes from</summary>
         <div className="table-scroll">
         <table className="grid compact">
-          <thead><tr><th scope="col">Team</th><th scope="col">Alliance</th><th scope="col">EPA from</th><th scope="col">State</th></tr></thead>
+          <thead><tr><th scope="col">Team</th><th scope="col">Alliance</th><th scope="col">EPA from</th><th scope="col">Up to date?</th></tr></thead>
           <tbody>
             {data.teams.map((t) => (
               <tr key={t.team_number}>
                 <th scope="row">{t.team_number}</th><td>{t.alliance ?? '—'}</td>
-                <td>{t.epa_value_source ?? '—'}{t.epa_source_event_key ? ` · ${t.epa_source_event_key}` : ''}</td>
-                <td>{t.epa_source_state ?? t.epa_withheld_reason ?? '—'}</td>
+                <td>{t.epa_value_source ? epaText(t.epa_value_source) : '—'}{t.epa_source_event_key ? ` · ${t.epa_source_event_key}` : ''}</td>
+                <td>{t.epa_source_state ? epaText(t.epa_source_state) : t.epa_withheld_reason ? reasonText(t.epa_withheld_reason) : '—'}</td>
               </tr>
             ))}
           </tbody>

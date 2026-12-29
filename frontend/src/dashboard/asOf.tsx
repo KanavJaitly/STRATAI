@@ -7,7 +7,7 @@ import { useState, type FormEvent } from 'react'
 import { When } from './display'
 import { isoToLocalInput, localInputToIso, useAsOf } from './asOfParams'
 
-export function AsOfControl({ label = 'Moment (as of)', defaultNote }: { label?: string; defaultNote: string }) {
+export function AsOfControl({ label = 'Look back to', defaultNote }: { label?: string; defaultNote: string }) {
   const [asOf, setAsOf] = useAsOf()
   const [draft, setDraft] = useState(isoToLocalInput(asOf))
   const [lastAsOf, setLastAsOf] = useState(asOf)
@@ -21,15 +21,15 @@ export function AsOfControl({ label = 'Moment (as of)', defaultNote }: { label?:
     setAsOf(localInputToIso(draft))
   }
   return (
-    <form className="as-of" onSubmit={apply} aria-label="Moment">
+    <form className="as-of" onSubmit={apply} aria-label="Look back in time">
       <label>
         {label}
         <input type="datetime-local" step={1} value={draft} onChange={(e) => setDraft(e.target.value)} />
       </label>
-      <button type="submit" className="secondary">Apply</button>
-      {asOf && <button type="button" className="link" onClick={() => { setDraft(''); setAsOf(null) }}>Use default</button>}
+      <button type="submit" className="secondary">Show</button>
+      {asOf && <button type="button" className="link" onClick={() => { setDraft(''); setAsOf(null) }}>Back to now</button>}
       <span className="small muted">
-        {asOf ? <>Showing <When value={asOf} /></> : defaultNote}
+        {asOf ? <>Showing only what was known at <When value={asOf} /></> : defaultNote}
       </span>
     </form>
   )

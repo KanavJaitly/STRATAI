@@ -35,7 +35,7 @@ describe('persistent status regions', () => {
     mockApi({ ...WRITE_OK })
     renderAt('/', '/', <><SaveCoachStrategy eventKey={EVENT} matchKey={MATCH} strategy={baseline(RED)} />
       <RecordObservation eventKey={EVENT} teams={RED} /></>)
-    await screen.findByRole('button', { name: 'Save as a coach strategy' })
+    await screen.findByRole('button', { name: 'Save this plan' })
     const regions = document.querySelectorAll('.live-status[role="status"]')
     expect(regions).toHaveLength(2)
     for (const region of regions) expect(region.textContent).toBe('')

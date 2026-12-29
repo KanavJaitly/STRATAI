@@ -17,7 +17,7 @@ from api.session import CSRF_HEADER
 from data.config import Settings
 from data.metrics.history import _matches_due, get_team_match_history
 from data.metrics.scoutradioz import ScoutRadiozRatingMapping, _rescale_rating
-from ml.views.discovery import event_data_status, event_matches
+from ml.views.discovery import event_data_status, event_matches, team_season_results
 from tests.phase7_support import assert_declared_error
 from tests.test_event_analysis_api import _EVENT, _Q, _TEAMS, _isolated_db_name, database  # noqa: F401
 from workspaces.permissions import BASE, DRIVE, SCOUT, STRATEGY, effective_permissions
@@ -109,6 +109,33 @@ def test_a_disqualification_is_withheld_with_its_result(database, raw_match):  #
     before = event_matches(database, _EVENT, _Q[0])[0]
     assert before.result is None and before.disqualified_team_numbers == []
     assert before.surrogate_team_numbers == [_TEAMS[1]]  # the published schedule already says so
+
+
+@requires_db
+@pytest.mark.parametrize("moment", [AFTER, _Q[0]])
+def test_a_teams_season_results_agree_with_the_events_own_matches(database, raw_match, moment):  # noqa: F811
+    """The team page shows both, so they may never disagree: won, lost, tied, disqualified and the average score."""
+    raw_match(QM[0], {"dq_team_keys": [f"frc{_TEAMS[1]}"]}, {})
+    served = [m for m in event_matches(database, _EVENT, moment) if m.result is not None]
+    assert bool(served) == (moment == AFTER)
+    disqualified = 0
+    for team in _TEAMS:
+        mine = [m for m in served if team in m.red_team_numbers + m.blue_team_numbers]
+        found = team_season_results(database, team, int(_EVENT[:4]), moment).get(_EVENT)
+        assert (found is None) == (not mine)
+        if found is None:
+            continue
+        colour = {m.match_key: "red" if team in m.red_team_numbers else "blue" for m in mine}
+        counted = [m for m in mine if team not in m.disqualified_team_numbers]
+        assert found.played == len(mine) and found.disqualified == len(mine) - len(counted)
+        assert found.wins == sum(m.result.winning_alliance == colour[m.match_key] for m in counted)
+        assert found.ties == sum(m.result.winning_alliance == "tie" for m in counted)
+        assert found.no_winner == sum(m.result.winning_alliance is None for m in counted)
+        assert found.wins + found.ties + found.losses + found.no_winner + found.disqualified == found.played
+        assert found.average_score == pytest.approx(
+            sum(getattr(m.result, f"score_{colour[m.match_key]}") for m in mine) / len(mine))
+        disqualified += found.disqualified
+    assert disqualified == (1 if served else 0)
 
 
 # --- how old the data is --------------------------------------------------------------------------------------------------

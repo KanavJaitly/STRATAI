@@ -20,7 +20,7 @@ function renderAt(url: string) {
   return router
 }
 
-const input = () => screen.getByLabelText('Moment (as of)') as HTMLInputElement
+const input = () => screen.getByLabelText('Look back to') as HTMLInputElement
 
 describe('AsOfControl (P8-Q9, P8-Q11)', () => {
   it('shows the URL moment to the second, and Apply without a change keeps the exact URL moment', async () => {
@@ -28,7 +28,7 @@ describe('AsOfControl (P8-Q9, P8-Q11)', () => {
     renderAt(`/x?as_of=${encodeURIComponent(exact)}&tab=teams`)
     expect(input().value).toBe(isoToLocalInput(exact))
     expect(input().value).toMatch(/:15$/)
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
     expect(new URLSearchParams(seen.url.split('?')[1]).get('as_of')).toBe(exact)
   })
 
@@ -36,11 +36,11 @@ describe('AsOfControl (P8-Q9, P8-Q11)', () => {
     renderAt('/x?tab=teams')
     expect(screen.getByText('Default: now.')).toBeInTheDocument()
     fireEvent.change(input(), { target: { value: '2099-03-02T08:00:05' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
     const params = new URLSearchParams(seen.url.split('?')[1])
     expect(params.get('as_of')).toBe(localInputToIso('2099-03-02T08:00:05'))
     expect(params.get('tab')).toBe('teams')
-    await userEvent.click(screen.getByRole('button', { name: 'Use default' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back to now' }))
     expect(new URLSearchParams(seen.url.split('?')[1]).has('as_of')).toBe(false)
     expect(input().value).toBe('')
   })
@@ -48,7 +48,7 @@ describe('AsOfControl (P8-Q9, P8-Q11)', () => {
   it('follows the URL on back and forward', async () => {
     const router = renderAt('/x')
     fireEvent.change(input(), { target: { value: '2099-03-02T08:00:00' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
     const applied = localInputToIso('2099-03-02T08:00:00')
     // compared as instants: the input normalises a zero seconds field away ("08:00")
     expect(localInputToIso(input().value)).toBe(applied)

@@ -133,13 +133,9 @@ main:focus { outline: none; }
 .assessed { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--r-control);
   padding: var(--s-4); margin-bottom: var(--s-3); }
 .assessed h3 { margin-top: 0; }
-.not-produced, .unavailable-side, .review-box { border: 1px dashed var(--line-strong); border-radius: var(--r-control);
+.unavailable-side, .review-box { border: 1px dashed var(--line-strong); border-radius: var(--r-control);
   padding: var(--s-3) var(--s-4); }
 .review-box { margin-top: var(--s-2); }
-.not-produced-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3);
-  margin-top: var(--s-3); }
-.not-produced h4 { margin: 0 0 var(--s-1); }
-.not-produced p { margin: var(--s-1) 0; }
 fieldset { border: 1px solid var(--line); border-radius: var(--r-control); padding: var(--s-3) var(--s-4);
   margin: var(--s-3) 0; min-width: 0; }
 legend { font-weight: 500; padding: 0 var(--s-1); }
@@ -229,6 +225,7 @@ table.grid { width: 100%; border-collapse: collapse; font-size: var(--fs-body); 
 @media (min-width: 720px) { table.grid { display: table; } }
 .table-scroll > table.grid { display: table; min-width: 560px; }
 .table-scroll > table.grid.compact { min-width: 480px; }
+.table-scroll > table.grid.compact.fits { min-width: 0; } /* few enough columns for a phone */
 table.grid th, table.grid td { padding: var(--s-2) var(--s-3); text-align: left; vertical-align: top;
   border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
 table.grid thead th { font-size: var(--fs-label); font-weight: 500; color: var(--muted); border-bottom-color: var(--line-strong);
@@ -676,7 +673,7 @@ details:not([open])::details-content { transition-duration: var(--d-fast); } /* 
      left near-empty pages wherever a card was taller than the space left. Rows, small items and headings stay whole,
      and a heading stays with the content that follows it. */
   .card { background: #fff; border: 1px solid #999; border-radius: 8px; break-inside: auto; }
-  tr, .not-produced, .notice, .absent-part, .facts dt, .facts dd, .card-head, .report-footer { break-inside: avoid; }
+  tr, .notice, .absent-part, .facts dt, .facts dd, .card-head, .report-footer { break-inside: avoid; }
   h1, h2, h3, h4, .report details > summary, .card-head { break-after: avoid; }
   h1, h2, h3, h4, .tile-value, .prob-value { color: #000; }
   .tile, .assessed, .tool-card, .notice { background: #fff; }

@@ -1,8 +1,8 @@
 """Historical season explorer (2026-10-11): read-only browsing of the canonical season data the web app needs.
 
 Seasons, events, an event's teams and matches, and a team's season. Every value is read from the canonical tables
-exactly as synced (TBA matches and teams; Statbotics EPA in `team_event_stats`). Nothing is computed, imputed or
-filled in: absent data is returned as absent, with counts, so the web app can say so.
+exactly as synced (TBA matches and teams; Statbotics EPA in `team_event_stats`), and a team's results are counted from its
+stored matches. Nothing is imputed or filled in: absent data is returned as absent, with counts, so the web app can say so.
 
 No model is called here. The analysis endpoints (metrics, strength, event analysis, qualification forecast,
 predictions) are unchanged and keep their own validation statuses.
@@ -15,6 +15,8 @@ shadows them.
 from __future__ import annotations
 
 import re
+from dataclasses import asdict
+from datetime import datetime, timezone
 from http import HTTPStatus
 from typing import Any
 
@@ -26,6 +28,7 @@ from api.errors import ApiError
 from api.session import permission_gate
 from data.readiness import SUPPORTED_SEASONS, data_coverage
 from database.connection import Database
+from ml.views.discovery import team_season_results
 
 router = APIRouter(prefix="/explorer", tags=["historical season explorer (read-only)"])
 
@@ -35,6 +38,8 @@ router = APIRouter(prefix="/explorer", tags=["historical season explorer (read-o
 # with no router-level gate (api/app.py), so each route carries its own.
 _EXPLORER = [Depends(permission_gate("season_explorer"))]
 _EVENT_LIST = [Depends(permission_gate("team_info"))]
+# A team's events in a season are on the team page, so whoever may open that page may read them (2026-12-29).
+_TEAM_SEASON = [Depends(permission_gate("team_analytics"))]
 # Declared error responses (the P7-M1 (f) contract every route keeps), with the codes each route raises.
 _EVENT_ERRORS = error_responses({HTTPStatus.NOT_FOUND: ["event_not_found"],
                                  HTTPStatus.UNPROCESSABLE_ENTITY: ["invalid_input"]})
@@ -122,8 +127,8 @@ def get_event_matches(event_key: str = Path(min_length=5, max_length=32), databa
         return {"event": event, "matches": _rows(c)}
 
 
-@router.get("/teams/{team_number}/seasons/{season}", dependencies=_EXPLORER, responses=_TEAM_ERRORS,
-            summary="A team's events in a season, with synced EPA and record")
+@router.get("/teams/{team_number}/seasons/{season}", dependencies=_TEAM_SEASON, responses=_TEAM_ERRORS,
+            summary="A team's events in a season, with its results so far, synced EPA and synced record")
 def get_team_season(team_number: int = Path(ge=1), season: int = Path(ge=1992, le=2100),
                     database: Database = Depends(get_database)) -> Any:
     with database.cursor() as c:
@@ -132,11 +137,15 @@ def get_team_season(team_number: int = Path(ge=1), season: int = Path(ge=1992, l
         if not team:
             raise ApiError(status_code=HTTPStatus.NOT_FOUND, code="team_not_found", message=f"no team {team_number}")
         c.execute(
-            "SELECT e.event_key, e.name, e.start_date, s.epa_total, s.epa_auto, s.epa_teleop, s.epa_endgame, s.wins, "
+            "SELECT e.event_key, e.name, e.start_date, e.end_date, s.epa_total, s.epa_auto, s.epa_teleop, s.epa_endgame, s.wins, "
             "s.losses, s.ties, s.matches_played, (tm.team_number IS NOT NULL) AS metrics_computed "
             "FROM events e JOIN (SELECT DISTINCT m.event_key FROM matches m JOIN match_teams mt USING (match_key) "
             "                    WHERE mt.team_number = %s AND m.season = %s) played USING (event_key) "
             "LEFT JOIN team_event_stats s ON s.event_key = e.event_key AND s.team_number = %s "
             "LEFT JOIN team_metrics tm ON tm.event_key = e.event_key AND tm.team_number = %s "
             "ORDER BY e.start_date NULLS LAST, e.event_key", (team_number, season, team_number, team_number))
-        return {"team": team[0], "season": season, "events": _rows(c)}
+        events = _rows(c)
+    # `results` is counted from the stored matches; wins, losses and ties above are Statbotics' own, which can be missing.
+    results = team_season_results(database, team_number, season, datetime.now(timezone.utc))
+    return {"team": team[0], "season": season, "events": [
+        {**event, "results": asdict(found) if (found := results.get(event["event_key"])) else None} for event in events]}

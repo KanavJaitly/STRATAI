@@ -27,15 +27,3 @@ export function formatValue(value: unknown): string {
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
-
-/**
- * The default "as of" for a time-sensitive view of an event: before the event when it has ended, so a historical
- * view uses only what was known then; '' (meaning now) for a current or future event. "Before" is the earliest local
- * midnight of the start date anywhere (UTC+14), so no match of the event can precede it. Without an end date an
- * event is treated as ended a week after it started.
- */
-export function preEventAsOf(startDate: string | null | undefined, endDate?: string | null, today: Date = new Date()): string {
-  if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return ''
-  const end = endDate ?? new Date(Date.parse(`${startDate}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10)
-  return end < today.toISOString().slice(0, 10) ? `${startDate}T00:00:00+14:00` : ''
-}

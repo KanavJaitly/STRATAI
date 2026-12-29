@@ -6,6 +6,11 @@ Written 2026-10-12 for the people who run STRATAI and the engineers who maintain
 - what only a person may decide;
 - how 2023-2026 can be exercised end to end on real data.
 
+**Pages removed on 2026-12-29 (Sven).** `/readiness`, `/explorer`, `/inputs` (overview), `/inputs/profiles` and
+`/inputs/review` are no longer in the web app; old links redirect. Their API routes, data and scripts are unchanged:
+the readiness report is `GET /human-inputs/seasons/{season}/readiness`. Sections 5 and 6 describe what those routes
+return; where they say "page", read "API". An event's data is on the Events pages.
+
 **It changes no Phase 6 fact.** Phase 6 was accepted on 2026-10-17 with P6-DM1 deferred, and P6-DM1 is still not met
 (see `docs/phase6.md` and `.agent/phase6/PHASE_STATUS.md`).
 
@@ -174,13 +179,13 @@ no credential is in the client bundle.
 - **Serving is unchanged.** Nothing here registers a model, changes a pin, or writes a canonical table. Historical
   analysis endpoints are the existing frozen ones.
 - **Historical seasons never invoke 2027 processing.** Browsing writes nothing and calls no `/processing` route
-  (`frontend/src/pages/ExplorerPages.test.tsx`). Phase 6 tasks appear only in 2027's readiness.
+  (`frontend/src/pages/ManagerPages.test.tsx`, season switching). Phase 6 tasks appear only in 2027's readiness.
 
 ---
 
 ## 5. 2027: readiness, tasks and resuming from blockers
 
-`/readiness` with 2027 selected lists the Phase 6 tasks from `.agent/phase6/P6_2027_AUTHORIZATION_REQUESTS.md`:
+The readiness report for 2027 (formerly the `/readiness` page) lists the Phase 6 tasks from `.agent/phase6/P6_2027_AUTHORIZATION_REQUESTS.md`:
 - R1-R10 (ruleset, EPA pin, C0 check, FINAL-1, PX-2b/PX-4b, M8b, miss review);
 - M1-M4 (the M10b frame, run, confirmation and parity rerun).
 
@@ -214,7 +219,7 @@ starts any of the following:
 
 ---
 
-## 6. Historical Season Testing Center (`/explorer`, `/readiness`)
+## 6. Historical Season Testing Center (pages removed 2026-12-29; API only)
 
 ### Pages
 
@@ -377,7 +382,8 @@ pinned to this list by `tests/test_manual_manager.py`.
 - `GET /explorer/seasons/{season}/events`: the season's events, with match and played counts.
 - `GET /explorer/events/{event_key}/teams`: the event, its teams, their synced EPA and record, and whether metrics exist.
 - `GET /explorer/events/{event_key}/matches`: the event's matches, with alliances and scores.
-- `GET /explorer/teams/{team_number}/seasons/{season}`: a team's events in one season.
+- `GET /explorer/teams/{team_number}/seasons/{season}`: a team's events in one season, with its results so far
+  (counted from the stored matches). The team page shows it, so it needs `team_analytics`, not `season_explorer`.
 
 **Game manuals, rulesets and readiness.** These are the `/human-inputs/...` routes. They are listed in
 `docs/phase5.md` under "Routes", with the other human-input routes. Every write needs `X-StratAI-Write-Token`.

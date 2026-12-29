@@ -170,7 +170,8 @@ request.
 | events, rosters, schedules | `team_info` | yes |
 | event analysis | `event_analysis` | yes |
 | qualification forecast | `qualification_forecast` | yes |
-| historical season explorer | `season_explorer` | no |
+| historical season explorer (API only) | `season_explorer` | no |
+| a team's events in a season (on the team page) | `team_analytics` | no |
 | team metrics and strength | `team_analytics` | no |
 | predictions | `match_predictions` | no |
 | alliance selection | `alliance_selection` | no |

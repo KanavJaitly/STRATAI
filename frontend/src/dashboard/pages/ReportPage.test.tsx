@@ -22,31 +22,29 @@ const WITH_ENGINES: PreMatchReportResponse = {
 }
 
 describe('ReportPage (P8-M6)', () => {
-  it('shows every unproduced item as an explicit absence with its meaning (P7-Q12, P8-Q6)', async () => {
+  it('names every item no engine produces in one line, and makes none up (P7-Q12, P8-Q6)', async () => {
     mockApi({ [`GET /matches/${MATCH}/pre-match-report`]: REPORT })
     const { container } = renderAt(PATTERN, `/report/${MATCH}`, <ReportPage />)
-    await screen.findByRole('heading', { name: `Pre-match report · ${MATCH}` })
-    for (const title of ['Strengths and weaknesses per robot', 'Defensive threats', 'Key risks', 'Predicted flow',
-      'Critical matchups', 'Key success factors']) {
-      const item = screen.getByRole('heading', { name: title }).closest('.not-produced') as HTMLElement
-      expect(within(item).getByText('not produced by any engine')).toBeInTheDocument()
-    }
-    expect(screen.getByText('Opposing robots likely to play effective defense.')).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Pre-match report · Qual 1' })
+    const line = screen.getByText(/^Not covered/)
+    for (const name of ['strengths and weaknesses', 'defensive threats', 'key risks', 'predicted flow',
+      'critical matchups', 'key success factors']) expect(line).toHaveTextContent(name)
+    expect(screen.queryByRole('heading', { name: /Not produced|Key risks|Defensive threats/ })).toBeNull()
     expect(await axeViolations(container)).toEqual([])
   })
 
   it('shows absent model parts with their codes, and synergy only where served', async () => {
     mockApi({ [`GET /matches/${MATCH}/pre-match-report`]: REPORT })
     renderAt(PATTERN, `/report/${MATCH}`, <ReportPage />)
-    const forecast = (await screen.findByRole('heading', { name: 'Match forecast' })).closest('section') as HTMLElement
-    expect(within(forecast).getByText(/model not loaded/)).toBeInTheDocument()
+    const forecast = (await screen.findByRole('heading', { name: 'Chance to win' })).closest('section') as HTMLElement
+    expect(within(forecast).getByText(/the prediction model is not installed/)).toBeInTheDocument()
     expect(within(forecast).queryByText(/%/)).toBeNull() // no probability without the model
     const ours = screen.getByRole('heading', { name: /Our alliance/ }).closest('section') as HTMLElement
     expect(within(ours).getByText('0.42')).toBeInTheDocument() // red synergy, served
-    const theirs = screen.getByRole('heading', { name: /Opposing alliance/ }).closest('section') as HTMLElement
+    const theirs = screen.getByRole('heading', { name: /The other alliance/ }).closest('section') as HTMLElement
     expect(within(theirs).getByText(/needs a full three-team alliance/)).toBeInTheDocument()
     expect(ours.querySelectorAll('[data-reason="model_not_loaded"]')).toHaveLength(1) // roles absent, stated once
-    expect(within(ours).getByText('model not loaded')).toBeInTheDocument()
+    expect(within(ours).getByText('the prediction model is not installed')).toBeInTheDocument()
   })
 
   it('fills roles from the engine\'s strategy and the forecast from M6/M7 when served', async () => {
@@ -55,10 +53,10 @@ describe('ReportPage (P8-M6)', () => {
     const ours = (await screen.findByRole('heading', { name: /Our alliance/ })).closest('section') as HTMLElement
     expect(within(ours).getByText(`Defense on ${BLUE[0]}`)).toBeInTheDocument()
     expect(within(ours).getByText('65%')).toBeInTheDocument()
-    const forecast = screen.getByRole('heading', { name: 'Match forecast' }).closest('section') as HTMLElement
+    const forecast = screen.getByRole('heading', { name: 'Chance to win' }).closest('section') as HTMLElement
     expect(within(forecast).getByText('Red 60%')).toBeInTheDocument()
-    const theirs = screen.getByRole('heading', { name: /Opposing alliance/ }).closest('section') as HTMLElement
-    expect(within(theirs).getByText(/No strategy odds: too few observations/)).toBeInTheDocument()
+    const theirs = screen.getByRole('heading', { name: /The other alliance/ }).closest('section') as HTMLElement
+    expect(within(theirs).getByText(/No strategy odds: not enough data/)).toBeInTheDocument()
   })
 
   it('swaps our alliance through the URL, so the link reproduces the view', async () => {
@@ -85,7 +83,7 @@ describe('ReportPage (P8-M6)', () => {
   it('opens every collapsed section for printing and restores it afterwards', async () => {
     mockApi({ [`GET /matches/${MATCH}/pre-match-report`]: REPORT })
     const { container } = renderAt(PATTERN, `/report/${MATCH}`, <ReportPage />)
-    await screen.findByRole('heading', { name: 'Evidence per robot' })
+    await screen.findByRole('heading', { name: 'More about each robot' })
     const details = [...container.querySelectorAll('details')]
     expect(details.length).toBeGreaterThan(0)
     expect(details.every((d) => !d.open)).toBe(true)

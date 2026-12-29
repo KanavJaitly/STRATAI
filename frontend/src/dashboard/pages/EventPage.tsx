@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { dashboardApi } from '../../api/dashboard'
-import type { EventAnalysisResponse, EventMatchesResponse, EventTeamsResponse, LabelledTeams, Measure, QualificationForecastResponse, TeamStrengthView } from '../../api/generated'
+import type { EventAnalysisResponse, EventMatchesResponse, EventTeamsResponse, LabelledTeams, Measure, QualificationForecastResponse, TeamStrengthView, Validation } from '../../api/generated'
 import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { AsOfControl } from '../asOf'
@@ -18,10 +18,10 @@ import { matchLabel, matchPath, reportPath, seasonOf, teamPath } from '../routin
 import { useTab } from '../useTab'
 
 const TABS = [
-  { id: 'rankings', label: 'Rankings & contenders' },
+  { id: 'rankings', label: 'Rankings' },
   { id: 'teams', label: 'Teams' },
   { id: 'matches', label: 'Matches' },
-  { id: 'forecast', label: 'Qualification forecast' },
+  { id: 'forecast', label: 'Forecast' },
 ]
 
 /** A tab's data is fetched the first time the tab is opened, then kept (no refetch on switching back). */
@@ -67,31 +67,31 @@ export function EventPage() {
         </span>}
       />
       <DataFreshness eventKey={eventKey} onChanged={asOf ? undefined : update} />
-      <AsOfControl defaultNote="Default: now (each part is computed from data available before the moment)." />
-      {tab === 'teams' && <p className="small muted">The roster does not depend on the moment.</p>}
+      <AsOfControl defaultNote="Leave empty to see everything up to now." />
+      {tab === 'teams' && <p className="small muted">The team list is the same whatever time you choose.</p>}
       <Tabs tabs={TABS} active={tab} onSelect={setTab} label="Event views" />
-      {tab === 'rankings' && <TabPanel id="rankings"><ResourceView resource={analysis} what="event analysis"
-        loadingText="Computing the event analysis (this can take several seconds)…">
+      {tab === 'rankings' && <TabPanel id="rankings"><ResourceView resource={analysis} what="Rankings"
+        loadingText="Working out the rankings (this can take several seconds)…">
         {(data) => <AnalysisView data={data} eventKey={eventKey} />}</ResourceView></TabPanel>}
-      {tab === 'teams' && <TabPanel id="teams"><ResourceView resource={teams} what="teams">
+      {tab === 'teams' && <TabPanel id="teams"><ResourceView resource={teams} what="Teams">
         {(data) => <TeamsView data={data} />}</ResourceView></TabPanel>}
-      {tab === 'matches' && <TabPanel id="matches"><ResourceView resource={matches} what="matches">
+      {tab === 'matches' && <TabPanel id="matches"><ResourceView resource={matches} what="Matches">
         {(data) => <MatchesView data={data} asOf={asOf} />}</ResourceView></TabPanel>}
-      {tab === 'forecast' && <TabPanel id="forecast"><ResourceView resource={forecast} what="qualification forecast">
+      {tab === 'forecast' && <TabPanel id="forecast"><ResourceView resource={forecast} what="Forecast">
         {(data) => <ForecastView data={data} />}</ResourceView></TabPanel>}
     </>
   )
 }
 
-function Labelled({ title, teams, eventKey }: { title: string; teams: LabelledTeams; eventKey: string }) {
+function Labelled({ title, teams, eventKey, note }: { title: string; teams: LabelledTeams; eventKey: string; note?: string }) {
   return (
     <div className="contender-group">
       <h3>{title}</h3>
-      <p className="small">Label: <ValidationBadge validation={{ status: teams.validation_status }} compact /></p>
+      <p className="small"><ValidationBadge validation={{ status: teams.validation_status }} compact /></p>
       {teams.team_numbers.length
         ? <p className="chips">{teams.team_numbers.map((t) => <TeamChip key={t} team={t} eventKey={eventKey} />)}</p>
         : <p className="muted">None.</p>}
-      <p className="small muted">{teams.evidence}</p>
+      <p className="small muted">{note ?? teams.evidence}</p>
     </div>
   )
 }
@@ -103,7 +103,7 @@ export function AnalysisView({ data, eventKey }: { data: EventAnalysisResponse; 
   const columns: { name: string; of: (v: TeamStrengthView) => Measure; digits?: number }[] = [
     { name: 'EPA total', of: (v) => v.epa.total }, { name: 'Average score', of: (v) => v.scoring.average_score },
     { name: 'Consistency', of: (v) => v.scoring.consistency_rating },
-    { name: 'Reliability (estimate)', of: (v) => v.scoring.reliability_score },
+    { name: 'Reliability', of: (v) => v.scoring.reliability_score },
     { name: 'Defense', of: (v) => v.defense.score, digits: 2 },
   ]
   const shared = Object.fromEntries(columns.map((c) => [c.name, sharedAbsence(data.team_comparison.teams.map(c.of))]))
@@ -130,9 +130,9 @@ export function AnalysisView({ data, eventKey }: { data: EventAnalysisResponse; 
           <ValidationBadge validation={{ status: ordering.validation_status }} compact />
         </div>
         <p className="small">
-          Ordered by <strong>{fromScores ? 'team ratings from match scores' : ordering.model === 'raw_epa' ? 'raw EPA' : 'the trained ranking model'}</strong>
-          {!fromScores && ordering.switch_time && <> · switch point <When value={ordering.switch_time} /> ({ordering.switch_point_passed ? 'passed' : 'not reached'}: before it the
-          policy orders by raw EPA, after it by the trained ranking model)</>}. As of <When value={data.as_of} />.
+          Ordered by <strong>{fromScores ? 'team ratings from match scores' : ordering.model === 'raw_epa' ? 'EPA' : 'the trained ranking model'}</strong>
+          {!fromScores && ordering.switch_time && <> · EPA alone is used until <When value={ordering.switch_time} />, then the trained ranking model
+          ({ordering.switch_point_passed ? 'now in use' : 'not yet'})</>}. Using results up to <When value={data.as_of} />.
         </p>
         <p className="small muted">{ordering.evidence}</p>
         <div className="table-scroll">
@@ -153,14 +153,15 @@ export function AnalysisView({ data, eventKey }: { data: EventAnalysisResponse; 
             </tbody>
           </table>
         </div>
-        <p className="small muted">The score orders teams; only the order is meaningful.
+        <p className="small muted">The score is only used to put teams in order.
           {fromScores && ' 0 is an average team; above 0 is stronger.'}</p>
       </section>
       <section className="card" aria-labelledby="contenders-heading">
         <h2 id="contenders-heading">Playoff contenders</h2>
         <div className="two-col">
           <Labelled title="Likely alliance captains" teams={data.captain_candidates} eventKey={eventKey} />
-          <Labelled title="Strongest teams" teams={data.strongest_teams} eventKey={eventKey} />
+          <Labelled title="Strongest teams" teams={data.strongest_teams} eventKey={eventKey}
+            note="The top of the predicted order above. It does not say how likely a team is to win the event." />
         </div>
       </section>
       <section className="card" aria-labelledby="comparison-heading">
@@ -186,7 +187,7 @@ export function AnalysisView({ data, eventKey }: { data: EventAnalysisResponse; 
           <table className="grid compact">
             <caption className="visually-hidden">Strength of every attending team</caption>
             <thead><tr><th scope="col">Team</th><th scope="col">EPA total</th><th scope="col">Average score</th>
-              <th scope="col">Consistency</th><th scope="col">Reliability (estimate)</th><th scope="col">Defense</th></tr></thead>
+              <th scope="col">Consistency</th><th scope="col">Reliability</th><th scope="col">Defense</th></tr></thead>
             <tbody>
               {sorted.map((v) => (
                 <tr key={v.team_number} className={ourRowClass(v.team_number, ours)}>
@@ -201,7 +202,10 @@ export function AnalysisView({ data, eventKey }: { data: EventAnalysisResponse; 
         {columns.filter((c) => shared[c.name]).map((c) => (
           <p key={c.name} className="small">{c.name}, every team: <Absent reason={shared[c.name]} /></p>
         ))}
-        <p className="small muted">Reliability is an estimate: the share of scheduled matches with a recorded result, not a robot-failure measure.</p>
+        <p className="small muted"><strong>EPA</strong> is how many points a robot usually adds to its alliance. <strong>Average
+          score</strong> is the whole alliance&apos;s. <strong>Consistency</strong> (0–100) is higher when scores change less from match to match.
+          <strong> Reliability</strong> (0–100) is the share of its scheduled matches that have a result; it does not count breakdowns.
+          <strong> Defense</strong> (0–5) comes only from scouting.</p>
       </section>
       <EpaSourceNote epa={data.epa} />
     </>
@@ -223,7 +227,7 @@ function TeamsView({ data }: { data: EventTeamsResponse }) {
       <label className="inline">Find a team
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="number or name" />
       </label>
-      {shown.length === 0 ? <p className="empty">{data.teams.length ? `No team matches “${search}”.` : 'No teams are rostered for this event.'}</p> : (
+      {shown.length === 0 ? <p className="empty">{data.teams.length ? `No team matches “${search}”.` : 'No teams are listed for this event yet.'}</p> : (
         <div className="table-scroll">
           <table className="grid compact">
             <caption className="visually-hidden">Teams at {data.event_key}</caption>
@@ -259,17 +263,16 @@ function MatchesView({ data, asOf }: { data: EventMatchesResponse; asOf: string 
         <h2 id="matches-heading">Matches ({data.matches.length})</h2>
         <ValidationBadge validation={data.validation} compact />
       </div>
-      <p className="small muted">As of <When value={data.as_of} />: results scheduled after the moment, and playoff
-        matches before alliance selection, are withheld.</p>
+      <p className="small muted">Showing results up to <When value={data.as_of} />.{asOf && ' Later results are hidden, and so are playoff matches until alliance selection was done.'}</p>
       {levels.length > 1 && (
-        <label className="inline">Level
+        <label className="inline">Show
           <select value={level} onChange={(e) => setLevel(e.target.value)}>
             <option value="all">All</option>
-            {levels.map((l) => <option key={l} value={l}>{l}</option>)}
+            {levels.map((l) => <option key={l} value={l}>{l.charAt(0).toUpperCase() + l.slice(1)}</option>)}
           </select>
         </label>
       )}
-      {shown.length === 0 ? <p className="empty">No matches available at this moment.</p> : (
+      {shown.length === 0 ? <p className="empty">No matches yet.</p> : (
         <div className="table-scroll">
           <table className="grid compact">
             <caption className="visually-hidden">Matches at {data.event_key}</caption>
@@ -294,23 +297,41 @@ function MatchesView({ data, asOf }: { data: EventMatchesResponse; asOf: string 
   )
 }
 
+/** A team's two labels (expected wins, likely range), as one when they say the same. */
+function teamLabels(t: QualificationForecastResponse['teams'][number]): Validation[] {
+  const wins = { status: t.record_validation_status, reasons: t.record_not_validated_reason ? [t.record_not_validated_reason] : [] }
+  const range = { status: t.range_validation_status, reasons: t.range_not_validated_reason ? [t.range_not_validated_reason] : [] }
+  return JSON.stringify(wins) === JSON.stringify(range) ? [wins] : [wins, range]
+}
+
+function ForecastLabels({ labels }: { labels: Validation[] }) {
+  return labels.length === 1 ? <ValidationBadge validation={labels[0]} />
+    : <>Wins: <ValidationBadge validation={labels[0]} /> Range: <ValidationBadge validation={labels[1]} /></>
+}
+
 function ForecastView({ data }: { data: QualificationForecastResponse }) {
   const fromScores = data.matches[0]?.win_probability.model.model_type === SCORE_RATING
+  // The labels are usually the same on every row: said once above the table, else in each row.
+  const labels = data.teams.map((t) => teamLabels(t))
+  const sameLabels = labels.length > 0 && labels.every((l) => JSON.stringify(l) === JSON.stringify(labels[0]))
+  const chances = data.matches.map((m) => m.win_probability.validation)
+  const sameChances = chances.length > 0 && chances.every((c) => JSON.stringify(c) === JSON.stringify(chances[0]))
   const ours = useOurTeam()
   return (
     <>
       <section className="card" aria-labelledby="records-heading">
-        <h2 id="records-heading">Expected qualification records</h2>
+        <h2 id="records-heading">Expected wins</h2>
+        {sameLabels && <p className="small"><ForecastLabels labels={labels[0]} /></p>}
         <p className="small muted">{data.record_evidence}</p>
         <p className="small muted">{data.range_evidence}</p>
         {data.low_confidence && <p className="notice notice-warn">{fromScores
-          ? 'Low confidence: a team here has played fewer than 3 matches this season.'
-          : `Low confidence: the forecast is early in the season (Statbotics week ${data.statbotics_week ?? 'unknown'}).`}</p>}
+          ? 'Less certain: a team here has played fewer than 3 matches this season.'
+          : `Less certain: it is early in the season (week ${data.statbotics_week ?? 'unknown'}).`}</p>}
         <div className="table-scroll">
           <table className="grid compact">
             <caption className="visually-hidden">Expected wins per team</caption>
-            <thead><tr><th scope="col">Team</th><th scope="col">Quals</th><th scope="col">Expected wins</th>
-              <th scope="col">80% range</th><th scope="col">Record status</th><th scope="col">Range status</th></tr></thead>
+            <thead><tr><th scope="col">Team</th><th scope="col">Matches</th><th scope="col">Expected wins</th>
+              <th scope="col">Likely range</th>{!sameLabels && <th scope="col">How sure</th>}</tr></thead>
             <tbody>
               {data.teams.map((t) => (
                 <tr key={t.team_number} className={ourRowClass(t.team_number, ours)}>
@@ -319,8 +340,7 @@ function ForecastView({ data }: { data: QualificationForecastResponse }) {
                   <td>{t.qualification_matches}</td>
                   <td>{formatNumber(t.expected_wins, 1)}</td>
                   <td>{t.range80_low}–{t.range80_high}</td>
-                  <td><ValidationBadge validation={{ status: t.record_validation_status, reasons: t.record_not_validated_reason ? [t.record_not_validated_reason] : [] }} /></td>
-                  <td><ValidationBadge validation={{ status: t.range_validation_status, reasons: t.range_not_validated_reason ? [t.range_not_validated_reason] : [] }} /></td>
+                  {!sameLabels && <td><ForecastLabels labels={teamLabels(t)} /></td>}
                 </tr>
               ))}
             </tbody>
@@ -329,18 +349,19 @@ function ForecastView({ data }: { data: QualificationForecastResponse }) {
       </section>
       <section className="card" aria-labelledby="forecast-matches-heading">
         <h2 id="forecast-matches-heading">Qualification matches</h2>
+        {sameChances && <p className="small"><ValidationBadge validation={chances[0]} /></p>}
         <div className="table-scroll">
           <table className="grid compact">
-            <caption className="visually-hidden">Win probability per qualification match</caption>
-            <thead><tr><th scope="col">Match</th><th scope="col">Scheduled</th><th scope="col">Red</th><th scope="col">Blue</th><th scope="col">Win probability</th></tr></thead>
+            <caption className="visually-hidden">Chance to win in each qualification match</caption>
+            <thead><tr><th scope="col">Match</th><th scope="col">Scheduled</th><th scope="col">Red</th><th scope="col">Blue</th><th scope="col">Chance to win</th></tr></thead>
             <tbody>
               {data.matches.map((m) => (
                 <tr key={m.match_key} className={ours !== null && (m.red_team_numbers.includes(ours) || m.blue_team_numbers.includes(ours)) ? 'row-ours' : undefined}>
-                  <th scope="row"><PageLink to={matchPath(m.match_key)}>{m.match_key.split('_')[1] ?? m.match_key}</PageLink></th>
+                  <th scope="row"><PageLink to={matchPath(m.match_key)}>{(m.match_key.split('_')[1] ?? m.match_key).replace(/^qm(\d+)$/, 'Qual $1')}</PageLink></th>
                   <td><When value={m.scheduled_time} /></td>
                   <td><AllianceTeams teams={m.red_team_numbers} eventKey={data.event_key} tone="red" /></td>
                   <td><AllianceTeams teams={m.blue_team_numbers} eventKey={data.event_key} tone="blue" /></td>
-                  <td><CalibratedProbabilityView value={m.win_probability} /></td>
+                  <td><CalibratedProbabilityView value={m.win_probability} reasonsAbove={sameChances} /></td>
                 </tr>
               ))}
             </tbody>
