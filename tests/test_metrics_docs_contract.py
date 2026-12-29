@@ -95,6 +95,9 @@ PHASE5_PATHS = {
     "/events/{event_key}/qualification-forecast",
 }
 
+# Another project's measurements, kept apart from StratAI's metrics; documented in docs/data_pipeline.md.
+MATCH_VIDEO_PATHS = frozenset({"/teams/{team_number}/events/{event_key}/match-video"})
+
 # The read-only historical explorer (2026-10-12) is documented in docs/game_manual_manager.md and pinned by
 # tests/test_manual_manager.py; out of this page's scope like the sets above. It serves no reliability_score.
 EXPLORER_PATHS = {
@@ -393,7 +396,8 @@ def monkeypatch_module_env():
 
 
 def test_documented_endpoints_are_exactly_the_live_ones(docs_text: str, openapi_schema: dict):
-    live = {p for p in openapi_schema["paths"] if not p.startswith(("/human-inputs",) + WORKSPACE_PREFIXES)}         - PROBE_PATHS - ML_PREDICTION_PATHS - PHASE5_PATHS - _phase7_paths() - EXPLORER_PATHS - _phase9_paths()
+    live = {p for p in openapi_schema["paths"] if not p.startswith(("/human-inputs",) + WORKSPACE_PREFIXES)}         - PROBE_PATHS - ML_PREDICTION_PATHS - PHASE5_PATHS - _phase7_paths() - EXPLORER_PATHS - MATCH_VIDEO_PATHS \
+        - _phase9_paths()
     documented = set(re.findall(r"^GET (/\S+)$", docs_text, flags=re.MULTILINE))
     assert documented, "section 8 documents no endpoint"
     assert live == documented, (
@@ -431,7 +435,7 @@ def test_reliability_score_placeholder_caveat_reaches_the_served_schema(openapi_
         operation["description"]
         for path, item in openapi_schema["paths"].items()
         if path not in PROBE_PATHS and path not in ML_PREDICTION_PATHS and path not in PHASE5_PATHS
-        and path not in _phase7_paths() and path not in EXPLORER_PATHS and path not in _phase9_paths()
+        and path not in _phase7_paths() and path not in EXPLORER_PATHS | MATCH_VIDEO_PATHS and path not in _phase9_paths()
         and not path.startswith(("/human-inputs",) + WORKSPACE_PREFIXES)
         for operation in item.values()
     ]

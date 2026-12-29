@@ -744,7 +744,8 @@ What frcscout.app ("FRC Vision Scout", a community project) measured from match 
 at one event or over the season. Loaded by hand: `python -m scripts.import_match_video` (`data/match_video.py`). The
 downloaded file is stored untouched in `raw_source_payloads` first (source `frcscout`), and its rows then replace that
 season's rows in one transaction. **Shown only as a credited section on team pages; no rating, prediction or strategy
-reads it** (`tests/test_match_video.py` checks that).
+reads it** (`tests/test_match_video.py` checks that). Served by
+`GET /teams/{team_number}/events/{event_key}/match-video`.
 
 - **PK** `(scope, season, team_number)`; `scope` is an event key, or `season` for the whole-season line. **FK**
   `raw_payload_id` → the stored file. No FK to `events` or `teams`: the source may cover events StratAI has not loaded.

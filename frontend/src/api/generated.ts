@@ -540,10 +540,6 @@ export interface FormBody {
   questions: QuestionBody[]
 }
 
-export interface HTTPValidationError {
-  detail?: ValidationError[]
-}
-
 /** Liveness payload. */
 export interface HealthResponse {
   /** The configured environment: development, staging, or production. */
@@ -1313,14 +1309,6 @@ export interface Validation {
   reasons?: string[]
   /** The inherited validation label, e.g. not_validated. */
   status: string
-}
-
-export interface ValidationError {
-  ctx?: Record<string, unknown>
-  input?: unknown
-  loc: (string | number)[]
-  msg: string
-  type: string
 }
 
 export interface VerifyBody {
