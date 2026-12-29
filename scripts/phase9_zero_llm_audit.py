@@ -100,6 +100,8 @@ OPERATION_CLASSES = {
     "GET /teams/{team_number}/events/{event_key}/strength": OUTPUT,
     "GET /human-inputs/capability-profiles/{profile_key}/recommendation": OUTPUT,  # the P5-M9 recommendation
     "GET /matches/{match_key}/briefing": LLM_LAYER,
+    "GET /teams/{team_number}/events/{event_key}/match-video": NOT_OUTPUT,  # another site's measurements, credited
+    "GET /events/{event_key}/data-status": NOT_OUTPUT,  # when the data was last synced (2026-12-28)
     "GET /events": NOT_OUTPUT, "GET /events/{event_key}/matches": NOT_OUTPUT, "GET /events/{event_key}/teams": NOT_OUTPUT,
     "GET /health": NOT_OUTPUT, "GET /ready": NOT_OUTPUT,
     "POST /strategy/coach-observations": NOT_OUTPUT, "POST /strategy/coach-strategies": NOT_OUTPUT,  # inputs (P8-R7)
@@ -172,6 +174,15 @@ OPERATION_CLASSES = {
     "POST /workspace/scouting/assignments/{assignment_id}/cancel": NOT_OUTPUT,
     "GET /workspace/scouting/reports": NOT_OUTPUT, "POST /workspace/scouting/reports": NOT_OUTPUT,
     "GET /workspace/scouting/summary": NOT_OUTPUT,
+    # 2026-12-29: the team's own questions, pit reports and photos; counts and averages of what scouts recorded.
+    "GET /workspace/scouting/teams": NOT_OUTPUT,
+    "GET /workspace/scouting/forms": NOT_OUTPUT,
+    "POST /workspace/scouting/forms": NOT_OUTPUT,
+    "GET /workspace/scouting/pits": NOT_OUTPUT,
+    "POST /workspace/scouting/pits": NOT_OUTPUT,
+    "POST /workspace/scouting/photos": NOT_OUTPUT,
+    "GET /workspace/scouting/photos/{photo_id}": NOT_OUTPUT,
+    "POST /workspace/scouting/photos/{photo_id}/delete": NOT_OUTPUT,
     # Phase 11 (classified 2026-11-04, docs/phase11.md): the team's live alliance-selection draft record. Recording,
     # correcting and reading the record is bookkeeping of observed actions, with deterministic rule checks
     # (workspaces.draft_log). The recommendations are an output: the P6-M7 engine, or the P11-FB1 rule over the P5-M4

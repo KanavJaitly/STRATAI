@@ -229,7 +229,7 @@ def _assemble_team_metrics(
         average_score=average_score(history.scores),
         score_stddev=score_stddev(history.scores),
         consistency_rating=consistency_rating(history.scores),
-        reliability_score=reliability_score(history.matches_used, history.matches_scheduled),
+        reliability_score=reliability_score(history.matches_used, history.matches_due),
         good_day_count=day_counts["good"] if day_counts is not None else None,
         average_day_count=day_counts["average"] if day_counts is not None else None,
         bad_day_count=day_counts["bad"] if day_counts is not None else None,
@@ -430,7 +430,7 @@ def compute_event_team_metrics(
             # Checked after computation and before the load, the same position
             # stage_batch screens a staged entity in. Findings never gate the
             # load: they annotate a row that is about to be stored either way.
-            issues.extend(check_team_metrics(metrics))
+            issues.extend(check_team_metrics(metrics, matches_due=history.matches_due))
             repository.load_team_metrics(metrics)
             computed.append(metrics)
 

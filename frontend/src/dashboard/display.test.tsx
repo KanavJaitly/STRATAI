@@ -3,17 +3,17 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { ApiRequestError } from '../api/client'
-import { measure, unvalidatedWin, validatedWin } from '../test/dashboardFixtures'
+import { measure, scoreRatingWin, unvalidatedWin, validatedWin } from '../test/dashboardFixtures'
 import { axeViolations } from '../test/dashboard'
 import { BarChart } from './charts'
-import { reasonText } from './labels'
+import { formatNumber, reasonText, strategyUnavailable } from './labels'
 import { Absent, CalibratedProbabilityView, MeasureValue, OddsView, RefusalNotice, ValidationBadge } from './display'
 
 describe('probability display (P8-Q4)', () => {
   it('shows a validated M6/M7 value as a probability with its label', () => {
     render(<CalibratedProbabilityView value={validatedWin(0.6)} />)
     expect(screen.getByText('Red 60%')).toBeInTheDocument()
-    expect(screen.getByText('Validated (qualification)')).toHaveAttribute('data-status', 'approximately_calibrated_qualification')
+    expect(screen.getByText('Roughly calibrated (qualification)')).toHaveAttribute('data-status', 'approximately_calibrated_qualification')
     expect(screen.queryByText(/unvalidated model output/i)).not.toBeInTheDocument()
   })
 
@@ -27,6 +27,14 @@ describe('probability display (P8-Q4)', () => {
     expect(screen.getByText(/unvalidated model output/i)).toBeInTheDocument()
     expect(screen.getByText(/not a validated probability \(a playoff match; the model is validated for qualification matches only\)/)).toBeInTheDocument()
     expect(container.querySelector('.prob-value')).toBeNull() // the validated-probability style is not used
+    expect(screen.getByText('Not validated')).toBeInTheDocument()
+  })
+
+  it('says in plain words that the scores-only rating is untested on 2027, and when it is low confidence', () => {
+    render(<CalibratedProbabilityView value={scoreRatingWin(0.7, true)} />)
+    expect(screen.getByText('Red 70%')).toBeInTheDocument()
+    expect(screen.getByText(/not a validated probability \(not tested on the 2027 game/)).toBeInTheDocument()
+    expect(screen.getByText(/low confidence: a team here has played fewer than 3 matches this season/)).toBeInTheDocument()
     expect(screen.getByText('Not validated')).toBeInTheDocument()
   })
 
@@ -155,4 +163,21 @@ describe('absence reasons in plain words', () => {
     expect(container.querySelector('code.reason-code')).toBeNull()
   })
 })
+})
+
+describe('formatNumber', () => {
+  it('never shows a rounded-away negative as -0', () => {
+    expect(formatNumber(-0.004, 2)).toBe('0')
+    expect(formatNumber(-0.02, 2)).toBe('-0.02')
+  })
+})
+
+describe('strategyUnavailable', () => {
+  it('names each team once instead of listing every missing input', () => {
+    expect(strategyUnavailable(['missing_input:11:epa_auto', 'missing_input:11:epa_scale', 'missing_input:316:epa_auto',
+      'missing_input:11:score_scale'])).toEqual([
+      'No EPA to use yet for teams 11, 316.',
+      'Too few matches have been played this season to compare scores.'])
+    expect(strategyUnavailable(['playoff_model_unavailable'])).toHaveLength(1)
+  })
 })

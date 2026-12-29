@@ -1,0 +1,20 @@
+# What the API image does not need. docs/, .agent/ and deploy/ stay: the running API reads files from them.
+.git
+.github
+.env
+.env.*
+.deploy
+.venv
+venv
+**/__pycache__
+**/.pytest_cache
+frontend
+tests
+prompts
+automation
+data/imports
+*.dump
+*.csv
+*.xlsx
+*.xls
+*.pdf

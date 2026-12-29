@@ -26,7 +26,7 @@ function deferred<T>() {
 }
 
 const resource = <T,>(state: Partial<Resource<T>>): Resource<T> =>
-  ({ data: null, error: null, loading: false, reload: () => {}, ...state })
+  ({ data: null, error: null, loading: false, reload: () => {}, refresh: () => {}, ...state })
 
 describe('persistent status regions (P8-R9)', () => {
   it('ResourceView keeps one status element through loading and loaded, changing only its text', () => {

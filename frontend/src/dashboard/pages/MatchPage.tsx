@@ -1,14 +1,18 @@
+import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { dashboardApi, type Side } from '../../api/dashboard'
 import type { WinProbabilityResponse } from '../../api/generated'
 import { useAuth } from '../../auth/authState'
+import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { RecordObservation, SaveCoachStrategy } from '../coachInputs'
 import { AllianceTeams, PageHeader } from '../common'
 import { CalibratedProbabilityView, EpaSourceNote, ResourceView, When } from '../display'
+import { SCORE_RATING } from '../labels'
 import { StrategyWorkbench } from '../strategy'
 import { ResultCell } from '../common'
+import { MatchNotebook } from '../../workspace/TeamNotebook'
 import { eventOfMatch, matchLabel, reportPath, seasonOf } from '../routing'
 
 /** P8-M4: the match strategy view for one scheduled match, plus its M6/M7 win probability (a separate model). */
@@ -37,6 +41,16 @@ export function MatchPage() {
     setParams(nextParams)
   }
 
+  // New results update the numbers by themselves, but never a strategy someone is comparing: that waits for a tap. A match
+  // already played keeps its pre-match prediction and plan.
+  const [planOutdated, setPlanOutdated] = useState(false)
+  const update = () => {
+    matches.refresh()
+    if (match?.result) return
+    winProbability.refresh()
+    if (tools) setPlanOutdated(true)
+  }
+
   return (
     <>
       <PageHeader title={match ? `${matchLabel(match)} · ${eventKey}` : matchKey}
@@ -44,6 +58,7 @@ export function MatchPage() {
           { to: `/events/${encodeURIComponent(eventKey)}?tab=matches`, label: eventKey }]}
         subtitle={match ? <>Scheduled <When value={match.scheduled_time} /> · result: <ResultCell match={match} /></> : undefined}
         actions={<Link className="button-link" to={reportPath(matchKey)}>Pre-match report</Link>} />
+      <DataFreshness eventKey={eventKey} onChanged={update} />
       {matches.error != null && !match && <ResourceView resource={matches} what="match list">{() => null}</ResourceView>}
       {(red.length > 0 || blue.length > 0) && (
         <p className="alliances-line"><AllianceTeams teams={red} eventKey={eventKey} tone="red" />{' '}
@@ -57,6 +72,7 @@ export function MatchPage() {
           {(data) => <WinProbabilityView data={data} />}
         </ResourceView>
       </section>
+      <MatchNotebook eventKey={eventKey} red={red} blue={blue} />
       {tools && (
         <fieldset className="side-choice">
           <legend>Plan for</legend>
@@ -67,6 +83,11 @@ export function MatchPage() {
             </label>
           ))}
         </fieldset>
+      )}
+      {tools && planOutdated && (
+        <p className="notice notice-info" role="status">New results have arrived since this strategy was worked out.{' '}
+          <button type="button" className="secondary" onClick={() => { setPlanOutdated(false); recommendation.refresh() }}>
+            Update the strategy</button></p>
       )}
       {!tools ? null : ours.length === 3 || recommendation.loading || recommendation.error
         ? <StrategyWorkbench key={`${side}:${ours.join(',')}`} side={side} recommendation={recommendation} ours={ours} theirs={theirs}
@@ -92,6 +113,7 @@ export function WinProbabilityView({ data }: { data: WinProbabilityResponse }) {
       <p className="small">Scope: {data.probability_scope}{data.competition_level ? ` (${data.competition_level})` : ''} · features as of <When value={data.as_of} /></p>
       {data.warning && <p className="notice notice-warn">{data.warning}</p>}
       <p className="small muted">{data.evidence}</p>
+      {data.model_type === SCORE_RATING ? <p className="small muted">This model uses final match scores only, not EPA.</p> : <>
       <details>
         <summary>EPA provenance per team</summary>
         <div className="table-scroll">
@@ -110,6 +132,7 @@ export function WinProbabilityView({ data }: { data: WinProbabilityResponse }) {
         </div>
       </details>
       <EpaSourceNote epa={data.epa} />
+      </>}
     </>
   )
 }

@@ -179,6 +179,8 @@ def _win_probability_facts(section: dict[str, Any]) -> list[Fact]:
         return [Fact("forecast.win_probability", "absence", "forecast",
                      f"Match win probability (the M6/M7 statistical model, {scope} scope) is not available ({reason}).",
                      (reason, scope), "win_probability")]
+    name = ("the scores-only rating" if (value.get("model") or {}).get("model_type") == "score_rating"
+            else "the M6/M7 statistical model")
     status = value["validation"]["status"]
     calibration = value.get("calibration_status")
     reasons = list(value["validation"].get("reasons") or [])
@@ -187,14 +189,14 @@ def _win_probability_facts(section: dict[str, Any]) -> list[Fact]:
     if value.get("validated_value") is not None:
         shown = percent(value["validated_value"])
         return [Fact("forecast.win_probability", "value", "forecast",
-                     f"Match win probability for red (the M6/M7 statistical model, {scope} scope): {shown}; "
+                     f"Match win probability for red ({name}, {scope} scope): {shown}; "
                      f"label {status}{caveats}.", (shown, status, scope, *([calibration] if calibration else []),
                                                 *reasons), "win_probability.value.validated_value")]
     reason = value.get("unvalidated_reason") or "not validated"
     # The unvalidated number is deliberately not stated: it must never be read as a probability. Its label, reasons,
     # calibration status and scope are (review R2 C4).
     return [Fact("forecast.win_probability", "label", "forecast",
-                 f"The M6/M7 statistical model gives only an unvalidated output for this match ({reason}); it is not "
+                 f"{name[0].upper() + name[1:]} gives only an unvalidated output for this match ({reason}); it is not "
                  f"a validated probability and no number is reported here ({scope} scope; label {status}{caveats}).",
                  tuple(dict.fromkeys((reason, status, scope, *([calibration] if calibration else []), *reasons))),
                  "win_probability.value")]

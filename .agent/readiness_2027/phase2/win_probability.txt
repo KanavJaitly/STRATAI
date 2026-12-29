@@ -1,0 +1,121 @@
+
+## 2025 quals, same matches for every method
+served     n= 10031 cover=1.000 acc=0.692 brier=0.1928 logloss=0.5657 ece=0.023
+avg        n= 10031 cover=1.000 acc=0.724 brier=0.1857 logloss=0.5547 ece=0.032
+prior_epa  n= 10031 cover=1.000 acc=0.752 brier=0.1656 logloss=0.4995 ece=0.013
+live_epa   n= 10031 cover=1.000 acc=0.794 brier=0.1524 logloss=0.4704 ece=0.088
+live_cal   n= 10031 cover=1.000 acc=0.794 brier=0.1439 logloss=0.4419 ece=0.017
+simple     n= 10031 cover=1.000 acc=0.783 brier=0.1474 logloss=0.4500 ece=0.011
+
+## 2025 playoffs, same matches
+served     n=  2575 cover=1.000 acc=0.553 brier=0.2390 logloss=0.6693 ece=0.147
+avg        n=  2575 cover=1.000 acc=0.754 brier=0.1737 logloss=0.5232 ece=0.097
+prior_epa  n=  2575 cover=1.000 acc=0.713 brier=0.1941 logloss=0.5741 ece=0.070
+live_epa   n=  2575 cover=1.000 acc=0.764 brier=0.1620 logloss=0.4931 ece=0.079
+live_cal   n=  2575 cover=1.000 acc=0.764 brier=0.1549 logloss=0.4676 ece=0.020
+simple     n=  2575 cover=1.000 acc=0.762 brier=0.1580 logloss=0.4756 ece=0.027
+
+## 2025 quals, every match (methods skip what they cannot rate)
+served     n= 14510 cover=1.000 acc=0.695 brier=0.1943 logloss=0.5705 ece=0.014
+avg        n= 13096 cover=0.903 acc=0.726 brier=0.1854 logloss=0.5545 ece=0.035
+prior_epa  n= 11138 cover=0.768 acc=0.753 brier=0.1654 logloss=0.4987 ece=0.012
+live_epa   n= 14510 cover=1.000 acc=0.788 brier=0.1556 logloss=0.4787 ece=0.092
+live_cal   n= 14510 cover=1.000 acc=0.788 brier=0.1463 logloss=0.4477 ece=0.019
+simple     n= 14510 cover=1.000 acc=0.779 brier=0.1502 logloss=0.4568 ece=0.010
+
+## 2025 quals where a team has no EPA
+served     n=  3372 cover=1.000 acc=0.701 brier=0.2011 logloss=0.5901 ece=0.051
+avg        n=  3065 cover=0.909 acc=0.731 brier=0.1842 logloss=0.5538 ece=0.048
+live_epa   n=  3372 cover=1.000 acc=0.782 brier=0.1613 logloss=0.4953 ece=0.108
+live_cal   n=  3372 cover=1.000 acc=0.782 brier=0.1489 logloss=0.4548 ece=0.038
+simple     n=  3372 cover=1.000 acc=0.774 brier=0.1538 logloss=0.4668 ece=0.021
+
+## 2025 quals weeks 1-2, same matches
+served     n=  1929 cover=1.000 acc=0.730 brier=0.1803 logloss=0.5374 ece=0.025
+live_cal   n=  1929 cover=1.000 acc=0.774 brier=0.1507 logloss=0.4592 ece=0.041
+simple     n=  1929 cover=1.000 acc=0.764 brier=0.1543 logloss=0.4663 ece=0.023
+
+## 2025 quals weeks 3-4, same matches
+served     n=  3593 cover=1.000 acc=0.714 brier=0.1800 logloss=0.5351 ece=0.038
+live_cal   n=  3593 cover=1.000 acc=0.793 brier=0.1459 logloss=0.4457 ece=0.026
+simple     n=  3593 cover=1.000 acc=0.788 brier=0.1476 logloss=0.4509 ece=0.021
+
+## 2025 quals weeks 5-7, same matches
+served     n=  3618 cover=1.000 acc=0.663 brier=0.2037 logloss=0.5912 ece=0.046
+live_cal   n=  3618 cover=1.000 acc=0.807 brier=0.1367 logloss=0.4233 ece=0.019
+simple     n=  3618 cover=1.000 acc=0.790 brier=0.1431 logloss=0.4388 ece=0.021
+
+## 2025 quals championship, same matches
+served     n=   891 cover=1.000 acc=0.638 brier=0.2271 logloss=0.6464 ece=0.068
+live_cal   n=   891 cover=1.000 acc=0.787 brier=0.1507 logloss=0.4644 ece=0.056
+simple     n=   891 cover=1.000 acc=0.777 brier=0.1497 logloss=0.4558 ece=0.034
+
+playoffs: red wins 0.68
+
+## 2026 quals, same matches for every method
+served     n= 11123 cover=1.000 acc=0.753 brier=0.1707 logloss=0.5220 ece=0.014
+avg        n= 11123 cover=1.000 acc=0.742 brier=0.1780 logloss=0.5402 ece=0.031
+prior_epa  n= 11123 cover=1.000 acc=0.758 brier=0.1640 logloss=0.4955 ece=0.009
+live_epa   n= 11123 cover=1.000 acc=0.811 brier=0.1432 logloss=0.4460 ece=0.085
+live_cal   n= 11123 cover=1.000 acc=0.811 brier=0.1349 logloss=0.4231 ece=0.022
+simple     n= 11123 cover=1.000 acc=0.811 brier=0.1357 logloss=0.4210 ece=0.022
+
+## 2026 playoffs, same matches
+served     n=  2767 cover=1.000 acc=0.691 brier=0.1958 logloss=0.5744 ece=0.117
+avg        n=  2767 cover=1.000 acc=0.773 brier=0.1558 logloss=0.4749 ece=0.059
+prior_epa  n=  2767 cover=1.000 acc=0.723 brier=0.1864 logloss=0.5544 ece=0.080
+live_epa   n=  2767 cover=1.000 acc=0.791 brier=0.1501 logloss=0.4598 ece=0.061
+live_cal   n=  2767 cover=1.000 acc=0.791 brier=0.1476 logloss=0.4612 ece=0.030
+simple     n=  2767 cover=1.000 acc=0.791 brier=0.1454 logloss=0.4472 ece=0.020
+
+## 2026 quals, every match (methods skip what they cannot rate)
+served     n= 14807 cover=1.000 acc=0.725 brier=0.1886 logloss=0.5768 ece=0.044
+avg        n= 13427 cover=0.907 acc=0.741 brier=0.1788 logloss=0.5414 ece=0.033
+prior_epa  n= 12245 cover=0.827 acc=0.756 brier=0.1652 logloss=0.4993 ece=0.010
+live_epa   n= 14807 cover=1.000 acc=0.802 brier=0.1472 logloss=0.4566 ece=0.084
+live_cal   n= 14807 cover=1.000 acc=0.802 brier=0.1387 logloss=0.4334 ece=0.022
+simple     n= 14807 cover=1.000 acc=0.800 brier=0.1407 logloss=0.4344 ece=0.017
+
+## 2026 quals where a team has no EPA
+served     n=  2562 cover=1.000 acc=0.607 brier=0.2679 logloss=0.8274 ece=0.184
+avg        n=  2304 cover=0.899 acc=0.738 brier=0.1828 logloss=0.5469 ece=0.041
+live_epa   n=  2562 cover=1.000 acc=0.787 brier=0.1556 logloss=0.4797 ece=0.097
+live_cal   n=  2562 cover=1.000 acc=0.787 brier=0.1440 logloss=0.4436 ece=0.030
+simple     n=  2562 cover=1.000 acc=0.780 brier=0.1494 logloss=0.4558 ece=0.028
+
+## 2026 quals weeks 1-2, same matches
+served     n=  2529 cover=1.000 acc=0.763 brier=0.1685 logloss=0.5147 ece=0.062
+live_cal   n=  2529 cover=1.000 acc=0.801 brier=0.1391 logloss=0.4300 ece=0.034
+simple     n=  2529 cover=1.000 acc=0.807 brier=0.1411 logloss=0.4348 ece=0.035
+
+## 2026 quals weeks 3-4, same matches
+served     n=  3548 cover=1.000 acc=0.788 brier=0.1548 logloss=0.4940 ece=0.021
+live_cal   n=  3548 cover=1.000 acc=0.822 brier=0.1285 logloss=0.4002 ece=0.033
+simple     n=  3548 cover=1.000 acc=0.820 brier=0.1298 logloss=0.4042 ece=0.038
+
+## 2026 quals weeks 5-7, same matches
+served     n=  4084 cover=1.000 acc=0.753 brier=0.1712 logloss=0.5192 ece=0.023
+live_cal   n=  4084 cover=1.000 acc=0.814 brier=0.1331 logloss=0.4209 ece=0.025
+simple     n=  4084 cover=1.000 acc=0.815 brier=0.1335 logloss=0.4172 ece=0.025
+
+## 2026 quals championship, same matches
+served     n=   874 cover=1.000 acc=0.577 brier=0.2384 logloss=0.6690 ece=0.032
+live_cal   n=   874 cover=1.000 acc=0.772 brier=0.1596 logloss=0.5128 ece=0.100
+simple     n=   874 cover=1.000 acc=0.768 brier=0.1570 logloss=0.4758 ece=0.060
+
+playoffs: red wins 0.707
+
+served minus other; positive = served is worse; 95% range over events
+2025 quals live_cal brier (0.0489, [0.0433, 0.0545]) logloss (0.1238, [0.1098, 0.1379])
+2025 quals simple brier (0.0454, [0.0398, 0.0509]) logloss (0.1157, [0.1023, 0.1297])
+2025 playoffs live_cal brier (0.0842, [0.0761, 0.0934]) logloss (0.2017, [0.1818, 0.2246])
+2025 playoffs simple brier (0.0811, [0.0733, 0.0898]) logloss (0.1937, [0.1747, 0.2142])
+2026 quals live_cal brier (0.0357, [0.0311, 0.04]) logloss (0.0989, [0.0877, 0.1104])
+2026 quals simple brier (0.035, [0.0302, 0.0393]) logloss (0.1009, [0.0887, 0.1139])
+2026 playoffs live_cal brier (0.0482, [0.0404, 0.0557]) logloss (0.1133, [0.087, 0.1374])
+2026 playoffs simple brier (0.0504, [0.0432, 0.0576]) logloss (0.1272, [0.1045, 0.1478])
+
+reliability 2026 quals
+served [(0.05, 0.09, 1192), (0.16, 0.22, 2523), (0.25, 0.3, 1445), (0.36, 0.38, 1821), (0.42, 0.55, 11), (0.5, 0.5, 840), (0.64, 0.61, 1858), (0.75, 0.69, 1467), (0.84, 0.78, 2531), (0.95, 0.89, 1119)]
+live_cal [(0.04, 0.05, 2526), (0.15, 0.13, 1365), (0.25, 0.22, 1232), (0.35, 0.32, 1179), (0.45, 0.42, 1124), (0.55, 0.54, 1136), (0.65, 0.66, 1150), (0.75, 0.79, 1206), (0.85, 0.87, 1337), (0.96, 0.94, 2552)]
+simple [(0.04, 0.04, 2296), (0.15, 0.14, 1418), (0.25, 0.22, 1256), (0.35, 0.29, 1248), (0.45, 0.44, 1239), (0.55, 0.55, 1169), (0.65, 0.68, 1206), (0.75, 0.77, 1279), (0.85, 0.87, 1392), (0.96, 0.95, 2304)]

@@ -15,6 +15,10 @@ their manifests record `held_out_2026_*` metrics):
 - **Later seasons (2027 on).** Genuinely out of sample for these models; the label still rests on the 2026 evidence,
   so it carries the same qualifier. Only a pre-registered evaluation on 2027 itself can replace it.
 
+**The scores-only rating** (`ml/ratings/score_rating.py`) is never labelled validated: its settings were chosen on 2024
+and 2025 (`training_season`), and its 2026 result is retrospective, so every other season is `not_validated_for_2027`
+until 2027 itself has been scored.
+
 **Within an event** (P5-M4 criterion (b), `scripts/phase5_m4_event_analysis.py`): M5 v2's ordering was measured at the
 event's switch point, with qualification still in progress. `validated_as_measured` is served only in that window:
 after the switch point and before the event's last scheduled qualification match. Outside it (after qualification,
@@ -30,6 +34,7 @@ SERVED_D18_EVALUATION_SEASON = 2026
 
 REASON_TRAINING_SEASON = "training_season"
 REASON_OUTSIDE_MEASURED_WINDOW = "outside_measured_window"
+REASON_NOT_VALIDATED_FOR_2027 = "not_validated_for_2027"  # the scores-only rating: measured on 2026, retrospectively
 QUALIFIER_RETROSPECTIVE_EVIDENCE = "evidence_retrospective_2026"
 
 
@@ -42,6 +47,11 @@ def season_of_event(event_key: str) -> int | None:
 def is_training_season(season: int | None) -> bool:
     """True when the served D18 models were fit on this season (their predictions on it are in-sample)."""
     return season is not None and season in SERVED_D18_TRAINING_SEASONS
+
+
+def score_rating_reason(season: int | None) -> str:
+    """Why a value of the scores-only rating is not validated. There is always a reason."""
+    return REASON_TRAINING_SEASON if is_training_season(season) else REASON_NOT_VALIDATED_FOR_2027
 
 
 def evidence_qualifier(season: int | None) -> str | None:
@@ -61,5 +71,6 @@ def in_measured_window(as_of: datetime, switch_time: datetime | None, last_quali
 
 
 __all__ = ["QUALIFIER_RETROSPECTIVE_EVIDENCE", "REASON_OUTSIDE_MEASURED_WINDOW", "REASON_TRAINING_SEASON",
+           "REASON_NOT_VALIDATED_FOR_2027", "score_rating_reason",
            "SERVED_D18_EVALUATION_SEASON", "SERVED_D18_TRAINING_SEASONS", "evidence_qualifier", "in_measured_window",
            "is_training_season", "season_of_event"]

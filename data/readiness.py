@@ -16,9 +16,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+from data.season_config import SEASONS, breakdown_pending, seasons_with_breakdown
 from database.connection import Database
 
-SUPPORTED_SEASONS = (2023, 2024, 2025, 2026, 2027)  # the product's seasons (Kanav, 2026-10-11)
+SUPPORTED_SEASONS = tuple(sorted(SEASONS))  # the product's seasons (Kanav, 2026-10-11)
 HOLDOUT = 2027  # Phase 6's untouched acceptance season
 
 
@@ -30,8 +31,6 @@ def _one(cursor, sql: str, params: tuple) -> Any:
 
 def data_coverage(database: Database, season: int) -> dict[str, Any]:
     """Counts of the real canonical data for one season. Nothing is inferred or filled in."""
-    from ml.features.score_breakdown import SUPPORTED_SEASONS as ADAPTER_SEASONS
-
     with database.cursor() as c:
         coverage = {
             "events": _one(c, "SELECT count(*) FROM events WHERE season = %s", (season,)),
@@ -55,7 +54,7 @@ def data_coverage(database: Database, season: int) -> dict[str, Any]:
             "latest_update": _one(c, "SELECT max(last_updated) FROM matches WHERE season = %s", (season,)),
             "latest_match": _one(c, "SELECT max(scheduled_time) FROM matches WHERE season = %s", (season,)),
         }
-    coverage["score_breakdown_adapter"] = season in ADAPTER_SEASONS
+    coverage["score_breakdown_adapter"] = season in seasons_with_breakdown()
     coverage["has_data"] = bool(coverage["events"])
     return coverage
 
@@ -101,7 +100,11 @@ def features(season: int, coverage: dict[str, Any], inputs: dict[str, Any], serv
     manual_done = any(m["processing"]["status"] == "succeeded" for m in inputs["manuals"])
 
     # What an available feature still cannot answer this season (2026-10-12): "available" means callable, not complete.
+    # On the scores-only rating a new season runs without its breakdown fields (data/season_config.py).
+    on_scores = bool(serving.get("score_rating")) and breakdown_pending(season)
     in_event = [] if coverage["score_breakdown_adapter"] or not data else [
+        f"the {season} score fields are not set up yet: auto points are shown as missing, and predictions use final "
+        "scores only"] if on_scores else [
         f"no score-breakdown adapter for {season}: an answer that needs this event's played matches is refused "
         "(season_not_supported); a pre-event 'as of' still works"]
     no_epa = [] if coverage["team_event_epa_rows"] or not data else [
@@ -149,7 +152,7 @@ def features(season: int, coverage: dict[str, Any], inputs: dict[str, Any], serv
                 ["TBA score breakdowns", "a season adapter"], coverage["score_breakdown_adapter"] and played,
                 [None if coverage["score_breakdown_adapter"] else
                  f"no score-breakdown adapter exists for {season}: it is written and verified against real {season} "
-                 "match data (engineering, after matches exist)", None if played else "no played matches"]),
+                 "match data, in data/season_config.py (docs/new_season.md)", None if played else "no played matches"]),
     ]
 
 

@@ -51,6 +51,7 @@ not a shortcut taken silently.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -73,7 +74,7 @@ from ml.ratings.epa_states import (
     WITHHELD_NO_PRIOR_EVENT,
     served_state,
 )
-from ml.features.score_breakdown import auto_points
+from ml.features.score_breakdown import ScoreBreakdownSchemaError, auto_points, malformed_breakdowns_left_out, season_left_out
 from ml.ratings.provider import (
     EPA_SOURCE_SQL,
     EPA_WITHHELD_NO_PRIOR_EVENT,
@@ -81,6 +82,8 @@ from ml.ratings.provider import (
     TeamEventEpa,
     default_point_in_time_provider,
 )
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "EPA_SOURCE_SQL",
@@ -494,6 +497,26 @@ def _point_in_time_scores(
     return scores, len(rows)
 
 
+def _auto_points_values(rows: list[tuple]) -> list[int]:
+    """The auto points of each (season, breakdown) row that has a breakdown.
+
+    A malformed breakdown raises, or, where the API serves (leave_out_malformed_breakdowns), is logged and left out:
+    never a 0, and the count of values shows it is missing. An unsupported season raises, except a new season whose
+    fields are not filled in yet, where the API serves without them (season_left_out).
+    """
+    values = []
+    for season, breakdown in rows:
+        if breakdown is None or season_left_out(season):
+            continue
+        try:
+            values.append(auto_points(season, breakdown))
+        except ScoreBreakdownSchemaError as exc:
+            if not malformed_breakdowns_left_out():
+                raise
+            logger.warning("Malformed score_breakdown left out of auto points: %s", exc)
+    return values
+
+
 def _point_in_time_auto_points(
     database: Database, team_number: int, event_key: str, as_of: datetime,
     history: EventHistory | None = None,
@@ -514,11 +537,12 @@ def _point_in_time_auto_points(
     Null semantics: a completed match whose payload has no breakdown for this
     alliance (TBA did not publish one) contributes nothing and is not
     counted; if none contributes, the feature is absent. An unsupported
-    season or a malformed breakdown raises -- it never becomes a 0.
+    season or a malformed breakdown raises -- it never becomes a 0. (The API
+    alone leaves a malformed one out, uncounted: leave_out_malformed_breakdowns.)
     """
     if history is not None:
         rows = history.auto_rows(team_number, event_key, as_of)
-        values = [auto_points(season, breakdown) for season, breakdown in rows if breakdown is not None]
+        values = _auto_points_values(rows)
         return average_score(values), len(values)
     with database.cursor() as cursor:
         cursor.execute(
@@ -543,7 +567,7 @@ def _point_in_time_auto_points(
         )
         rows = cursor.fetchall()
 
-    values = [auto_points(season, breakdown) for season, breakdown in rows if breakdown is not None]
+    values = _auto_points_values(rows)
     return average_score(values), len(values)
 
 

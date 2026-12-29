@@ -36,7 +36,6 @@ from data.config import Settings
 from database.connection import Database
 from workspaces import accounts, mailer
 from workspaces.sessions import (
-    COOKIE_NAME,
     SessionContext,
     accounts_schema_present,
     resolve_session,
@@ -84,7 +83,9 @@ def _session_payload(context: SessionContext | None, settings: Settings, *,
     base = {"access_policy": settings.access_policy,
             "email_delivery_configured": mailer.email_channel(settings) is not None,
             "signup_open": accounts.signup_open(settings),
-            "accounts_available": accounts_available}
+            "accounts_available": accounts_available,
+            # True when a signed-in member's own account authorizes the writes their role allows (no write token).
+            "account_writes": settings.access_policy == "members" and settings.human_inputs_write_auth == "session"}
     if context is None:
         return {"authenticated": False, **base}
     return {**accounts.session_summary(context), **base}
@@ -136,7 +137,7 @@ def login(body: LoginBody, request: Request, response: Response, database: Datab
              responses=error_responses(_CSRF, validates_input=False))
 def logout(request: Request, response: Response, database: Database = Depends(get_database),
            settings: Settings = Depends(get_settings)) -> Any:
-    revoke_token(database, request.cookies.get(COOKIE_NAME))
+    revoke_token(database, request.cookies.get(settings.session_cookie_name))
     clear_session_cookie(response, settings)
     return {"authenticated": False}
 

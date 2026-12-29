@@ -13,6 +13,8 @@ an alliance's points in that period as TBA labels it:
 `teleop` is that teleop total minus the endgame. `fouls` is `foulPoints` (points awarded for the opponent's
 fouls). `adjust` is `adjustPoints` (possibly negative).
 
+The field names are in data/season_config.py.
+
 **Parity:** auto + teleop + endgame + fouls + adjust = totalPoints = the official score. Checked on every
 2024–2026 alliance row on 2026-10-03 (33,954 / 35,692 / 36,744 rows, 100%), and re-checked by every call; a
 violation raises.
@@ -24,7 +26,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ml.features.score_breakdown import ScoreBreakdownSchemaError, UnsupportedSeasonError, auto_points
+from data.season_config import breakdown_fields
+from ml.features.score_breakdown import ScoreBreakdownSchemaError, UnsupportedSeasonError, _adjustment, auto_points
 
 COMPONENTS = ("auto", "teleop", "endgame", "fouls")
 
@@ -55,13 +58,10 @@ def _int(breakdown: Mapping[str, Any], *path: str, allow_negative: bool = False)
 
 
 def _teleop_and_endgame(season: int, b: Mapping[str, Any]) -> tuple[int, int]:
-    if season == 2024:
-        return _int(b, "teleopPoints"), _int(b, "endGameTotalStagePoints")
-    if season == 2025:
-        return _int(b, "teleopPoints"), _int(b, "endGameBargePoints")
-    if season == 2026:
-        return _int(b, "totalTeleopPoints"), _int(b, "hubScore", "endgamePoints") + _int(b, "endGameTowerPoints")
-    raise UnsupportedSeasonError(season)
+    fields = breakdown_fields(season)
+    if fields is None:
+        raise UnsupportedSeasonError(season)
+    return _int(b, *fields.teleop), sum(_int(b, *path) for path in fields.endgame)
 
 
 def score_components(season: int, alliance_breakdown: Mapping[str, Any]) -> ScoreComponents:
@@ -70,11 +70,11 @@ def score_components(season: int, alliance_breakdown: Mapping[str, Any]) -> Scor
     teleop_total, endgame = _teleop_and_endgame(season, alliance_breakdown)
     if endgame > teleop_total:
         raise ScoreBreakdownSchemaError(f"season {season}: endgame {endgame} exceeds teleop total {teleop_total}")
-    fouls = _int(alliance_breakdown, "foulPoints")
-    adjust = alliance_breakdown.get("adjustPoints", 0)
-    if isinstance(adjust, bool) or not isinstance(adjust, int):
-        raise ScoreBreakdownSchemaError(f"adjustPoints={adjust!r} is not an integer")
-    total = _int(alliance_breakdown, "totalPoints")
+    fields = breakdown_fields(season)
+    assert fields is not None  # auto_points refused it otherwise
+    fouls = _int(alliance_breakdown, *fields.fouls)
+    total = _int(alliance_breakdown, *fields.total)
+    adjust = _adjustment(alliance_breakdown, fields.adjust, season)
     parts = ScoreComponents(auto, teleop_total - endgame, endgame, fouls, adjust, total)
     if parts.auto + parts.teleop + parts.endgame + parts.fouls + parts.adjust != total:
         raise ScoreBreakdownSchemaError(f"season {season}: components do not sum to totalPoints {total}")

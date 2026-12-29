@@ -244,6 +244,10 @@ def _rescale_rating(raw_value: str | None, mapping: ScoutRadiozRatingMapping) ->
     if raw_value is None or raw_value == "":
         return None
     raw_int = int(raw_value)
+    if not mapping.source_min <= raw_int <= mapping.source_max:
+        # Rounding would turn an 11 on a 1-10 form into a believable 5/5. A value the form cannot produce means the
+        # column or the scale is wrong, so the row is reported with the other malformed rows, never clamped.
+        raise ValueError(f"{mapping.column} is {raw_int}, outside the form's {mapping.source_min}-{mapping.source_max} scale")
     span = mapping.source_max - mapping.source_min
     if span == 0:
         # A degenerate single-value scale (source_min == source_max): every

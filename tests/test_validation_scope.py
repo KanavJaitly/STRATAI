@@ -35,6 +35,7 @@ from ml.views.event_analysis import (
     NOT_VALIDATED,
     POLICY_M5V2,
     POLICY_RAW_EPA,
+    REASON_EPA_MOSTLY_MISSING,
     VALIDATED_AS_MEASURED,
     VALIDATED_RAW_EPA,
     ordering_validation,
@@ -104,6 +105,16 @@ def test_validated_as_measured_only_where_it_was_measured():
     assert ordering_validation(POLICY_M5V2, "2026mose", after, SWITCH, LAST) == (NOT_VALIDATED,
                                                                                 REASON_OUTSIDE_MEASURED_WINDOW)
     assert ordering_validation(POLICY_RAW_EPA, "2025miket", after, None, LAST) == (VALIDATED_RAW_EPA, None)
+
+
+
+def test_no_ordering_is_validated_when_most_teams_lack_epa():
+    inside = SWITCH + timedelta(hours=1)
+    for model in (POLICY_RAW_EPA, POLICY_M5V2):
+        assert ordering_validation(model, "2027abcd", inside, SWITCH, LAST, epa_present=[True, False, False]) == (
+            NOT_VALIDATED, REASON_EPA_MOSTLY_MISSING)
+        status, reason = ordering_validation(model, "2027abcd", inside, SWITCH, LAST, epa_present=[True, False])
+        assert status != NOT_VALIDATED and reason is None  # half is enough
 
 
 # --- the routes, on real events (isolated database copy, D18 configuration) ----------------------------------------

@@ -18,6 +18,8 @@ export type AccountsUnavailable = 'api_outdated' | 'schema_missing' | null
 export interface Auth {
   /** False until the first GET /auth/session has answered. */
   ready: boolean
+  /** True when no GET /auth/session has succeeded yet and the last one could not be made or answered. */
+  unreachable: boolean
   accountsUnavailable: AccountsUnavailable
   session: SessionInfo
   signedIn: boolean
@@ -32,10 +34,10 @@ export interface Auth {
 export const AuthContext = createContext<Auth | null>(null)
 
 export function makeAuth(ready: boolean, session: SessionInfo, setSession: (s: SessionInfo) => void,
-  refresh: () => Promise<void>, signOut: () => Promise<void>, apiOutdated = false): Auth {
+  refresh: () => Promise<void>, signOut: () => Promise<void>, apiOutdated = false, unreachable = false): Auth {
   const permissions = new Set(session.permissions ?? [])
   return {
-    ready, session, setSession, refresh, signOut,
+    ready, unreachable, session, setSession, refresh, signOut,
     accountsUnavailable: apiOutdated ? 'api_outdated' : session.accounts_available === false ? 'schema_missing' : null,
     signedIn: session.authenticated,
     role: session.authenticated ? session.role ?? null : null,

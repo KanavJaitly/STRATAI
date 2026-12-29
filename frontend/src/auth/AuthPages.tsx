@@ -9,6 +9,7 @@ import { PageHeader } from '../dashboard/common'
 import { auth, type SessionInfo } from './api'
 import { useAuth } from './authState'
 import { landingFor } from './roles'
+import { SignOutButton } from './SignOutButton'
 import { WakingNotice } from '../components/WakingNotice'
 
 /** Matches the API's rule (workspaces/passwords.py MIN_PASSWORD_LENGTH): at least 8 characters, nothing else. */
@@ -307,8 +308,7 @@ export function ResetPasswordPage() {
 // --- the account page ----------------------------------------------------------------------------------------------
 
 export function AccountPage() {
-  const { session, signOut } = useAuth()
-  const navigate = useNavigate()
+  const { session } = useAuth()
   const action = useAction()
   const [form, setForm] = useState({ current: '', password: '', confirm: '' })
   const [problem, setProblem] = useState<string | null>(null)
@@ -333,9 +333,7 @@ export function AccountPage() {
           <dt>Role</dt><dd>{session.role_label}</dd>
         </dl>
         <div className="actions">
-          <button type="button" onClick={async () => { await signOut(); navigate('/auth/login', { replace: true }) }}>
-            Log out
-          </button>
+          <SignOutButton />
         </div>
       </AuthCard>
       <AuthCard title="Change your password" wide>

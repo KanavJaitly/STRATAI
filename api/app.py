@@ -22,9 +22,10 @@ from starlette.middleware.cors import CORSMiddleware
 from api.body_limit import UPLOAD_MARGIN_BYTES, BodySizeLimitMiddleware, declare_body_limit
 from api.errors import register_exception_handlers
 from api.examples import install_examples
-from api.middleware import RequestLoggingMiddleware
+from api.middleware import MalformedBreakdownMiddleware, RequestLoggingMiddleware, StripPathPrefixMiddleware
 from api.ml_loading import (
     load_pinned_ranking_model,
+    load_pinned_score_rating,
     load_pinned_strategy_model,
     load_pinned_win_prob_model,
     load_playoff_models,
@@ -39,6 +40,7 @@ from api.routes.explorer import router as explorer_router
 from api.routes.health import router as health_router
 from api.routes.human_inputs import router as human_inputs_router
 from api.routes.manual_manager import router as manual_manager_router
+from api.routes.match_video import router as match_video_router
 from api.routes.metrics import router as metrics_router
 from api.routes.predictions import router as predictions_router
 from api.routes.pre_match_report import router as pre_match_report_router
@@ -52,6 +54,7 @@ from api.routes.workspace import router as workspace_router
 from api.session import permission_gate, platform_gate, strategy_gate
 from data.config import Settings
 from data.human_inputs import MAX_MANUAL_BYTES
+from data.live_refresh import LiveRefresher
 from database.connection import Database, DatabaseConfig
 from ml.features.score_breakdown import UnsupportedSeasonError
 
@@ -160,12 +163,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.database_url, connect_timeout=settings.db_connect_timeout_seconds,
         statement_timeout_ms=settings.api_db_statement_timeout_ms or None))  # P10-M1 (Phase 7 R7)
 
+    app.state.live_refresher = LiveRefresher(settings) if settings.live_results_refresh else None
+
     # ML models (Phase 4 Milestone 12; aligned with D18 on 2026-10-02): loaded once here
     # from the registry pins in Settings (type, version tag, sha256) -- small local
     # files, no external service. Each resolves to None if nothing is pinned or the pin
     # fails its checks, which must not fail startup (see api.ml_loading).
     app.state.ranking_model = load_pinned_ranking_model(settings)
-    app.state.win_prob_model = load_pinned_win_prob_model(settings)
+    # The scores-only rating, when pinned, serves win probability and the event rankings (api.dependencies).
+    app.state.score_rating_pinned = settings.ml_score_rating_model_version_tag is not None
+    app.state.score_rating_model = load_pinned_score_rating(settings)
+    app.state.win_prob_model = (app.state.score_rating_model if app.state.score_rating_pinned
+                                else load_pinned_win_prob_model(settings))
     app.state.strategy_model = load_pinned_strategy_model(settings)  # P7-M5: the P6-M10 model, or None
     app.state.playoff_models = load_playoff_models(settings)  # P7-M6: PX-1 + PX-2, or None
     # The EPA source reads the database (and, for D18, verifies its snapshot), so it is
@@ -180,7 +189,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # the outermost. CORS must be outermost: RequestLoggingMiddleware catches
     # unhandled exceptions and returns the 500 itself, and that response has to
     # pass back out through CORS to pick up its headers.
-    # P10-M1 (Phase 7 R6): innermost of the three, so a 413 is logged and carries the request id and CORS headers.
+    # P10-M1 (Phase 7 R6): inside the logging and CORS layers, so a 413 is logged and carries the request id and CORS headers.
+    app.add_middleware(MalformedBreakdownMiddleware)  # inside them all: it only sets how features are read
     app.add_middleware(BodySizeLimitMiddleware, default_limit=settings.max_request_body_bytes,
                        upload_limit=MAX_MANUAL_BYTES + UPLOAD_MARGIN_BYTES)
     app.add_middleware(RequestLoggingMiddleware)
@@ -192,6 +202,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=list(CORS_ALLOW_HEADERS),
         expose_headers=[REQUEST_ID_HEADER],
     )
+    if settings.strip_path_prefix:  # outermost: every layer inside sees the path without the host's prefix
+        app.add_middleware(StripPathPrefixMiddleware, prefix=settings.strip_path_prefix)
 
     register_exception_handlers(app)
     app.add_exception_handler(UnsupportedSeasonError, unsupported_season_handler)
@@ -213,6 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(metrics_router, prefix=settings.api_prefix, dependencies=gated("team_analytics"))
     app.include_router(predictions_router, prefix=settings.api_prefix, dependencies=gated("match_predictions"))
+    app.include_router(match_video_router, prefix=settings.api_prefix, dependencies=gated("team_analytics"))
     app.include_router(strength_router, prefix=settings.api_prefix, dependencies=gated("team_analytics"))
     app.include_router(event_analysis_router, prefix=settings.api_prefix, dependencies=gated("event_analysis"))
     app.include_router(qualification_forecast_router, prefix=settings.api_prefix,

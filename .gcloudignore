@@ -1,0 +1,20 @@
+# What is not uploaded for the build; the same list as .dockerignore. The running API reads docs/, .agent/ and deploy/.
+.git
+.github
+.env
+.env.*
+.deploy
+.venv
+venv
+**/__pycache__
+**/.pytest_cache
+frontend
+tests
+prompts
+automation
+data/imports
+*.dump
+*.csv
+*.xlsx
+*.xls
+*.pdf

@@ -75,6 +75,30 @@
    }
   },
   {
+   "operation": "GET /events/{event_key}/data-status",
+   "name": "data_age",
+   "kind": "real",
+   "summary": "When the event's data was last checked and changed",
+   "expect_status": 200,
+   "request": {
+    "path_params": {
+     "event_key": "<<EVENT>>"
+    }
+   }
+  },
+  {
+   "operation": "GET /events/{event_key}/data-status",
+   "name": "unknown_event",
+   "kind": "real",
+   "summary": "An unknown event",
+   "expect_status": 404,
+   "request": {
+    "path_params": {
+     "event_key": "<<UNKNOWN_EVENT>>"
+    }
+   }
+  },
+  {
    "operation": "GET /events/{event_key}/analysis",
    "name": "mid_event",
    "kind": "real",

@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     database_url: PostgresDsn
     tba_api_key: str
     statbotics_api_key: str | None = None
+    # Let the API refresh an event's results while someone has it open (data/live_refresh.py). Needs a real TBA_API_KEY.
+    live_results_refresh: bool = False
     tba_timeout: float = Field(default=10.0, gt=0)
     # ge=1, not ge=0: request_with_retries treats this as a total attempt
     # count (range(1, max_retries + 1)), so 0 would make zero HTTP requests
@@ -95,6 +97,12 @@ class Settings(BaseSettings):
     ml_win_prob_model_type: Literal["win_prob_xgb_calibrated"] = "win_prob_xgb_calibrated"
     ml_win_prob_model_version_tag: str | None = None
     ml_win_prob_model_sha256: str | None = None
+    # The scores-only rating (ml/ratings/score_rating.py; docs/ml_models.md section 14). When pinned, it serves the win
+    # probabilities, the qualification forecast and the event rankings instead of the two D18 models above (which stay
+    # loaded for the frozen draft and pick-list rules). A pin that fails to load serves model_not_loaded, never the
+    # other model. Unset: the D18 models, unchanged.
+    ml_score_rating_model_version_tag: str | None = None
+    ml_score_rating_model_sha256: str | None = None
     # P7-M5: the P6-M10 strategy-conditional outcome model the strategy endpoints serve. Same pin pattern (type,
     # version tag, artifact sha256); unpinned means model_not_loaded. It is always loaded through
     # ml.strategy.outcome.load_registered_strategy_model, so its baseline status is the recorded p6_m10_gate_failed.
@@ -143,8 +151,9 @@ class Settings(BaseSettings):
     # - artifact_db_max_bytes: the most the stored files may take in the database (Neon's free plan has 0.5 GB).
     artifact_persistence: Literal["filesystem", "database"] = "filesystem"
     artifact_db_max_bytes: int = Field(default=150 * 1024 * 1024, gt=0)
-    # How the platform human-input writes (manuals, specs, rulesets, profiles) are authorized (2026-11-29;
-    # api/routes/common.require_platform_writer; the coach-strategy write keeps the shared token):
+    # How the platform human-input writes (manuals, specs, rulesets, profiles, and since 2026-12-28 the coach
+    # strategies and observations) are authorized (2026-11-29;
+    # api/routes/common.require_platform_writer):
     # - "token": the shared X-StratAI-Write-Token (development and tools; the original behaviour);
     # - "session": a signed-in member whose role holds the route's permission (administrators for the platform
     #   routes), with the CSRF header; the token alone is never accepted, and every recorded name is the account's;
@@ -216,6 +225,11 @@ class Settings(BaseSettings):
     brevo_api_key: SecretStr | None = None
     dev_outbox_dir: str | None = None
     auth_trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    # Hosting on Firebase + Cloud Run (docs/DEPLOYMENT.md section 7). Both defaults leave every other host unchanged.
+    # - strip_path_prefix: Firebase Hosting forwards /api/... with its prefix (Vercel drops it); "/api" removes it here.
+    # - session_cookie_name: Firebase Hosting forwards only a cookie named __session.
+    strip_path_prefix: str = Field(default="", pattern=r"^(/[A-Za-z0-9_-]+)?$")
+    session_cookie_name: str = Field(default="stratai_session", pattern=r"^[A-Za-z0-9_]+$")
 
     model_config = ConfigDict(
         case_sensitive=False,

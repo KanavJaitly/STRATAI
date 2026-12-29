@@ -3,10 +3,10 @@
 // OpenAPI schema in both directions. Request and response types come from generated.ts, which is generated from
 // the same OpenAPI document the Phase 7 contract lock pins (P8-Q2).
 //
-// Reads never send the write token. The two coach writes send the session's in-memory token (P8-Q8) and are
-// never retried automatically.
+// Reads never send the write token. The two coach writes send the CSRF header, which a write authorized by the signed-in
+// account needs, and the session's in-memory token if one was entered (P8-Q8). They are never retried automatically.
 
-import { API_BASE, getWriteToken, WRITE_TOKEN_HEADER } from './client'
+import { API_BASE, CSRF_HEADER, getWriteToken, WRITE_TOKEN_HEADER } from './client'
 import type {
   AssessBody,
   AssessResponse,
@@ -16,6 +16,7 @@ import type {
   CompareBody,
   CompareResponse,
   EventAnalysisResponse,
+  EventDataStatusResponse,
   EventMatchesResponse,
   EventTeamsResponse,
   HealthResponse,
@@ -44,6 +45,7 @@ export const DASHBOARD_ENDPOINTS = {
   events: ['GET', '/events'],
   eventTeams: ['GET', '/events/{event_key}/teams'],
   eventMatches: ['GET', '/events/{event_key}/matches'],
+  eventDataStatus: ['GET', '/events/{event_key}/data-status'],
   eventAnalysis: ['GET', '/events/{event_key}/analysis'],
   qualificationForecast: ['GET', '/events/{event_key}/qualification-forecast'],
   teamMetrics: ['GET', '/teams/{team_number}/events/{event_key}/metrics'],
@@ -66,7 +68,7 @@ export const DASHBOARD_ENDPOINTS = {
  * tests/test_phase8_frontend_contract.py checks each list against the parameters OpenAPI declares, so a renamed
  * parameter (FastAPI ignores unknown ones) can never silently fall back to a default such as "now". */
 export const DASHBOARD_QUERY_PARAMS: Record<keyof typeof DASHBOARD_ENDPOINTS, readonly string[]> = {
-  health: [], ready: [], events: ['season'], eventTeams: [], eventMatches: ['as_of'], eventAnalysis: ['as_of'],
+  health: [], ready: [], events: ['season'], eventTeams: [], eventMatches: ['as_of'], eventDataStatus: [], eventAnalysis: ['as_of'],
   qualificationForecast: ['as_of'], teamMetrics: [], teamStrength: ['as_of'], matchWinProbability: [],
   allianceWinProbability: ['as_of'], 
   matchAssess: [], matchRecommend: [], matchCompare: [], hypotheticalAssess: ['as_of'], hypotheticalRecommend: ['as_of'],
@@ -138,6 +140,7 @@ function call<T>(name: EndpointName, options: CallOptions = {}): Promise<T> {
   if (options.write) {
     const token = getWriteToken()
     if (token) headers[WRITE_TOKEN_HEADER] = token
+    headers[CSRF_HEADER] = '1' // a write authorized by the signed-in account is refused without it (api/session.py)
   }
   // A coach write is not idempotent: a client-side timeout could fire after the server stored it and invite a
   // duplicate, so writes wait for the server's answer (P8-Q8).
@@ -160,6 +163,8 @@ export const dashboardApi = {
     call<EventTeamsResponse>('eventTeams', { params: { event_key: eventKey }, signal }),
   eventMatches: (eventKey: string, asOf: string | null, signal?: AbortSignal) =>
     call<EventMatchesResponse>('eventMatches', { params: { event_key: eventKey }, query: { as_of: asOf }, signal }),
+  eventDataStatus: (eventKey: string, signal?: AbortSignal) =>
+    call<EventDataStatusResponse>('eventDataStatus', { params: { event_key: eventKey }, signal }),
   eventAnalysis: (eventKey: string, asOf: string | null, signal?: AbortSignal) =>
     call<EventAnalysisResponse>('eventAnalysis', { params: { event_key: eventKey }, query: { as_of: asOf }, signal }),
   qualificationForecast: (eventKey: string, asOf: string | null, signal?: AbortSignal) =>

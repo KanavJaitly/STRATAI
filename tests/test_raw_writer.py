@@ -131,7 +131,7 @@ def test_write_inserts_new_payload_and_stores_metadata_unchanged(monkeypatch):
     assert result is True
     insert_query, insert_params = cursors[0].executed[1]  # [0] is the advisory-lock acquisition
     assert "INSERT INTO raw_source_payloads" in insert_query
-    assert "ON CONFLICT (source, source_object_type, source_object_id, payload_checksum)" in insert_query
+    assert "NOT EXISTS" in insert_query and "payload_checksum = %s AND is_current" in insert_query  # current only
     assert insert_params[0] == "tba"
     assert insert_params[1] == "team"
     assert insert_params[2] == "frc1114"
@@ -154,7 +154,7 @@ def test_write_demotes_prior_current_row_on_new_version(monkeypatch):
 
 
 def test_write_duplicate_payload_is_not_reinserted(monkeypatch):
-    # Simulates ON CONFLICT DO NOTHING: no row returned from the INSERT.
+    # Simulates the current version being identical: no row returned from the INSERT.
     writer, cursors, _ = _writer_with_dummy_connect(monkeypatch, fetchone_results=[None])
     record = RawPayloadRecord(source="tba", source_object_type="team", source_object_id="frc1114", payload={"v": 1})
 
@@ -263,9 +263,7 @@ def test_raw_writer_end_to_end_against_real_database():
     assert writer.write(first) is True
     assert writer.write(second_same) is False
     assert writer.write(third_changed) is True
-    # Re-running the whole sequence again must be a no-op (idempotent).
-    assert writer.write(first) is False
-    assert writer.write(third_changed) is False
+    assert writer.write(third_changed) is False  # unchanged since the last fetch: a no-op
 
     with database.cursor() as cursor:
         cursor.execute(
@@ -284,12 +282,43 @@ def test_raw_writer_end_to_end_against_real_database():
 
 
 @requires_db
+def test_a_payload_that_returns_to_an_earlier_version_becomes_current_again():
+    """Audit 2026-12-28: TBA corrects a score, then corrects it back. The third fetch equals the first, and used to be
+    skipped as a duplicate, which left the superseded version current for good."""
+    settings = Settings()
+    run_migrations(settings)
+    database = Database(DatabaseConfig(settings.database_url))
+    writer = RawPayloadWriter(database=database)
+
+    def record(score: int) -> RawPayloadRecord:
+        return RawPayloadRecord(source="test_source", source_object_type="match", source_object_id="revert",
+                                payload={"score": score})
+
+    def rows() -> list[tuple]:
+        with database.cursor() as cursor:
+            cursor.execute("SELECT id, payload_json, is_current FROM raw_source_payloads WHERE source = 'test_source' "
+                           "AND source_object_id = 'revert' ORDER BY id")
+            return cursor.fetchall()
+
+    with database.cursor() as cursor:
+        cursor.execute("DELETE FROM raw_source_payloads WHERE source = 'test_source'")
+    try:
+        assert [writer.write(record(s)) for s in (81, 181, 81, 81)] == [True, True, True, False]
+        landed = rows()
+        assert [(r[1]["score"], r[2]) for r in landed] == [(81, False), (181, False), (81, True)]
+        assert landed[-1][0] > landed[1][0]  # above the watermark, so the sync promotes it
+    finally:
+        with database.cursor() as cursor:
+            cursor.execute("DELETE FROM raw_source_payloads WHERE source = 'test_source'")
+
+
+@requires_db
 def test_concurrent_writes_of_different_new_versions_leave_exactly_one_current_row():
     """Regression test for a real race found in Milestone 5 acceptance review.
 
     Two threads writing two *different* new versions of the same object at the
-    same time must never leave more than one row marked is_current: each
-    write's checksum differs, so ON CONFLICT never fires for either, and
+    same time must never leave more than one row marked is_current: neither
+    write sees the other's uncommitted row, and
     without serializing on the object's identity both demotion UPDATEs could
     each miss the other's concurrently-inserted row.
     """

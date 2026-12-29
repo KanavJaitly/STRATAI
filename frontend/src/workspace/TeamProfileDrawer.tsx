@@ -20,6 +20,7 @@ import { BarChart, type ChartPoint } from '../dashboard/charts'
 import { Absent, EpaSourceNote, MeasureValue, ResourceView, ValidationBadge, When } from '../dashboard/display'
 import { matchLabel } from '../dashboard/routing'
 import { outcome, ownColour, teamResults } from '../dashboard/teamResults'
+import { TeamNotebook } from './TeamNotebook'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, '
   + 'summary, [tabindex]:not([tabindex="-1"])'
@@ -110,6 +111,7 @@ export function TeamProfileDrawer({ team, eventKey, asOf, asOfNote, info, boardS
           {info.projection}
         </section>
 
+        <TeamNotebook eventKey={eventKey} team={team} level={3} />
         <ResourceView resource={matches} what="match history">
           {(data) => <MatchesPart data={data} team={team} heading={heading} />}
         </ResourceView>
@@ -139,7 +141,7 @@ function MatchesPart({ data, team, heading }: { data: EventMatchesResponse; team
       {r.mine.length === 0 ? <p className="empty small">No matches for this team before this moment.</p> : (
         <>
           <p className="small">Record: <strong>{r.wins}–{r.losses}–{r.ties}</strong> (won–lost–tied) in {r.played.length}
-            {' '}played{r.noWinner > 0 ? ` · ${r.noWinner} without a recorded winner` : ''}
+            {' '}played{r.disqualified > 0 ? ` · ${r.disqualified} disqualified` : ''}{r.noWinner > 0 ? ` · ${r.noWinner} without a recorded winner` : ''}
             {r.mine.length > r.played.length ? ` · ${r.mine.length - r.played.length} without a result yet` : ''}.</p>
           <BarChart title="Alliance score in each match" unit="points" points={r.points} digits={0} height={180} />
           <div className="table-scroll">

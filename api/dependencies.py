@@ -24,9 +24,10 @@ from __future__ import annotations
 
 import time
 
+from fastapi import Depends
 from starlette.requests import Request
 
-from api.ml_loading import ServedEpaSource, ServedModel, live_log_stamp, load_epa_source
+from api.ml_loading import ServedEpaSource, ServedModel, bind_score_rating, live_log_stamp, load_epa_source
 from data.config import Settings
 from database.connection import Database
 
@@ -54,9 +55,21 @@ def get_ranking_model(request: Request) -> ServedModel | None:
 
 
 def get_win_prob_model(request: Request) -> ServedModel | None:
-    """Return the pinned win-probability model (M6 + its D18-evaluated calibrator), or
-    None -- see get_ranking_model's docstring for the identical contract."""
+    """Return the pinned win-probability model, or None -- see get_ranking_model's docstring for the identical
+    contract. It is the scores-only rating when that is pinned, else M6 + its D18-evaluated calibrator."""
     return request.app.state.win_prob_model
+
+
+def get_score_rating(request: Request, database: Database = Depends(get_database)) -> ServedModel | None:
+    """The scores-only rating over the current matches, for the event rankings; None when it is not pinned (the D18
+    ranking policy serves). Pinned but refused at startup is model_not_loaded: never a silent switch."""
+    if not getattr(request.app.state, "score_rating_pinned", False):
+        return None
+    if request.app.state.score_rating_model is None:
+        from api.routes.common import model_not_loaded_error
+
+        raise model_not_loaded_error("score_rating")
+    return bind_score_rating(request.app.state.score_rating_model, database)
 
 
 def get_strategy_model(request: Request):  # -> ml.strategy.outcome.ComponentOutcomeModel | None

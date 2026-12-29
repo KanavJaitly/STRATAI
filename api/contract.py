@@ -27,7 +27,12 @@ from pydantic import BaseModel, Field, model_validator
 
 from api.errors import INTERNAL_ERROR_CODE, VALIDATION_ERROR_CODE, ErrorResponse, error_code_for_status
 from ml.calibration.display import PROBABILITY_DISPLAY_MAX, PROBABILITY_DISPLAY_MIN, PROBABILITY_DISPLAY_STEP
-from ml.validation_scope import REASON_TRAINING_SEASON, evidence_qualifier, is_training_season
+from ml.validation_scope import (
+    REASON_NOT_VALIDATED_FOR_2027,
+    REASON_TRAINING_SEASON,
+    evidence_qualifier,
+    is_training_season,
+)
 
 STATUS_VALIDATED_QUALIFICATION = "approximately_calibrated_qualification"
 STATUS_NOT_VALIDATED = "not_validated"
@@ -37,8 +42,12 @@ REASON_UNSPECIFIED_CONTEXT = "unspecified_context"
 REASON_EPA_INCOMPLETE = "epa_incomplete"
 # training_season (audit 2026-11-26): the served models were fit on 2024 and 2025, so their outputs there are
 # in-sample and never labelled calibrated (ml/validation_scope.py).
-UNVALIDATED_REASONS = (REASON_PLAYOFF_SCOPE, REASON_UNSPECIFIED_CONTEXT, REASON_EPA_INCOMPLETE, REASON_TRAINING_SEASON)
+UNVALIDATED_REASONS = (REASON_PLAYOFF_SCOPE, REASON_UNSPECIFIED_CONTEXT, REASON_EPA_INCOMPLETE, REASON_TRAINING_SEASON,
+                       REASON_NOT_VALIDATED_FOR_2027)
 CALIBRATION_STATUS_M7_FAILED = "m7_gate_failed"
+CALIBRATION_STATUS_RETROSPECTIVE = "retrospective_2026_only"  # the scores-only rating
+QUALIFIER_FEW_MATCHES = "few_matches_this_season"  # the scores-only rating's low-confidence flag
+SCORE_RATING_EVIDENCE = "docs/ml_models.md section 14"
 # The M6/M7 display rule's grid (ml.calibration.display): 0.05 steps within [0.05, 0.95].
 M6M7_DISPLAY_STEP = PROBABILITY_DISPLAY_STEP
 M6M7_DISPLAY_MIN = PROBABILITY_DISPLAY_MIN
@@ -81,7 +90,9 @@ class Validation(BaseModel):
 
 
 class CalibratedWinProbability(BaseModel):
-    """P(red wins) from the M6/M7 pair (win_prob_xgb_calibrated), keeping the M12 validated/unvalidated split.
+    """P(red wins) from the served win-probability model, keeping the M12 validated/unvalidated split. `model` names it:
+    the scores-only rating (score_rating), which is never validated (`not_validated_for_2027`), or the M6/M7 pair
+    (win_prob_xgb_calibrated), described below.
 
     Exactly one of `validated_value` and `unvalidated_value` is set. `validated_value` is set only when the value is
     inside M7's evaluated population (an EPA-complete qualification match of a season the model was not fit on);
@@ -97,9 +108,11 @@ class CalibratedWinProbability(BaseModel):
     unvalidated_value: float | None = Field(
         ge=0.0, le=1.0, description="The rounded model output when not validated; null when validated.")
     unvalidated_reason: str | None = Field(
-        description="playoff_scope, unspecified_context, epa_incomplete or training_season; null when validated.")
+        description="playoff_scope, unspecified_context, epa_incomplete, training_season or not_validated_for_2027; "
+                    "null when validated.")
     rounding: float = Field(description="The display step both values are rounded to (0.05).")
-    calibration_status: str = Field(description="m7_gate_failed: M7 did not pass its calibration gate.")
+    calibration_status: str = Field(description="m7_gate_failed: M7 did not pass its calibration gate. retrospective_2026_only: the scores-only "
+                    "rating's calibration was measured on 2026 after the fact, not on a new season.")
     validation: Validation
     model: ServedModelInfo
 
@@ -116,8 +129,13 @@ class CalibratedWinProbability(BaseModel):
         if value is None or not _on_m6m7_grid(value):
             raise ValueError(f"{value} is not an output of the M6/M7 display rule (0.05 steps in [0.05, 0.95]); "
                              "no route may serve more precision than that")
-        if self.rounding != M6M7_DISPLAY_STEP or self.calibration_status != CALIBRATION_STATUS_M7_FAILED:
-            raise ValueError("rounding is the M6/M7 display step and calibration_status is m7_gate_failed")
+        if self.rounding != M6M7_DISPLAY_STEP:
+            raise ValueError("rounding is the M6/M7 display step")
+        if self.calibration_status == CALIBRATION_STATUS_RETROSPECTIVE:
+            if validated:
+                raise ValueError("the scores-only rating is not validated on any season")
+        elif self.calibration_status != CALIBRATION_STATUS_M7_FAILED:
+            raise ValueError("calibration_status is m7_gate_failed, or retrospective_2026_only for the score rating")
         expected = STATUS_VALIDATED_QUALIFICATION if validated else STATUS_NOT_VALIDATED
         if self.validation.status != expected:
             raise ValueError(f"validation.status must be {expected!r} here, not {self.validation.status!r}")
@@ -158,6 +176,19 @@ def calibrated_win_probability(shown: float, unvalidated_reason: str | None,
                               evidence="docs/ml_models.md sections 7 and 10"),
         model=model,
     )
+
+
+
+def score_rating_win_probability(shown: float, unvalidated_reason: str, model: ServedModelInfo, *,
+                                 few_matches: bool) -> CalibratedWinProbability:
+    """The P7-Q3 object for one value of the scores-only rating (display rule applied): never validated."""
+    return CalibratedWinProbability(
+        validated_value=None, unvalidated_value=shown, unvalidated_reason=unvalidated_reason,
+        rounding=M6M7_DISPLAY_STEP, calibration_status=CALIBRATION_STATUS_RETROSPECTIVE,
+        validation=Validation(status=STATUS_NOT_VALIDATED,
+                              reasons=[unvalidated_reason] + ([QUALIFIER_FEW_MATCHES] if few_matches else []),
+                              evidence=SCORE_RATING_EVIDENCE),
+        model=model)
 
 
 class StrategyOdds(BaseModel):
@@ -207,6 +238,9 @@ def error_responses(codes: Mapping[int, Sequence[str]], *, validates_input: bool
 
 __all__ = [
     "CALIBRATION_STATUS_M7_FAILED",
+    "CALIBRATION_STATUS_RETROSPECTIVE",
+    "QUALIFIER_FEW_MATCHES",
+    "score_rating_win_probability",
     "CalibratedWinProbability",
     "DECLARED_CODE_PATTERN",
     "M6M7_DISPLAY_MAX",

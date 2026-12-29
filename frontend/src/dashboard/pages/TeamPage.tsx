@@ -2,9 +2,12 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 
 import { dashboardApi } from '../../api/dashboard'
 import type { EventMatchesResponse, ScoutingView, TeamMetricsResponse, TeamStrengthView, Validation } from '../../api/generated'
+import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { useOurTeam } from '../../team/ours'
+import { TeamNotebook } from '../../workspace/TeamNotebook'
 import { AsOfControl } from '../asOf'
+import { MatchVideo } from '../MatchVideo'
 import { BarChart, type ChartPoint } from '../charts'
 import { teamResults } from '../teamResults'
 import { AllianceTeams, PageHeader } from '../common'
@@ -35,10 +38,16 @@ export function TeamPage() {
         crumbs={[{ to: season ? `/?season=${season}` : '/', label: season ? `${season} events` : 'Events' },
           { to: `/events/${encodeURIComponent(eventKey)}`, label: eventKey }]}
         subtitle={<>{team === ours && <span className="ours-tag">Our team</span>}At <Link to={`/events/${encodeURIComponent(eventKey)}`}><code>{eventKey}</code></Link></>} />
+      <DataFreshness eventKey={eventKey} onChanged={() => {
+        metrics.refresh()
+        if (!asOf) { strength.refresh(); matches.refresh() }
+      }} />
       <AsOfControl defaultNote="Default: now. The strength view and match history use only data available before the moment." />
       <ResourceView resource={strength} what="strength view">
         {(data) => <><StrengthView view={data.strength} /><EpaSourceNote epa={data.epa} /></>}
       </ResourceView>
+      {!asOf && <TeamNotebook eventKey={eventKey} team={team} />}
+      {!asOf && <MatchVideo eventKey={eventKey} team={team} />}
       <ResourceView resource={matches} what="match history">
         {(data) => <HistoryView data={data} team={team} />}
       </ResourceView>
@@ -109,7 +118,9 @@ export function StrengthView({ view, compact = false, level = 2 }: { view: TeamS
         <dt>Endgame</dt><dd><MeasureValue measure={epa.endgame} hideReason={!!sharedEpaReason || !!epa.withheld_reason} /></dd>
         <dt>Source</dt><dd className="small">{source || <Absent />}</dd>
       </dl>
-      <p className="small muted">EPA components are each team's expected point contribution by phase, from its most recent completed prior event.</p>
+      <p className="small muted">EPA components are each team's expected point contribution by phase, from the last event it
+        finished before the moment above, other than this one. If this event is over, that can be a later event: choose a
+        moment during this event to see what was known then.</p>
       <Part>Scoring at this event</Part>
       <p className="small">Label: <ValidationBadge validation={{ status: s.validation_status ?? 'descriptive' }} compact /></p>
       <dl className="facts">
@@ -144,7 +155,9 @@ export function StrengthView({ view, compact = false, level = 2 }: { view: TeamS
 }
 
 function HistoryView({ data, team }: { data: EventMatchesResponse; team: number }) {
-  const { mine, played, wins, ties, losses, noWinner, points } = teamResults(data, team)
+  const { mine, played, wins, ties, losses, disqualified, noWinner, points } = teamResults(data, team)
+  const untimed = mine.filter((m) => m.result_withheld_reason === 'no_scheduled_time').length
+  const surrogate = played.filter((m) => m.surrogate_team_numbers?.includes(team)).length
   return (
     <section className="card" aria-labelledby="history-heading">
       <div className="card-head">
@@ -154,8 +167,14 @@ function HistoryView({ data, team }: { data: EventMatchesResponse; team: number 
       {mine.length === 0 ? <p className="empty">No matches for this team at this moment.</p> : (
         <>
           <p>{played.length} played: {wins} won, {ties} tied, {losses} lost
+            {disqualified > 0 && <span className="muted"> · {disqualified} disqualified (not counted as won or lost)</span>}
             {noWinner > 0 && <span className="muted"> · {noWinner} without a recorded winner</span>}
             {mine.length > played.length && <span className="muted"> · {mine.length - played.length} without a result at this moment</span>}.</p>
+          {surrogate > 0 && <p className="small muted">{surrogate === 1 ? 'One of these was' : `${surrogate} of these were`} played
+            as a surrogate, which does not count for this team's ranking.</p>}
+          {untimed > 0 && <p className="small">{untimed} match{untimed === 1 ? ' has' : 'es have'} no scheduled time on
+            record, so {untimed === 1 ? 'it is' : 'they are'} left out of Strength and this history. The stored metrics below
+            include {untimed === 1 ? 'it' : 'them'} once played.</p>}
           <BarChart title="Alliance score in each match" unit="points" points={points} digits={0} />
           <div className="table-scroll">
             <table className="grid compact">
@@ -164,7 +183,8 @@ function HistoryView({ data, team }: { data: EventMatchesResponse; team: number 
               <tbody>
                 {mine.map((m) => (
                   <tr key={m.match_key}>
-                    <th scope="row"><Link to={matchPath(m.match_key)}>{matchLabel(m)}</Link></th>
+                    <th scope="row"><Link to={matchPath(m.match_key)}>{matchLabel(m)}</Link>
+                      {m.surrogate_team_numbers?.includes(team) && <span className="muted small"> surrogate</span>}</th>
                     <td><When value={m.scheduled_time} /></td>
                     <td><AllianceTeams teams={m.red_team_numbers} eventKey={data.event_key} tone="red" />{' '}
                       <AllianceTeams teams={m.blue_team_numbers} eventKey={data.event_key} tone="blue" /></td>

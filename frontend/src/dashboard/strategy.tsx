@@ -11,6 +11,7 @@ import type { AssessmentOut, CompareResponse, RecommendResponse, RobotPlan, Stra
 import type { Resource } from '../components/useResource'
 import { Absent, ActionStatus, EpaSourceNote, OddsView, RefusalNotice, ResourceView, When } from './display'
 import { useOnDemand } from '../components/useOnDemand'
+import { strategyUnavailable } from './labels'
 import { baselineStrategy, COMPONENTS, roleText, strategyProblems } from './strategyModel'
 
 /** One strategy as a table of role assignments and scoring priorities. */
@@ -163,7 +164,7 @@ export function StrategyWorkbench({ side, recommendation, ours, theirs, ops, coa
             {r.unavailable_reasons.length > 0 && (
               <div className="notice notice-info" role="status">
                 <strong>The engine gives no probability for this match.</strong>
-                <ul>{r.unavailable_reasons.map((reason) => <li key={reason}><code>{reason}</code></li>)}</ul>
+                <ul>{strategyUnavailable(r.unavailable_reasons).map((reason) => <li key={reason}>{reason}</li>)}</ul>
               </div>
             )}
           </>

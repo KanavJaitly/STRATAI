@@ -6,6 +6,8 @@
 // - a 2xx whose body is not JSON: code `malformed_response`.
 // A request cancelled by its caller (unmount, changed parameters) rejects with an AbortError, which callers ignore.
 
+import { noteAnswer } from './savedCopies'
+
 /** An error in the API's envelope, or a transport failure given the same shape. */
 export class ApiRequestError extends Error {
   readonly code: string
@@ -55,6 +57,7 @@ export async function requestJson<T>(url: string, options: RequestOptions): Prom
     response = await fetch(url, { method: options.method, headers: options.headers, body: options.body,
       signal: controller.signal })
     text = await response.text()
+    if (options.method === 'GET') noteAnswer(response)
   } catch (caught) {
     if (timedOut) {
       throw new ApiRequestError('timeout', `No response within ${Math.round(timeoutMs / 1000)} s.`, 0, null)

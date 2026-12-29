@@ -1,7 +1,7 @@
 """The API side of team accounts: the session cookie, CSRF check, client address, permission gates, and turning a
 workspaces.errors.WorkspaceError into the error envelope.
 
-**The session cookie** (`stratai_session`) is HttpOnly, SameSite=Lax, Path=/, and Secure outside development. The
+**The session cookie** (`stratai_session`, or SESSION_COOKIE_NAME: `__session` behind Firebase Hosting) is HttpOnly, SameSite=Lax, Path=/, and Secure outside development. The
 web app reaches the API on its own origin (the Vite proxy locally, the Vercel rewrite when hosted), so the cookie
 is first-party and the API's CORS policy stays closed to credentialed cross-origin requests.
 
@@ -31,7 +31,7 @@ from api.errors import ApiError
 from data.config import Settings
 from database.connection import Database
 from workspaces.errors import WorkspaceError
-from workspaces.sessions import COOKIE_NAME, SessionContext, cookie_secure, resolve_session
+from workspaces.sessions import SessionContext, cookie_secure, resolve_session
 
 CSRF_HEADER = "X-StratAI-CSRF"
 CODE_NOT_AUTHENTICATED = "not_authenticated"
@@ -84,7 +84,7 @@ def current_session(request: Request) -> SessionContext | None:
         settings: Settings = request.app.state.settings
         database: Database = request.app.state.database
         setattr(request.state, _CACHE_ATTR,
-                resolve_session(database, request.cookies.get(COOKIE_NAME), settings))
+                resolve_session(database, request.cookies.get(settings.session_cookie_name), settings))
     return getattr(request.state, _CACHE_ATTR)
 
 
@@ -164,9 +164,9 @@ def platform_gate(request: Request) -> None:
 
 
 def set_session_cookie(response: Response, token: str, settings: Settings) -> None:
-    response.set_cookie(COOKIE_NAME, token, max_age=settings.session_ttl_hours * 3600, httponly=True,
+    response.set_cookie(settings.session_cookie_name, token, max_age=settings.session_ttl_hours * 3600, httponly=True,
                         secure=cookie_secure(settings), samesite="lax", path="/")
 
 
 def clear_session_cookie(response: Response, settings: Settings) -> None:
-    response.delete_cookie(COOKIE_NAME, httponly=True, secure=cookie_secure(settings), samesite="lax", path="/")
+    response.delete_cookie(settings.session_cookie_name, httponly=True, secure=cookie_secure(settings), samesite="lax", path="/")

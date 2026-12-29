@@ -32,6 +32,7 @@ otherwise unplayed, or vice versa on the other alliance's side.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from database.connection import Database
 
@@ -83,6 +84,19 @@ class TeamMatchHistory:
     matches_used: int
     scores: list[int] = field(default_factory=list)
     match_keys: list[str] = field(default_factory=list)
+    # Of matches_scheduled, how many this team should have a result for by now: see _matches_due.
+    matches_due: int = 0
+
+
+def _matches_due(rows: list[tuple[datetime | None, bool]], last_played: datetime | None) -> int:
+    """How many of a team's (scheduled time, has a result) matches are due.
+
+    A match is due when it has a result, or when the event has already played a match scheduled at the same time or
+    later, so its own result should exist. A match still ahead is not due: it says nothing about the team yet. The
+    event's own progress is used rather than the clock, so an event running late does not make waiting matches look
+    missed. An unplayed match with no scheduled time cannot be placed, so it is not due."""
+    return sum(1 for scheduled, played in rows
+               if played or (scheduled is not None and last_played is not None and scheduled <= last_played))
 
 
 def get_team_match_history(database: Database, team_number: int, event_key: str) -> TeamMatchHistory:
@@ -99,7 +113,9 @@ def get_team_match_history(database: Database, team_number: int, event_key: str)
     with database.cursor() as cursor:
         cursor.execute(
             f"""
-            SELECT m.match_key, mt.alliance_color, m.score_red, m.score_blue
+            SELECT m.match_key, mt.alliance_color, m.score_red, m.score_blue, m.scheduled_time,
+                   (SELECT max(p.scheduled_time) FROM matches p
+                    WHERE p.event_key = m.event_key AND p.score_red IS NOT NULL)
             FROM match_teams mt
             JOIN matches m ON m.match_key = mt.match_key
             WHERE mt.team_number = %s AND m.event_key = %s
@@ -111,7 +127,8 @@ def get_team_match_history(database: Database, team_number: int, event_key: str)
 
     scores: list[int] = []
     match_keys: list[str] = []
-    for match_key, alliance_color, score_red, score_blue in rows:
+    timed: list[tuple[datetime | None, bool]] = []
+    for match_key, alliance_color, score_red, score_blue, scheduled_time, _last_played in rows:
         match_keys.append(match_key)
         # alliance_color has no third value to guard against: match_teams'
         # own CHECK constraint (0005_canonical.sql) already restricts it to
@@ -119,6 +136,7 @@ def get_team_match_history(database: Database, team_number: int, event_key: str)
         # competition_level strings, which had no such enforced vocabulary
         # and needed active normalization (data/staging/normalizer.py).
         own_score = score_red if alliance_color == "red" else score_blue
+        timed.append((scheduled_time, own_score is not None))
         if own_score is not None:
             scores.append(own_score)
 
@@ -129,4 +147,5 @@ def get_team_match_history(database: Database, team_number: int, event_key: str)
         matches_used=len(scores),
         scores=scores,
         match_keys=match_keys,
+        matches_due=_matches_due(timed, rows[0][5] if rows else None),
     )

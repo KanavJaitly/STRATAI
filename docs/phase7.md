@@ -189,6 +189,7 @@ A new code on an already-declared error status counts as a change, because clien
 | `POST /strategy/matches/{match_key}/assess`, `POST /strategy/matches/{match_key}/recommend`, `POST /strategy/matches/{match_key}/compare`, `POST /strategy/hypothetical/assess`, `POST /strategy/hypothetical/recommend`, `POST /strategy/hypothetical/compare`, `POST /strategy/coach-strategies`, `POST /strategy/coach-observations` | P7-M5 |
 | `GET /events/{event_key}/alliance-selection/candidates`, `POST /events/{event_key}/alliance-selection/pick-list` | P7-M6 |
 | `GET /matches/{match_key}/pre-match-report` | P7-M7 |
+| `GET /events/{event_key}/data-status` | Readiness Phase 5, added 2026-12-28 with no change to any entry above; under "Discovery reads" |
 | `GET /matches/{match_key}/briefing` | P9-M4 (P9-Q8), added 2026-10-20 with no change to any entry above; documented in `docs/phase9.md` |
 | `GET /workspace/alliance-selection/drafts`, `POST /workspace/alliance-selection/drafts`, `GET /workspace/alliance-selection/drafts/{record_id}`, `POST /workspace/alliance-selection/drafts/{record_id}/actions`, `POST /workspace/alliance-selection/drafts/{record_id}/undo`, `POST /workspace/alliance-selection/drafts/{record_id}/corrections`, `POST /workspace/alliance-selection/drafts/{record_id}/close`, `POST /workspace/alliance-selection/drafts/{record_id}/reopen`, `POST /workspace/alliance-selection/drafts/{record_id}/setup`, `GET /workspace/alliance-selection/drafts/{record_id}/recommendations` | Phase 11, added 2026-11-04 with no change to any entry above; documented in `docs/phase11.md` |
 
@@ -237,7 +238,7 @@ upgraded:
 
 | Part | Status | Reasons |
 |---|---|---|
-| `scoring` | `descriptive` | `"reliability_score_interim: an attendance ratio (100 * matches_used / matches_scheduled), not a robot-failure measure"` |
+| `scoring` | `descriptive` | `"reliability_score_interim: an attendance ratio (100 * matches_used / matches due so far), not a robot-failure measure"` |
 | `defense` | `descriptive_definition_pending` (Phase 3 M14 is open) | `"insufficient_data: fewer than 2 scouting observations"` when its flag is set; otherwise none |
 | `feeding` | `not_validated` (no feeding data at collection time) | the same insufficient-data reason when its flag is set |
 
@@ -532,8 +533,9 @@ built by `ml.strategy.service`.
 
   `match_context` (`qualification` | `playoff`) is required; omitting it is a 422. The optional `as_of` (default
   now) must not be in the future (P7-D1).
-- Coach writes, which need the write token (header `X-StratAI-Write-Token`; not declared as an OpenAPI parameter,
-  because the body is landed raw before any validation):
+- Coach writes, authorized as `HUMAN_INPUTS_WRITE_AUTH` says (2026-12-28, P5R-D1): the write token (header
+  `X-StratAI-Write-Token`; not declared as an OpenAPI parameter, because the body is landed raw before any validation),
+  or a signed-in administrator or strategy-team member with the CSRF header, whose account name is recorded:
   - `POST /strategy/coach-strategies`: body `{event_key, match_key?, author, strategy}`. The success is **201** with
     `{event_key, match_key, strategy, strategy_sha256, origin: "human_entered", author, created_at}`.
   - `POST /strategy/coach-observations`: body `{event_key, team_number, kind, component?, observed_at, observer}`.
@@ -612,7 +614,7 @@ through `load_registered_strategy_model`, so the served baseline reason is `p6_m
 |---|---|---|---|
 | Scheduled match | `model_not_loaded`, `epa_source_not_loaded`, `match_not_found` | `alliance_incomplete`, `mixed_season_scale` | `match_not_scheduled`*, `match_context_unknown`*, `invalid_strategy`, `epa_source_incomplete`, `epa_source_pending`, `validation_error` |
 | Hypothetical | `model_not_loaded`, `epa_source_not_loaded`, `event_not_found`, `team_not_found` | `mixed_season_scale` | `invalid_as_of`, `invalid_strategy`, `epa_source_incomplete`, `epa_source_pending`, `validation_error` |
-| Coach writes | — | — | `invalid_coach_input`, `validation_error` (403: `writes_disabled`, `write_not_authorized`) |
+| Coach writes | — | — | `invalid_coach_input`, `validation_error` (403: `writes_disabled`, `write_not_authorized`, `permission_denied`, `csrf_check_failed`; 401: `not_authenticated`) |
 
 Every route also declares 500.
 
@@ -780,6 +782,11 @@ and each response carries `validation: {status: descriptive, reasons: [canonical
     `country` and `rookie_year`; a team missing from `teams` keeps its number with null details.
   - Errors: 404 `event_not_found`; 422 `validation_error` (declared because FastAPI would otherwise document its
     own 422; a path segment cannot actually fail); 500.
+- `GET /events/{event_key}/data-status` (2026-12-28) says how old the event's data is, for the pages to show.
+  - 200: `{event_key, last_checked_at, last_changed_at, in_progress}`. `last_checked_at` is when a sync of this event last
+    finished successfully (a metrics recompute does not count); `last_changed_at` is when a stored match last changed.
+    Either is null when there is none.
+  - Errors: 404 `event_not_found`; 500.
 - `GET /events/{event_key}/matches` returns the matches **available at `as_of`** (P7-D2):
   - the qualification schedule always, since it is published before the event;
   - a playoff match only once it was scheduled before `as_of`, since its alliances are the selection outcome.
@@ -788,7 +795,8 @@ and each response carries `validation: {status: descriptive, reasons: [canonical
     - Ordered by scheduled time, then qualification before playoffs, then set and match number; untimed
       qualification matches come last.
     - Each match has `match_key`, `competition_level`, `set_number`, `match_number`, `scheduled_time`,
-      `red_team_numbers` and `blue_team_numbers`.
+      `red_team_numbers` and `blue_team_numbers`. Since 2026-12-28 also `surrogate_team_numbers` and
+      `disqualified_team_numbers`, from the raw TBA record; the second is empty while the result is withheld.
   - Each match also has `result: {score_red, score_blue, winning_alliance}`.
     - `winning_alliance` is `red`, `blue` or `tie`, and null only when the record has none.
     - The result is shown only for a match scheduled before `as_of` that was played. Otherwise `result` is null and
@@ -814,3 +822,4 @@ Each deliberate change to an earlier phase's contract test, with its date and re
 | 2026-10-18 | `tests/test_api_foundation.py` `PHASE7_PATHS` | Adds `/events`, `/events/{event_key}/teams` and `/events/{event_key}/matches` | P7-M4: the discovery reads (P7-Q8) |
 | 2026-10-18 | `tests/test_phase6_contract.py`, `tests/test_phase7_contract.py` (route walks) | Walk routes with `tests/phase7_support.api_routes_checked`, proven complete against OpenAPI; non-vacuity checks added | FastAPI 0.141 wraps included routers, so the previous walks found no routes and passed vacuously (erratum in `M01_ACCEPTANCE.md`) |
 | 2026-10-18 | `tests/test_api_foundation.py` `PHASE7_PATHS` | Adds the eight `/strategy/…` paths | P7-M5: match strategy and the coach writes (P7-Q9, P7-Q10) |
+| 2026-12-28 | `tests/test_api_foundation.py` `PHASE7_PATHS`, `tests/test_phase7_examples.py`, `tests/test_workspaces_api.py` | Adds `/events/{event_key}/data-status`, which base members may read | Readiness Phase 5: every event page shows how old its results are |

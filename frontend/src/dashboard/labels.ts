@@ -5,8 +5,8 @@ import type { Measure } from '../api/generated'
 /** Plain names and explanations of the validation labels the API serves. The badge shows the name; the served label
  * stays on the element (data-status). An unknown label is shown with its underscores as spaces. */
 export const VALIDATION_LABELS: Record<string, { name: string; text: string; tone: 'ok' | 'wait' | 'warn' | 'bad' | 'old' }> = {
-  approximately_calibrated_qualification: { tone: 'ok', name: 'Validated (qualification)',
-    text: 'Validated: approximately calibrated for qualification matches with full EPA (not validated for other matches).' },
+  approximately_calibrated_qualification: { tone: 'wait', name: 'Roughly calibrated (qualification)',
+    text: 'Close to real results on 2026 qualification matches with full EPA, but it did not pass its calibration test. Not checked for other matches.' },
   validated_playoff_success: { tone: 'ok', name: 'Validated (playoff event outcomes)',
     text: 'Validated playoff success: the bracket simulator\'s event outcomes passed their accuracy check, in the scope stated.' },
   validated_playoff: { tone: 'ok', name: 'Validated (single playoff match)',
@@ -26,6 +26,9 @@ export const VALIDATION_LABELS: Record<string, { name: string; text: string; ton
     text: 'A documented rule of thumb, not checked against match outcomes.' },
   insufficient_data: { tone: 'bad', name: 'Too little data', text: 'Too few observations to report a value.' },
 }
+
+/** The model that predicts from final scores alone (docs/ml_models.md section 14): it uses no EPA. */
+export const SCORE_RATING = 'score_rating'
 
 /** A served code with no plain text: underscores become spaces, so no raw identifier is shown. */
 export function plainCode(code: string): string {
@@ -52,7 +55,8 @@ export function epaText(code: string): string {
 }
 
 export function formatNumber(value: number, digits = 1): string {
-  return value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+  const text = value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+  return text === '-0' ? '0' : text // a small negative value rounded to zero has no sign
 }
 
 /** Plain text for the API's absence reasons. The raw reason stays on the element (title and data-reason); an unknown
@@ -64,6 +68,7 @@ const REASON_TEXT: Record<string, string> = {
   no_completed_matches_before_as_of: 'no completed matches before this moment',
   undefined_for_these_scores: 'undefined for these scores',
   no_matches_with_a_score_breakdown_before_as_of: 'no score breakdowns before this moment',
+  score_breakdown_not_set_up_for_this_season: 'not available yet for this new game',
   not_played: 'not played yet',
   not_scheduled_before_as_of: 'scheduled after this moment',
   no_scheduled_time: 'no scheduled time',
@@ -83,6 +88,9 @@ const REASON_TEXT: Record<string, string> = {
   epa_incomplete: 'some teams have no EPA',
   // Audit 2026-11-26 (workstream 3): where a validation label may be claimed (ml/validation_scope.py).
   training_season: 'the model was trained on this season, so this is an in-sample output, not a validated prediction',
+  not_validated_for_2027: 'not tested on the 2027 game; measured on 2026 only after the season',
+  few_matches_this_season: 'low confidence: a team here has played fewer than 3 matches this season',
+  retrospective_2026_only: 'its accuracy was measured on 2026 only after the season',
   outside_measured_window: 'measured only after the switch point while qualification is in progress; not validated at this moment',
   evidence_retrospective_2026: 'evidence from the 2026 evaluation, examined more than once; not yet confirmed on a new season',
   schedule_includes_epa_incomplete_match: 'the schedule includes a match where a team has no EPA',
@@ -115,6 +123,23 @@ export function reasonText(reason: string): string {
   const fewer = /^fewer_than_(\d+)_completed_matches_before_as_of$/.exec(reason)
   if (fewer) return `fewer than ${fewer[1]} completed matches before this moment`
   return plainCode(reason) // an unknown reason: underscores as spaces, otherwise as served
+}
+
+/** Why the strategy tool gives no odds, one sentence per cause. The API names every missing input of every team
+ * (`missing_input:<team>:<input>`), up to 30 codes; a person needs the teams, once. */
+export function strategyUnavailable(reasons: string[]): string[] {
+  const teams = new Set<string>()
+  const out: string[] = []
+  let scale = false
+  for (const reason of reasons) {
+    const missing = /^missing_input:(\d+):(\w+)$/.exec(reason)
+    if (!missing) out.push(reasonText(reason))
+    else if (missing[2] === 'score_scale') scale = true
+    else teams.add(missing[1])
+  }
+  if (teams.size) out.push(`No EPA to use yet for ${teams.size === 1 ? 'team' : 'teams'} ${[...teams].join(', ')}.`)
+  if (scale) out.push('Too few matches have been played this season to compare scores.')
+  return out
 }
 
 /** The one reason every measure in a group is absent for, or null when any is present or the reasons differ. A view

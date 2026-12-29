@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from api.contract import CalibratedWinProbability, Validation, error_responses
 from api.dependencies import get_database, get_epa_source, get_strategy_model, get_win_prob_model
 from api.errors import ApiError
-from api.ml_loading import ServedEpaSource, ServedModel
+from api.ml_loading import ServedEpaSource, ServedModel, bind_score_rating
 from api.routes.common import (
     AS_OF_DESCRIPTION,
     CODE_EPA_SOURCE_INCOMPLETE,
@@ -65,13 +65,14 @@ router = APIRouter(tags=["pre-match report"])
 
 CODE_MATCH_NOT_FOUND = MatchNotFound.code
 CODE_MATCH_NOT_SCHEDULED = MatchNotScheduled.code
-WIN_PROB_MODEL_NOT_LOADED = Absence("model_not_loaded", "win_prob_xgb_calibrated (M6/M7) is not pinned/loadable")
+WIN_PROB_MODEL_NOT_LOADED = Absence("model_not_loaded", "the win-probability model is not pinned/loadable")
 INSUFFICIENT_FEATURES = Absence("insufficient_features", "every team has zero real features before the moment")
 
 SOURCE_STRENGTH = "ml.views.strength.build_team_strength (P5-M3)"
 SOURCE_SYNERGY = "ml.synergy.score.alliance_synergy (Phase 4 M9)"
 SOURCE_WIN_PROBABILITY = ("win_prob_xgb_calibrated (Phase 4 M6/M7), gated as "
                           "/predictions/matches/{match_key}/win-probability")
+SOURCE_SCORE_RATING = "score_rating (scores only; docs/ml_models.md section 14), never validated"
 SOURCE_STRATEGY = "ml.strategy.engine.StrategyEngine.recommend with the P6-M10 model (P6-M11, via P7-M5)"
 
 
@@ -177,7 +178,8 @@ def _win_probability(found: PreMatchInputs, served: ServedModel | None) -> WinPr
         value = evaluate_m6m7(served, found.row, scope)
     except NoFeatures:
         return WinProbabilitySection(probability_scope=scope, value=None, **_absent(INSUFFICIENT_FEATURES))
-    return WinProbabilitySection(probability_scope=scope, value=value.calibrated(), **_absent(None))
+    return WinProbabilitySection(probability_scope=scope, value=value.calibrated(), **_absent(None),
+                                 source=SOURCE_SCORE_RATING if value.score_rating else SOURCE_WIN_PROBABILITY)
 
 
 def _strategy(found: PreMatchInputs, model: Any) -> StrategySection:
@@ -262,6 +264,7 @@ def pre_match_report(
                        message=f"Match '{match_key}' has no scheduled time, so no pre-match moment exists.") from exc
     except SilentFallbackError as exc:
         raise epa_source_incomplete_error(exc) from exc
+    served = None if served is None else bind_score_rating(served, database)
     source = "scheduled_time" if found.moment == found.scheduled_time else ("requested" if requested else "now")
     return _report(found, source, served, strategy_model, epa_source)
 

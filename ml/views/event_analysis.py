@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import numpy as np
@@ -35,19 +35,23 @@ from ml.features.assembler import EventHistory, TeamFeatures, build_team_feature
 from ml.features.roster import list_teams_at_event
 from ml.features.scale import ScaleLookup
 from ml.validation_scope import (
+    REASON_NOT_VALIDATED_FOR_2027,
     REASON_OUTSIDE_MEASURED_WINDOW,
     REASON_TRAINING_SEASON,
     in_measured_window,
     is_training_season,
+    score_rating_reason,
     season_of_event,
 )
 from ml.models.baselines import RawEpaRankingBaseline
 from ml.ratings.provider import through_snapshot
+from ml.ratings.score_rating import LOW_CONFIDENCE_MATCHES, SCORE_RATING_MODEL_TYPE, TeamRating
 from ml.views.strength import TeamStrengthView, build_team_strength
 from database.connection import consistent_reads
 
 POLICY_RAW_EPA = "raw_epa"
 POLICY_M5V2 = "ranking_xgb_v2"
+POLICY_SCORE_RATING = SCORE_RATING_MODEL_TYPE  # when pinned: one ordering before and after the switch point
 CAPTAINS = 8
 BOOTSTRAP_RESAMPLES = 1000  # Phase 4 precedent (.agent/phase4/results/d18/m07_diagnostics.py)
 BOOTSTRAP_SEED = 20261004  # pre-declared for P5-M4
@@ -56,10 +60,20 @@ BOOTSTRAP_SEED = 20261004  # pre-declared for P5-M4
 # measured, which serves raw EPA throughout. tests/test_event_analysis.py pins it to the record.
 SERVE_M5V2_AFTER_SWITCH: bool | None = True  # p5_m4_event_analysis.json: +0.0183, CI [0.0082, 0.0288]
 RECORD = ".agent/phase5/results/p5_m4_event_analysis.json"
+# Shown on the rankings page as it is, so it is written for students, not in statistics terms ("match" is Spearman).
+EVIDENCE_SCORE_RATING = (
+    "Checked on 2026 after the season (208 events): how closely the order matched the final rankings, where 1 is "
+    "perfect, was 0.58 before the first match, 0.73 halfway and 0.80 before the last match. The previous model "
+    "scored 0.56, 0.61 and 0.63.")
+SCORE_RATING_NOTES = {
+    REASON_NOT_VALIDATED_FOR_2027: "Not tested on the 2027 game.",
+    REASON_TRAINING_SEASON: "This rating was tuned on this season, so its order looks better here than it really is.",
+}
 
 VALIDATED_RAW_EPA = "validated"  # the M4 raw-EPA baseline, pre-event included (0.5955)
 VALIDATED_AS_MEASURED = "validated_as_measured"
 NOT_VALIDATED = "not_validated"
+REASON_EPA_MOSTLY_MISSING = "epa_mostly_missing"
 DESCRIPTIVE = "descriptive"
 
 LAST_QUALIFICATION_SQL = """
@@ -76,14 +90,31 @@ def last_qualification_time(database, event_key: str) -> datetime | None:
     return row[0] if row else None
 
 
+def most_teams_lack_epa(epa_present: Sequence[bool]) -> bool:
+    """True when fewer than half the teams have an EPA. Both orderings were measured on events where EPA exists; with
+    most of it missing, raw EPA is largely a list by team number. "Half" is a judgment, not a fitted value."""
+    return 2 * sum(epa_present) < len(epa_present)
+
+
+def nominated(ordering: Sequence[OrderedTeam]) -> list[int]:
+    """The top CAPTAINS teams that have a score. A team without one is ranked by its number, which is no evidence."""
+    return [o.team_number for o in ordering[:CAPTAINS] if o.score != float("-inf")]
+
+
 def ordering_validation(model: str, event_key: str, as_of: datetime, switch_time: datetime | None,
-                        last_qualification: datetime | None) -> tuple[str, str | None]:
+                        last_qualification: datetime | None, *,
+                        epa_present: Sequence[bool] = ()) -> tuple[str, str | None]:
     """The ordering's (validation status, reason when not validated) (audit 2026-11-26, workstream 3).
 
-    Raw EPA (no fitted parameters) keeps `validated`. M5 v2 is `validated_as_measured` only where P5-M4 (b) measured
+    Neither model is validated when most teams lack EPA (`epa_mostly_missing`, audit 2026-12-28). Otherwise raw EPA
+    (no fitted parameters) keeps `validated`. M5 v2 is `validated_as_measured` only where P5-M4 (b) measured
     it: an event of a season it was not fit on, after the switch point, while qualification is still in progress
     (ml/validation_scope.py). Elsewhere it is `not_validated`: `training_season` (2024/2025: in-sample) or
     `outside_measured_window` (before the switch, or after the last scheduled qualification match)."""
+    if model == POLICY_SCORE_RATING:  # uses no EPA, and no season has validated it
+        return NOT_VALIDATED, score_rating_reason(season_of_event(event_key))
+    if most_teams_lack_epa(epa_present):
+        return NOT_VALIDATED, REASON_EPA_MOSTLY_MISSING
     if model != POLICY_M5V2:
         return VALIDATED_RAW_EPA, None
     if is_training_season(season_of_event(event_key)):
@@ -121,6 +152,22 @@ def order_teams(teams: Sequence[TeamFeatures], score: Callable[[TeamFeatures], f
     """Strongest first. Ties (e.g. two teams without EPA under raw EPA, both -inf) break by team number."""
     scored = sorted(((score(t), t.team_number) for t in teams), key=lambda st: (-st[0], st[1]))
     return [OrderedTeam(i, team, value) for i, (value, team) in enumerate(scored, start=1)]
+
+
+def score_rating_ordering(ratings: Mapping[int, TeamRating]) -> list[OrderedTeam]:
+    """The scores-only order. A team with no match on record has no score and comes last, by number (better than
+    placing it at the average in all three backtest seasons)."""
+    scored = sorted(((r.value if r.seen else float("-inf"), t) for t, r in ratings.items()),
+                    key=lambda st: (-st[0], st[1]))
+    return [OrderedTeam(i, team, value) for i, (value, team) in enumerate(scored, start=1)]
+
+
+def score_rating_evidence(ratings: Mapping[int, TeamRating], reason: str) -> str:
+    """What the scores-only order rests on, and how much of this season it has seen."""
+    thin = sum(r.season_matches < LOW_CONFIDENCE_MATCHES for r in ratings.values())
+    early = (f"Low confidence: {thin} of {len(ratings)} teams have played fewer than {LOW_CONFIDENCE_MATCHES} matches "
+             "this season, so their place rests mostly on last season or is unknown. ") if thin else ""
+    return f"{SCORE_RATING_NOTES[reason]} {early}{EVIDENCE_SCORE_RATING}"
 
 
 def event_spearman(scores: Mapping[int, float], final_ranks: Mapping[int, int]) -> float | None:
@@ -196,24 +243,27 @@ class EventAnalysis:
     """The P5-M4 analysis of one event at one moment, before labelling and serialization."""
 
     switch: SwitchState
-    model: str  # POLICY_RAW_EPA or POLICY_M5V2
+    model: str  # POLICY_RAW_EPA, POLICY_M5V2 or POLICY_SCORE_RATING
     features: list[TeamFeatures]
     views: list[TeamStrengthView]
     ordering: list[OrderedTeam]
+    score_ratings: Mapping[int, TeamRating] = field(default_factory=dict)  # POLICY_SCORE_RATING only
 
 
 @consistent_reads
 def analyze_event(
     database, event_key: str, as_of: datetime, *, epa_provider,
     m5v2_predict_rating: Callable[[TeamFeatures], float] | None,
+    score_rating: Callable[[int], TeamRating] | None = None,
 ) -> EventAnalysis:
-    """The frozen P5-M4 policy: raw EPA before the switch point, M5 v2 after it, one model per ordering.
+    """The frozen P5-M4 policy: raw EPA before the switch point, M5 v2 after it, one model per ordering. With
+    `score_rating` (a team's scores-only rating at as_of) that rating orders the event instead, at every moment.
 
     Every attending team's features and strength view are built at as_of. Raises M5V2Required when the policy needs
     M5 v2 and none is supplied (checked before any feature is built); SilentFallbackError propagates.
     """
     switch = serving_switch(database, event_key, as_of)
-    model = policy_model(switch.passed)
+    model = POLICY_SCORE_RATING if score_rating is not None else policy_model(switch.passed)
     if model == POLICY_M5V2 and m5v2_predict_rating is None:
         raise M5V2Required(event_key)
     scales = ScaleLookup(database)
@@ -228,5 +278,8 @@ def analyze_event(
                                     history=history) for t in teams]
     views = [build_team_strength(database, t, event_key, as_of, epa_provider=epa_provider, scale_lookup=scales,
                                  history=history) for t in teams]
+    if score_rating is not None:
+        ratings = {t: score_rating(t) for t in teams}
+        return EventAnalysis(switch, model, features, views, score_rating_ordering(ratings), ratings)
     score = m5v2_predict_rating if model == POLICY_M5V2 else RawEpaRankingBaseline().predict_rating
     return EventAnalysis(switch, model, features, views, order_teams(features, score))

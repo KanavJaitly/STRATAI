@@ -170,14 +170,14 @@ export interface BriefingUsageOut {
   output_tokens?: number | null
 }
 
-/** P(red wins) from the M6/M7 pair (win_prob_xgb_calibrated), keeping the M12 validated/unvalidated split. Exactly one of `validated_value` and `unvalidated_value` is set. `validated_value` is set only when the value is inside M7's evaluated population (an EPA-complete qualification match of a season the model was not fit on); then `validation.status` is approximately_calibrated_qualification, `unvalidated_reason` is null, and `validation.reasons` carries evidence_retrospective_2026 (the evidence is the repeatedly examined 2026 evaluation). Otherwise `validated_value` is null, the model output is in `unvalidated_value`, and `unvalidated_reason` says why (playoff_scope, unspecified_context, epa_incomplete, or training_season: the model was fit on that season, so the value is in-sample). It must not be presented as a probability then. */
+/** P(red wins) from the served win-probability model, keeping the M12 validated/unvalidated split. `model` names it: the scores-only rating (score_rating), which is never validated (`not_validated_for_2027`), or the M6/M7 pair (win_prob_xgb_calibrated), described below. Exactly one of `validated_value` and `unvalidated_value` is set. `validated_value` is set only when the value is inside M7's evaluated population (an EPA-complete qualification match of a season the model was not fit on); then `validation.status` is approximately_calibrated_qualification, `unvalidated_reason` is null, and `validation.reasons` carries evidence_retrospective_2026 (the evidence is the repeatedly examined 2026 evaluation). Otherwise `validated_value` is null, the model output is in `unvalidated_value`, and `unvalidated_reason` says why (playoff_scope, unspecified_context, epa_incomplete, or training_season: the model was fit on that season, so the value is in-sample). It must not be presented as a probability then. */
 export interface CalibratedWinProbability {
-  /** m7_gate_failed: M7 did not pass its calibration gate. */
+  /** m7_gate_failed: M7 did not pass its calibration gate. retrospective_2026_only: the scores-only rating's calibration was measured on 2026 after the fact, not on a new season. */
   calibration_status: string
   model: ServedModelInfo
   /** The display step both values are rounded to (0.05). */
   rounding: number
-  /** playoff_scope, unspecified_context, epa_incomplete or training_season; null when validated. */
+  /** playoff_scope, unspecified_context, epa_incomplete, training_season or not_validated_for_2027; null when validated. */
   unvalidated_reason: string | null
   /** The rounded model output when not validated; null when validated. */
   unvalidated_value: number | null
@@ -449,6 +449,25 @@ export interface EventAutoPoints {
   event_key: string
 }
 
+/** The plain average over the teams measured at the event, so one team's number has something to stand against. */
+export interface EventAverages {
+  defended_seconds: number | null
+  defending_seconds: number | null
+  distance_m: number | null
+  teams: number
+  top_speed_m_s: number | null
+}
+
+export interface EventDataStatusResponse {
+  event_key: string
+  /** Whether now is within the event's dates. */
+  in_progress: boolean
+  /** When one of the event's stored matches last changed. */
+  last_changed_at: string | null
+  /** When a sync of this event last finished successfully, whether or not anything changed. */
+  last_checked_at: string | null
+}
+
 export interface EventMatchesResponse {
   as_of: string
   event_key: string
@@ -512,6 +531,13 @@ export interface FlagOut {
 
 export interface ForgotPasswordBody {
   email: string
+}
+
+export interface FormBody {
+  /** The form_id that was edited */
+  based_on?: number | null
+  kind: "match" | "pit"
+  questions: QuestionBody[]
 }
 
 /** Liveness payload. */
@@ -629,6 +655,13 @@ export interface MatchResultOut {
   winning_alliance: string | null
 }
 
+/** Averages per match. Never an input to a StratAI rating or prediction. */
+export interface MatchVideoResponse {
+  at_event: VideoStats | null
+  event_averages: EventAverages | null
+  season: VideoStats | null
+}
+
 export interface Measure {
   absent_reason?: string | null
   n: number
@@ -667,6 +700,13 @@ export interface NotProducedItems {
   strengths_and_weaknesses: NotProduced
 }
 
+export interface PhotoBody {
+  client_id?: string | null
+  event_key: string
+  image_base64: string
+  team_number: number
+}
+
 export interface PickListProvenance {
   /** The P5-M4 ordering model at the selection moment (raw EPA or M5 v2). */
   ordering_policy: string
@@ -692,6 +732,15 @@ export interface PickListResponse {
   provenance: PickListProvenance
   ranked: RankedPickOut[]
   seed: number
+}
+
+export interface PitReportBody {
+  answers?: Record<string, boolean | number | string | null>
+  client_id?: string | null
+  event_key: string
+  form_id?: number | null
+  notes?: string | null
+  team_number: number
 }
 
 export interface PlayoffModelInfo {
@@ -774,6 +823,14 @@ export interface QualificationForecastResponse {
   statbotics_week: number | null
   teams: TeamRecordOut[]
   win_prob_model_sha256: string
+}
+
+export interface QuestionBody {
+  id?: string | null
+  label: string
+  options?: string[] | null
+  required?: boolean
+  type: "number" | "rating" | "yes_no" | "choice" | "text"
 }
 
 export interface RankedPickOut {
@@ -892,9 +949,12 @@ export interface ReplacementBody {
 }
 
 export interface ReportBody {
+  answers?: Record<string, boolean | number | string | null>
   assignment_id?: number | null
+  client_id?: string | null
   defense_rating?: number | null
   feeding_rating?: number | null
+  form_id?: number | null
   match_key: string
   notes?: string | null
   team_number: number
@@ -957,6 +1017,8 @@ export interface RulesetReviewBody {
 export interface ScheduledMatchOut {
   blue_team_numbers: number[]
   competition_level: string | null
+  /** Teams TBA lists as disqualified in this match, so its result is not theirs; empty while the result is withheld. */
+  disqualified_team_numbers?: number[]
   match_key: string
   match_number: number | null
   red_team_numbers: number[]
@@ -966,6 +1028,8 @@ export interface ScheduledMatchOut {
   result_withheld_reason: string | null
   scheduled_time: string | null
   set_number: number | null
+  /** Teams playing as surrogates: the match does not count for their ranking. */
+  surrogate_team_numbers?: number[]
 }
 
 /** Pure statistical summary of a team's own match-scoring history at one event. Computed entirely from raw match scores already in the canonical schema -- nothing here is scouted or otherwise externally measured. See data.metrics.statistics (Phase 3 Milestone 3) for the functions that produce these values; this model only fixes their shape and the invariants relating them. None means "not computed", and the reason is always determined by matches_used: * matches_used == 0: every value field below is None -- there is no data. * matches_used == 1: average_score is defined (the average of one value is itself), but score_stddev, consistency_rating, reliability_score, and the day counts are None -- variance is undefined for one sample. * matches_used >= MIN_MATCHES_FOR_STDDEV: everything is defined. good_day_count + average_day_count + bad_day_count always equals matches_used when they are not None. average_score/score_stddev are bounded below by 0 (an FRC score is never negative; stddev is never negative by definition) but not above -- a future game's scoring could exceed anything seen so far, and a hard ceiling here would eventually reject real data the way an invented EPA tolerance was explicitly rejected in Milestone 9. consistency_rating and reliability_score are both scaled 0-100 by definition (see the reliability formula documented above ScoringProfile) and bounded accordingly. */
@@ -977,7 +1041,7 @@ export interface ScoringProfile {
   good_day_count?: number | null
   matches_scheduled: number
   matches_used: number
-  /** INTERIM placeholder: the attendance ratio 100 * matches_used / matches_scheduled, NOT a robot-failure or disqualification measure. See the KNOWN GAP note above ScoringProfile and docs/metrics_pipeline.md section 6.3. */
+  /** INTERIM placeholder: the attendance ratio 100 * matches_used / matches due so far (a match still ahead is not due), NOT a robot-failure or disqualification measure. See the KNOWN GAP note above ScoringProfile and docs/metrics_pipeline.md section 6.3. */
   reliability_score?: number | null
   score_stddev?: number | null
 }
@@ -1252,6 +1316,21 @@ export interface VerifyBody {
   requested_by: string
 }
 
+/** One team's averages per match. None: the source did not measure it. */
+export interface VideoStats {
+  defended_seconds: number | null
+  defending_seconds: number | null
+  distance_m: number | null
+  doubtful_matches: number
+  matches: number
+  measured_at: string
+  middle_share: number | null
+  opponent_zone_share: number | null
+  own_zone_share: number | null
+  seen_share: number
+  top_speed_m_s: number | null
+}
+
 export interface ViolationOut {
   code: string
   message: string
@@ -1280,7 +1359,7 @@ export interface WinProbabilityResponse {
   model_type: string
   model_version: string
   model_version_tag: string
-  /** playoff_scope, unspecified_context, epa_incomplete or training_season (the served model was fit on that season); null when validated */
+  /** playoff_scope, unspecified_context, epa_incomplete, training_season (the served model was fit on that season) or not_validated_for_2027 (the scores-only rating); null when validated */
   not_validated_reason?: string | null
   probability_rounding: number
   /** qualification, playoff, or unspecified */

@@ -117,7 +117,8 @@ export interface ChecklistInfo {
 export interface Worksheet {
   season: number
   template_from_season: number
-  template_ruleset_id: number
+  /** null: built from the approved copy shipped with the code, because the database holds none. */
+  template_ruleset_id: number | null
   manual: { id: number; sha256: string; processed: boolean } | null
   proposal: Record<string, unknown>
   schema_errors: unknown[]

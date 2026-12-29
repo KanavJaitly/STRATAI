@@ -38,9 +38,11 @@ from http import HTTPStatus
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from api.errors import INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE, error_json_response
 from api.request_id import REQUEST_ID_HEADER, ensure_request_id
+from ml.features.score_breakdown import leave_out_malformed_breakdowns
 
 
 logger = logging.getLogger(__name__)
@@ -85,8 +87,44 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             duration_ms = (time.perf_counter() - started) * 1000
 
         response.headers[REQUEST_ID_HEADER] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
         logger.info(
             "%s %s -> %d (%.1fms) request_id=%s",
             request.method, request.url.path, response.status_code, duration_ms, request_id,
         )
         return response
+
+
+class MalformedBreakdownMiddleware:
+    """Serves every request with malformed score breakdowns left out of auto points instead of raising.
+
+    One inconsistent TBA record used to turn the event analysis, the forecast and the team page into a 500 (audit
+    2026-12-28). A plain ASGI class, so the setting reaches routes run in the thread pool.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        app = scope.get("app")
+        with leave_out_malformed_breakdowns(new_season=bool(getattr(app and app.state, "score_rating_pinned", False))):
+            await self.app(scope, receive, send)
+
+
+class StripPathPrefixMiddleware:
+    """Removes one leading path segment (`/api`) before routing, for a host that forwards it (Firebase Hosting).
+
+    Only a whole segment is removed, so `/apiary` is untouched, and a path without the prefix is served as it is, so
+    health probes sent straight to the service still work."""
+
+    def __init__(self, app: ASGIApp, prefix: str) -> None:
+        self.app, self.prefix = app, prefix
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (path == self.prefix or path.startswith(self.prefix + "/")):
+            scope = {**scope, "path": path[len(self.prefix):] or "/"}
+            raw = scope.get("raw_path")
+            if raw and raw.startswith(self.prefix.encode()):
+                scope["raw_path"] = raw[len(self.prefix):] or b"/"
+        await self.app(scope, receive, send)

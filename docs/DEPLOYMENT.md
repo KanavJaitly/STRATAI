@@ -25,6 +25,9 @@ How the pieces connect:
 - **Three trained models are deployed** with the code (section 5): event rankings, win probability and the strategy
   model. The playoff model is not (PX-1 failed its gate), so the pick list answers `model_not_loaded`.
 
+**Moving to Google (started 2026-12-28; not deployed yet):** section 7. Until its switch-over, the table above is the
+live site.
+
 ## 1. Build the data dump (local)
 
 ```bash
@@ -84,6 +87,8 @@ If Render gives the service a name other than `stratai-api.onrender.com`, change
 | `BREVO_API_KEY` | a Brevo API key (SMTP & API → API keys) | set by hand. Render's free plan blocks outgoing SMTP, so set this there: email then goes through Brevo's HTTPS API, from `SMTP_FROM`, which must be a verified sender in Brevo |
 | `AUTH_TRUSTED_PROXY_HOPS` | `2` (Vercel, then Render) | set by hand; without it every request shares the proxy's address for rate limiting |
 | `PUBLIC_APP_URL` | `https://mortstratai.vercel.app` (optional) | set by hand; named in reset emails |
+| `TBA_API_KEY` | a Blue Alliance Read API key | set by hand (`sync: false`), never committed |
+| `LIVE_RESULTS_REFRESH` | `true`: an open event page keeps that event's results current (`data/live_refresh.py`) | `render.yaml` |
 | `HUMAN_INPUTS_WRITE_AUTH` | `session` | `render.yaml` (section 6) |
 | `ARTIFACT_PERSISTENCE` | `database` | `render.yaml` (section 6) |
 | `ARTIFACT_STORE_DIR` | `/tmp/stratai/uploads` (the local cache) | `render.yaml` (section 6) |
@@ -194,6 +199,13 @@ The Manuals page then says so. Nothing is ever accepted onto a disk that the nex
 
    It refuses unless 0001-0016 are all recorded in `migrations_applied`. Do not run `database/migrate.py` for this:
    it applies every migration not recorded, and 0015 deletes every account.
+
+   **Migration 0019 (scouting forms and pit scouting) also goes on before the new code**, with `--apply-0019` (same
+   guard): the scouting pages need it. The credited match-video section stays hidden until its data is loaded, with
+   `python -m scripts.import_match_video --apply` (without `--apply` it only checks the file).
+   **Migration 0018 is the other way round: apply it after the new code is live**, with `--apply-0018` (same guard).
+   It only swaps an index. Code from before it cannot store new source data once it is applied, so rolling back to
+   that code needs the old index first.
 3. **Merge to `main`.** Render installs the three new wheels (`pypdfium2`, `tesserocr`, `Pillow`) and redeploys;
    Vercel redeploys the web app. A failed build leaves the previous deploy running.
 4. **Set the variables**, if Render did not take them from `render.yaml` (they appear under the service's
@@ -210,6 +222,61 @@ The Manuals page then says so. Nothing is ever accepted onto a disk that the nex
 - A sleeping instance restores the stored files when it wakes, which adds a few seconds to the first request.
 - Neon's 0.5 GB holds the data (229 MB on 2026-11-17) and up to 150 MB of manual files (a manual is 4-9 MB, plus about
   2 MB of extracted JSON).
+
+## 7. Moving to Firebase Hosting + Cloud Run
+
+| Part | Today | On Google |
+|---|---|---|
+| Web app | Vercel | Firebase Hosting, StratAI's own site in the team's project (`firebase.json`) |
+| API | Render | Cloud Run service `stratai-api`, us-west1 (`Dockerfile`, `deploy/cloud_run/`) |
+| Database | Neon | Neon, unchanged: accounts and data carry over |
+| Secrets | Render dashboard | Secret Manager |
+
+Both sites can run side by side on the same database, so the old one stays as the fallback.
+
+**What differs from Vercel and Render:**
+- Firebase Hosting forwards `/api/...` with its prefix: `STRIP_PATH_PREFIX=/api` removes it.
+- It forwards only a cookie named `__session`: `SESSION_COOKIE_NAME=__session`. Everyone signs in once on the new site.
+- `/tmp` counts against the service's 1 GiB of memory. Files persist in Neon, as before.
+- Cloud Run accepts requests of at most 32 MiB over HTTP/1, below the app's own 100 MB manual limit. The four official
+  manuals are 4-9 MB.
+- Firebase Hosting ends a forwarded request after 60 seconds.
+
+### 7.1 Set up and deploy (by hand, in Google Cloud Shell or any machine with `gcloud` and Node)
+
+```bash
+export GCP_PROJECT_ID=<project id>
+deploy/cloud_run/look.sh         # read-only: billing, your roles, what the project already has
+deploy/cloud_run/setup.sh        # one time: services, the API's account, secrets (typed hidden)
+deploy/cloud_run/deploy_api.sh   # builds and deploys the API, then checks /health and /ready
+deploy/cloud_run/deploy_web.sh   # builds and deploys the web app to its own site
+```
+
+- The project must have billing on (Blaze). Set a budget alert first.
+- `STRATAI_SITE` names the Hosting site (default `mort-stratai`; names are global, so it may be taken).
+- `STRATAI_MIN_INSTANCES=1` keeps one instance always running. The default, 0, starts one on demand.
+- `deploy_web.sh` deploys only the `stratai` target. The project's other sites and services are not touched.
+- To change a secret: `gcloud secrets versions add <name> --data-file=-`, then deploy the API again.
+- The first deploy needs migrations 0017 and 0019 (section 6); 0018 waits until Render is retired,
+  because the older code there cannot store new source data after it.
+
+### 7.2 Check the new site before telling anyone
+
+1. `https://<site>.web.app/api/ready` answers `ready`.
+2. Sign in, open the main pages, reload, sign out, sign in again.
+3. Request a password-reset email and confirm that it arrives.
+4. As an administrator, open `/api/auth/network-check`. Put its `forwarded_entries` in `env.yaml` as
+   `AUTH_TRUSTED_PROXY_HOPS`, deploy the API, and verify from a second network (section 4.1). Until then all members
+   share one sign-in rate limit.
+5. Set `PUBLIC_APP_URL` in `env.yaml` to the new address.
+
+### 7.3 Switch over and roll back
+
+- **Switch:** give the team the new address. After a week without problems, retire Render and Vercel and disable the
+  "Keep the API awake" workflow.
+- **Roll back the API:** Cloud Run > `stratai-api` > Revisions > send traffic to the previous one.
+- **Roll back the web app:** Firebase > Hosting > release history > Roll back.
+- **Go back entirely:** use the old address; it still runs on the same database until it is retired.
 
 ## Caveats
 

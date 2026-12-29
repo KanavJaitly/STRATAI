@@ -13,7 +13,7 @@ import { ApiRequestError } from '../api/client'
 import type { CalibratedWinProbability, EpaSourceInfo, Measure, StrategyOdds, Validation } from '../api/generated'
 import type { Resource } from '../components/useResource'
 import { refusalInfo } from './refusals'
-import { epaText, formatNumber, reasonText, statusName, VALIDATION_LABELS } from './labels'
+import { epaText, formatNumber, reasonText, statusName, strategyUnavailable, VALIDATION_LABELS } from './labels'
 
 /**
  * A validation label, shown verbatim as served. The badge is a toggle that reveals the plain explanation inline
@@ -41,8 +41,10 @@ export function ValidationBadge({ validation, compact = false, interactive = tru
         // Phrasing elements with list semantics, not <ul>: a badge sits inside paragraphs (the odds line), where a
         // <ul> is invalid HTML (React's validateDOMNesting warning on the match and report pages; audit 2026-11-26).
         <span className="reasons" role="list" aria-label="Qualifiers">
-          {reasons.map((reason) => <span key={reason} role="listitem" className="reason" data-reason={reason}>
-            {reasonText(reason)}</span>)}
+          {reasons.some((reason) => reason.startsWith('missing_input:'))  // one code per team and input: said once
+            ? strategyUnavailable(reasons).map((text) => <span key={text} role="listitem" className="reason">{text}</span>)
+            : reasons.map((reason) => <span key={reason} role="listitem" className="reason" data-reason={reason}>
+              {reasonText(reason)}</span>)}
         </span>
       )}
     </span>

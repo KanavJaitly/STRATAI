@@ -916,11 +916,11 @@
      "validation_flags": []
     },
     "event_key": "9997zzzpredapi",
-    "overall_score": 0.002649438695391153,
+    "overall_score": 0.006182023622579358,
     "role_fit_axes_used": [
      "average_score"
     ],
-    "role_fit_term": 0.0,
+    "role_fit_term": null,
     "scoring_distribution_axes_used": [
      "epa_auto",
      "epa_teleop",

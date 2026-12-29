@@ -321,5 +321,46 @@ python -m scripts.verify_d18_production --frame <frame>                         
 
 ## 13. Extending
 
-- **A new season** needs a score-breakdown adapter in `ml/features/score_breakdown.py`. Without one it raises `UnsupportedSeasonError`, never a silent 0.
+- **A new season** needs its score fields filled in in `data/season_config.py` (docs/new_season.md). Without them it raises `UnsupportedSeasonError`, never a silent 0.
 - **A model change** — for example causally normalized M6 features, or an antisymmetric playoff seed-difference feature — needs its own frozen specification, written before its one run. It is a new version; it does not replace a recorded result.
+
+## 14. The scores-only rating (win chances and event rankings; not validated for 2027)
+
+`ml/ratings/score_rating.py`, model type `score_rating`, registered as `deploy/ml_registry/score_rating/v1`. Decided by
+Sven Morais on 2026-12-28 after the Phase 2 accuracy backtest (`.agent/readiness_2027/phase2/README.md`).
+
+**What it is.** Each team has one number: how far above or below average its alliances score, in units of the season's
+score spread so far. It reads final scores and rosters only: no EPA, no score breakdown, no game value. So it runs on a
+game nobody has seen, with Statbotics down. The rule and every setting are in the module docstring and the model file.
+
+**What it serves when pinned** (`ML_SCORE_RATING_MODEL_VERSION_TAG`, `ML_SCORE_RATING_MODEL_SHA256`): match and
+custom win chances, the qualification forecast, the pre-match report's win chance, and the event ranking with its
+captain candidates and strongest teams. Remove both settings to return to the D18 models. A pin that fails its check
+serves `model_not_loaded`; it never switches model silently.
+
+**What it does not touch.** Alliance synergy, strategy odds (P6-M10), the live draft (P11-FB2) and the playoff pick
+list keep their own models. Strategy odds and the win chance can therefore disagree about the same match.
+
+**Evidence, 2026, measured after the fact** (settings chosen on 2024 to 2025; slope fitted on both):
+
+| | Scores-only | D18 models |
+|---|---|---|
+| Qualification winner picked, 14,807 matches | 80.0% | 72.5% |
+| Brier score (lower is better) | 0.141 | 0.189 |
+| Teams with no EPA: winner picked | 78.0% | 60.7% |
+| Ranking agreement (Spearman) before / halfway / near the end | 0.58 / 0.73 / 0.80 | 0.56 / 0.61 / 0.63 |
+
+**Labels.** Always `not_validated`: `not_validated_for_2027`, or `training_season` for 2024 and 2025. The label can change
+only after 2027 matches are scored. `few_matches_this_season` is added while any team in the match has played fewer than
+3 matches this season: then it picked 74% of 2026 winners, against 81% afterwards.
+
+**Point in time.** A rating at a moment uses only matches scheduled strictly before it. New results are picked up on the
+next request; only seasons whose match rows changed are replayed (about 0.8 s for three seasons, 0.06 s when unchanged,
+on a local database).
+
+**A new season.** Ratings start at 0.7 times last season's final value, and a team with no match on record starts at
+average. Such a team is ranked last and never nominated as a captain. When no team in a match has any history, the API
+refuses (`insufficient_features`) instead of showing 50%.
+
+**Reproduce:** `python -m scripts.register_score_rating --registry DIR` refits the slope and scores 2026 through this
+module, and refuses if the database does not hold the measured matches.

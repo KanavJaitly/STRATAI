@@ -53,6 +53,7 @@ describe('dashboard client', () => {
     const reads: Record<string, () => Promise<unknown>> = {
       health: () => dashboardApi.health(), ready: () => dashboardApi.ready(), events: () => dashboardApi.events(2099),
       eventTeams: () => dashboardApi.eventTeams('e'), eventMatches: () => dashboardApi.eventMatches('e', null),
+      eventDataStatus: () => dashboardApi.eventDataStatus('e'),
       eventAnalysis: () => dashboardApi.eventAnalysis('e', null),
       qualificationForecast: () => dashboardApi.qualificationForecast('e', null),
       teamMetrics: () => dashboardApi.teamMetrics(1, 'e'), teamStrength: () => dashboardApi.teamStrength(1, 'e', null),

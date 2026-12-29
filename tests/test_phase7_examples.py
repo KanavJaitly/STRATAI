@@ -60,10 +60,11 @@ def test_the_scope_is_every_locked_operation_but_the_probes():
     locked = set(json.loads(LOCK_FILE.read_text(encoding="utf-8"))["operations"])
     # 22 Phase 7 operations, plus the Phase 9 briefing since it was locked (P9-M4, 2026-10-20; P7-Q4 covers every
     # locked operation).
+    # Plus GET /events/{event_key}/data-status (readiness Phase 5, 2026-12-28).
     # The team-private /workspace operations (Phase 11) are locked but never captured (TEAM_PRIVATE_PREFIX).
     private = {op for op in locked if op.split(" ", 1)[1].startswith(TEAM_PRIVATE_PREFIX)}
     assert len(private) == 10
-    assert set(examples_scope()) == locked - PROBES - private and len(examples_scope()) == 23
+    assert set(examples_scope()) == locked - PROBES - private and len(examples_scope()) == 24
     assert PROBES <= locked and REFUSAL_ONLY <= set(examples_scope())
     assert not any(op.split(" ", 1)[1].startswith("/human-inputs") for op in examples_scope())
 

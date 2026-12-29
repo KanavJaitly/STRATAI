@@ -107,6 +107,13 @@ export const unvalidatedWin = (value: number, reason = 'playoff_scope'): Calibra
   validation: { status: 'not_validated', reasons: [reason, 'm7_gate_failed'] },
 })
 
+/** A value of the scores-only rating: never validated; early in a season it also carries the low-confidence flag. */
+export const scoreRatingWin = (value: number, early = false): CalibratedWinProbability => ({
+  validated_value: null, unvalidated_value: value, unvalidated_reason: 'not_validated_for_2027', rounding: 0.05,
+  calibration_status: 'retrospective_2026_only', model: { ...MODEL_INFO, model_type: 'score_rating' },
+  validation: { status: 'not_validated', reasons: ['not_validated_for_2027', ...(early ? ['few_matches_this_season'] : [])] },
+})
+
 export const WIN_PROBABILITY: WinProbabilityResponse = {
   match_key: MATCH, event_key: EVENT, red_team_numbers: RED, blue_team_numbers: BLUE, as_of: '2099-03-01T10:00:00Z',
   probability_scope: 'qualification', competition_level: 'qualification', validation_status: 'approximately_calibrated_qualification',

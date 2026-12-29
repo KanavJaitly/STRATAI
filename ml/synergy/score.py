@@ -45,11 +45,12 @@ than blanket-across-every-axis, since average_score being absent for one
 team should not also blank out an otherwise-computable epa_auto comparison.
 An axis GROUP with zero usable axes reports its own term as None (no
 fabricated 0.0) -- there is no way to assess complementarity across zero
-comparable dimensions, and a lone usable axis reports the group's term as
-exactly 0.0 (see _pairwise_cosine_diversity's own docstring for why: cosine
-similarity of any two same-signed 1-D vectors is always 1, so one axis
-alone can never demonstrate complementarity, which is real math, not an
-approximation).
+comparable dimensions. A lone usable axis reports None for the same reason
+(since 2026-12-28; it used to report 0.0): cosine similarity of any two
+same-signed 1-D vectors is always 1, so the 0.0 it gave was forced by the
+arithmetic, whoever the three teams were, and read as "these teams do not fit
+together" when nothing about fit had been measured. The axis is still listed
+in the group's axes_used.
 
 defense_feeding_coverage is scored differently, deliberately, per the
 milestone's own separate wording ("defense/feeding coverage" as its own
@@ -161,9 +162,8 @@ def _pairwise_cosine_diversity(vectors: list[list[float]]) -> float:
     both vectors point along the same one-dimensional line. This is real
     linear algebra, not an approximation this function chooses: with only
     one comparable axis, there is no notion of "differently shaped" left to
-    measure, so diversity is correctly, structurally 0.0 in that case, and
-    callers (see the module docstring) treat zero usable axes, not one, as
-    the "nothing computable" case reported as None.
+    measure, so callers treat fewer than two usable axes as "nothing
+    computable" and report None (see the module docstring).
     """
     pairs = [(vectors[0], vectors[1]), (vectors[0], vectors[2]), (vectors[1], vectors[2])]
     similarities = []
@@ -190,19 +190,19 @@ def _axis_group_term(
     present, for one axis group (role_fit's three functional axes, or
     scoring_distribution's three EPA-component axes).
 
-    Returns (term, axes_used) -- term is None if zero axes are usable
-    (nothing to compare), matching every other "excluded, not fabricated"
-    aggregate in this codebase.
+    Returns (term, axes_used) -- term is None if fewer than two axes are
+    usable (nothing to compare), matching every other "excluded, not
+    fabricated" aggregate in this codebase.
     """
     usable_axes: list[tuple[str, str]] = []
     for value_field, present_field in axes:
         if all(getattr(team, present_field) for team in teams):
             usable_axes.append((value_field, present_field))
 
-    if not usable_axes:
-        return None, []
-
     axis_names = [value_field for value_field, _ in usable_axes]
+    if len(usable_axes) < 2:
+        return None, axis_names
+
     totals = {
         value_field: sum(getattr(team, value_field) for team in teams)
         for value_field, _ in usable_axes

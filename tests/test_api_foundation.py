@@ -289,6 +289,8 @@ PHASE7_PATHS: frozenset[str] = frozenset({
     "/events",
     "/events/{event_key}/teams",
     "/events/{event_key}/matches",
+    "/teams/{team_number}/events/{event_key}/match-video",  # credited match-video measurements (2026-12-29)
+    "/events/{event_key}/data-status",  # readiness Phase 5 (2026-12-28): how old the data is
     # P7-M5 (P7-Q9, P7-Q10): match strategy and the coach writes.
     "/strategy/matches/{match_key}/assess",
     "/strategy/matches/{match_key}/recommend",
@@ -354,7 +356,9 @@ WORKSPACE_PATHS: frozenset[str] = frozenset({
     "/workspace/members/{membership_id}/remove", "/workspace/settings", "/workspace/team-events", "/workspace/activity", "/workspace/analytics",
     "/workspace/scouting/scouts", "/workspace/scouting/assignments",
     "/workspace/scouting/assignments/{assignment_id}/cancel",
-    "/workspace/scouting/reports", "/workspace/scouting/summary",
+    "/workspace/scouting/reports", "/workspace/scouting/summary", "/workspace/scouting/teams",
+    "/workspace/scouting/forms", "/workspace/scouting/pits", "/workspace/scouting/photos",
+    "/workspace/scouting/photos/{photo_id}", "/workspace/scouting/photos/{photo_id}/delete",
 })
 
 # Phase 11 (2026-11-04, docs/phase11.md): each team's live alliance-selection draft record, under /workspace.

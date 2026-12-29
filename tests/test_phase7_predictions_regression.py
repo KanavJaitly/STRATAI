@@ -7,6 +7,9 @@ synthetic models; no result here is evidence about model quality). Every key the
 there with the same value; new keys are allowed (additive). Artifact sha256 values are excluded: they identify the
 temporary registry, not what is served.
 
+2026-12-28: two synergy values were changed on purpose. With one comparable measure, role_fit_term is absent instead of a
+forced 0 (.agent/readiness_2027/phase5/DECISIONS.md), so overall_score averages the remaining terms.
+
 Regenerate only on purpose, and only before changing the routes: P7_M3_WRITE_GOLDEN=1 pytest <this file>.
 """
 
@@ -52,6 +55,7 @@ def frozen(monkeypatch):
     import api.routes.common as common
     import api.routes.predictions as predictions
 
+    monkeypatch.setenv("PGTZ", "America/New_York")  # the golden's timestamps were captured in this zone
     monkeypatch.setattr(predictions, "datetime", _FrozenDatetime)  # the deprecated ranking route's own now()
     monkeypatch.setattr(common, "datetime", _FrozenDatetime)       # parse_as_of's default now (P7-M3)
 

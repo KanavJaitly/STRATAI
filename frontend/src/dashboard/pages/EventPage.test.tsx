@@ -17,12 +17,25 @@ describe('EventPage (P8-M2 b)', () => {
     const ranking = await screen.findByRole('table', { name: /Predicted ranking/ })
     expect(within(ranking).getAllByRole('row')).toHaveLength(7)
     expect(within(ranking).getByText(/no score \(no EPA\)/)).toBeInTheDocument() // a null score is an absence
+    expect(within(ranking).getByText('not ranked')).toBeInTheDocument() // and no rank number either
+    expect(within(ranking).queryByRole('cell', { name: '6' })).toBeNull()
     expect(screen.getByText('raw EPA')).toBeInTheDocument()
     expect(screen.getByText(/Likely alliance captains/)).toBeInTheDocument()
     expect(screen.getByText('synthetic captains')).toBeInTheDocument()
     expect(screen.getByText(/share of scheduled matches with a recorded result/)).toBeInTheDocument()
     expect(api.calls.filter((c) => c.path.endsWith('/analysis'))).toHaveLength(1)
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('names the scores-only rating and shows no EPA source for it', async () => {
+    const analysis = { ...ANALYSIS, ordering: { ...ANALYSIS.ordering, model: 'score_rating', validation_status: 'not_validated' } }
+    mockApi({ 'GET /events': EVENTS, [`GET /events/${EVENT}/analysis`]: analysis })
+    renderAt(PATTERN, `/events/${EVENT}`, <EventPage />)
+    const ranking = await screen.findByRole('table', { name: /Predicted ranking/ })
+    expect(screen.getByText('team ratings from match scores')).toBeInTheDocument()
+    expect(within(ranking).queryByRole('columnheader', { name: 'EPA source' })).toBeNull()
+    expect(within(ranking).getByText(/no match on record/)).toBeInTheDocument()
+    expect(screen.queryByText(/switch point/)).toBeNull()
   })
 
   it('shows model_not_loaded as an explained unavailable state, not a crash', async () => {

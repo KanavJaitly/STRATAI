@@ -33,6 +33,7 @@ pytestmark = pytest.mark.skipif(_isolated_db_name() is None, reason="needs an is
 @pytest.fixture(autouse=True)
 def _reference_epa_source(monkeypatch):
     monkeypatch.setenv("EPA_SOURCE", "statbotics")
+    monkeypatch.setenv("PGTZ", "America/New_York")  # the golden's timestamps were captured in this zone
 
 
 def _q(row) -> float:
@@ -80,4 +81,8 @@ def test_extracted_services_serve_exactly_what_the_routes_served(database):  # n
         GOLDEN.write_text(json.dumps(captured, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         pytest.skip("golden written")
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    # The one intended change since the capture (audit 2026-12-28): under raw EPA a team with no EPA (998406) is still
+    # listed last, but is no longer nominated as a captain or a strongest team.
+    for part in ("captain_candidates", "strongest_teams"):
+        golden["analysis_pre_event"]["body"][part]["team_numbers"].remove(998406)
     assert captured == golden
