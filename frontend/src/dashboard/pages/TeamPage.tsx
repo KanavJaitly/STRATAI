@@ -1,5 +1,6 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 
+import { explorer } from '../../api/client'
 import { dashboardApi } from '../../api/dashboard'
 import type { EventMatchesResponse, ScoutingView, TeamMetricsResponse, TeamStrengthView, Validation } from '../../api/generated'
 import { DataFreshness } from '../../components/DataFreshness'
@@ -10,6 +11,7 @@ import { AsOfControl } from '../asOf'
 import { MatchVideo } from '../MatchVideo'
 import { BarChart, type ChartPoint } from '../charts'
 import { teamResults } from '../teamResults'
+import { TeamSeasonView } from '../TeamSeason'
 import { AllianceTeams, PageHeader } from '../common'
 import { Absent, EpaSourceNote, MeasureValue, ResourceView, ValidationBadge, When } from '../display'
 import { useAsOf } from '../asOfParams'
@@ -27,6 +29,8 @@ export function TeamPage() {
   const metrics = useResource((s) => dashboardApi.teamMetrics(team, eventKey, s), `metrics:${team}:${eventKey}`, valid)
   const matches = useResource((s) => dashboardApi.eventMatches(eventKey, asOf, s), `matches:${eventKey}:${asOf}`, valid)
   const season = seasonOf(eventKey)
+  // Where the team stands now, so not shown for a past moment.
+  const teamSeason = useResource(() => explorer.teamSeason(team, season ?? 0), `season:${team}:${season}`, valid && season !== null && !asOf)
   const ours = useOurTeam()
   const back = <BackToLiveDraft />
 
@@ -40,7 +44,7 @@ export function TeamPage() {
         subtitle={<>{team === ours && <span className="ours-tag">Our team</span>}At <Link to={`/events/${encodeURIComponent(eventKey)}`}><code>{eventKey}</code></Link></>} />
       <DataFreshness eventKey={eventKey} onChanged={() => {
         metrics.refresh()
-        if (!asOf) { strength.refresh(); matches.refresh() }
+        if (!asOf) { strength.refresh(); matches.refresh(); teamSeason.refresh() }
       }} />
       <AsOfControl defaultNote="Default: now. The strength view and match history use only data available before the moment." />
       <ResourceView resource={strength} what="strength view">
@@ -51,6 +55,11 @@ export function TeamPage() {
       <ResourceView resource={matches} what="match history">
         {(data) => <HistoryView data={data} team={team} />}
       </ResourceView>
+      {!asOf && season !== null && (
+        <ResourceView resource={teamSeason} what="events this season">
+          {(data) => <TeamSeasonView data={data} eventKey={eventKey} />}
+        </ResourceView>
+      )}
       <ResourceView resource={metrics} what="stored metrics">
         {(data) => <StoredMetricsView data={data} />}
       </ResourceView>

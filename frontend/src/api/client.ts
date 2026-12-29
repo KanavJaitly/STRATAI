@@ -19,6 +19,7 @@ import type {
 import type {
   ChecklistInfo,
   EventSummary,
+  TeamSeason,
   Extraction,
   GameSpecWorksheet,
   PageText,
@@ -99,9 +100,10 @@ export const ENDPOINTS = {
   specVerificationStates: ['GET', '/human-inputs/seasons/{season}/spec-verification'],
 } as const satisfies Record<string, readonly [Method, string]>
 
-// A season's event list, kept apart from the human-input routes above. tests/test_frontend_api_contract.py checks both.
+// A season's event list and a team's events in a season, kept apart from the human-input routes above. tests/test_frontend_api_contract.py checks both.
 export const EXPLORER_ENDPOINTS = {
   seasonEvents: ['GET', '/explorer/seasons/{season}/events'],
+  teamSeason: ['GET', '/explorer/teams/{team_number}/seasons/{season}'],
 } as const satisfies Record<string, readonly ['GET', string]>
 
 const ALL_ENDPOINTS = { ...ENDPOINTS, ...EXPLORER_ENDPOINTS }
@@ -249,9 +251,11 @@ export const api = {
       'specVerificationStates', { params: { season } }),
 }
 
-/** A season's events (never writes). */
+/** A season's events, and a team's events in a season (never writes). */
 export const explorer = {
   seasonEvents: (season: number) => call<EventSummary[]>('seasonEvents', { params: { season } }),
+  teamSeason: (teamNumber: number, season: number) =>
+    call<TeamSeason>('teamSeason', { params: { team_number: teamNumber, season } }),
 }
 
 /** The season an event key belongs to (its first four digits), or null. */

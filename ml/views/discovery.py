@@ -26,6 +26,7 @@ The roster is ml.features.roster.list_teams_at_event, the roster every other vie
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -201,7 +202,46 @@ def event_matches(database: Database, event_key: str, as_of: datetime) -> list[S
     return out
 
 
+@dataclass(frozen=True)
+class TeamEventResults:
+    """One team's results at one event, counted as the team page counts them (frontend/src/dashboard/teamResults.ts)."""
+
+    played: int
+    wins: int
+    ties: int
+    losses: int
+    disqualified: int  # in no other count: the alliance's result is not the team's
+    no_winner: int  # a result without a recorded winner is not a loss
+    average_score: float | None  # the team's own alliance's score, over the matches played
+
+
+def team_season_results(database: Database, team_number: int, season: int, as_of: datetime) -> dict[str, TeamEventResults]:
+    """event_key -> the team's results there, from the matches with a result at `as_of` (event_matches' rule)."""
+    with database.cursor() as cursor:
+        cursor.execute(
+            "SELECT m.event_key, mt.alliance_color, m.score_red, m.score_blue, m.winning_alliance, "
+            "r.payload_json->'alliances'->mt.alliance_color->'dq_team_keys' "
+            "FROM match_teams mt JOIN matches m USING (match_key) "
+            "LEFT JOIN LATERAL (SELECT payload_json FROM raw_source_payloads WHERE source = 'tba' "
+            "  AND source_object_type = 'match' AND source_object_id = m.match_key AND is_current "
+            "  ORDER BY id DESC LIMIT 1) r ON TRUE "
+            "WHERE mt.team_number = %s AND m.season = %s AND m.scheduled_time < %s AND m.score_red IS NOT NULL "
+            "AND m.score_blue IS NOT NULL", (team_number, season, as_of))
+        rows = cursor.fetchall()
+    scores: dict[str, list[int]] = {}
+    outcomes: dict[str, Counter[str]] = {}
+    for event_key, color, red, blue, winner, dq in rows:
+        scores.setdefault(event_key, []).append(red if color == "red" else blue)
+        outcome = ("disqualified" if _listed_teams(dq, [team_number]) else "no_winner" if not winner
+                   else "ties" if winner == "tie" else "wins" if winner == color else "losses")
+        outcomes.setdefault(event_key, Counter())[outcome] += 1
+    return {key: TeamEventResults(len(own), counts["wins"], counts["ties"], counts["losses"], counts["disqualified"],
+                                  counts["no_winner"], sum(own) / len(own))
+            for key, own in scores.items() for counts in [outcomes[key]]}
+
+
 __all__ = [
     "EventDataStatus", "EventSummary", "MatchResult", "RESULT_NOT_BEFORE_AS_OF", "RESULT_NOT_PLAYED", "RESULT_NO_SCHEDULED_TIME",
     "RosterTeam", "ScheduledMatch", "event_data_status", "event_matches", "event_roster", "season_events",
+    "TeamEventResults", "team_season_results",
 ]

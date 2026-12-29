@@ -382,7 +382,8 @@ pinned to this list by `tests/test_manual_manager.py`.
 - `GET /explorer/seasons/{season}/events`: the season's events, with match and played counts.
 - `GET /explorer/events/{event_key}/teams`: the event, its teams, their synced EPA and record, and whether metrics exist.
 - `GET /explorer/events/{event_key}/matches`: the event's matches, with alliances and scores.
-- `GET /explorer/teams/{team_number}/seasons/{season}`: a team's events in one season.
+- `GET /explorer/teams/{team_number}/seasons/{season}`: a team's events in one season, with its results so far
+  (counted from the stored matches). The team page shows it, so it needs `team_analytics`, not `season_explorer`.
 
 **Game manuals, rulesets and readiness.** These are the `/human-inputs/...` routes. They are listed in
 `docs/phase5.md` under "Routes", with the other human-input routes. Every write needs `X-StratAI-Write-Token`.

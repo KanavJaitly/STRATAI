@@ -225,6 +225,7 @@ table.grid { width: 100%; border-collapse: collapse; font-size: var(--fs-body); 
 @media (min-width: 720px) { table.grid { display: table; } }
 .table-scroll > table.grid { display: table; min-width: 560px; }
 .table-scroll > table.grid.compact { min-width: 480px; }
+.table-scroll > table.grid.compact.fits { min-width: 0; } /* few enough columns for a phone */
 table.grid th, table.grid td { padding: var(--s-2) var(--s-3); text-align: left; vertical-align: top;
   border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
 table.grid thead th { font-size: var(--fs-label); font-weight: 500; color: var(--muted); border-bottom-color: var(--line-strong);
