@@ -285,8 +285,8 @@ def predict(people: dict[str, Person], matches: list[Match]) -> None:
         record("prediction", match=match.key, red=value, status=out and out.get("validation_status"),
                reason=out and (out.get("not_validated_reason") or out.get("error", {}).get("code")),
                model=out and out.get("model_type"))
-    with ThreadPoolExecutor(3) as pool:
-        list(pool.map(one, matches))
+    for match in matches:  # one at a time: libfaketime makes concurrent requests many times slower than they really are
+        one(match)
 
 
 def blocks(matches: list[Match], size: int) -> list[list[Match]]:
