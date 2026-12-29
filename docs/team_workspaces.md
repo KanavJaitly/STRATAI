@@ -398,3 +398,13 @@ ratings, and a target at least 15 standing points better at scoring. Without tha
 **No odds, on purpose.** The strategy engine gives defending and feeding no effect, because nobody has measured one, so
 its plan is always "everybody scores". An invented effect would boost the odds of the AI's own plans. The ideas therefore
 stand beside the odds and change none. Status: not proven yet; the two limits are judgments.
+
+## Robots to watch and the prediction scorecard (2026-12-29)
+
+- `GET /workspace/scouting/coverage?event_key=` (`workspaces/scouting_coverage.py`; `scouting_view`), on the Drive team
+  page: the robots of our next three unplayed matches that have under two ratings in defense or feeding, and the matches
+  before ours in which they can be watched. A robot seen in three matches without enough ratings is listed apart.
+- `GET /workspace/prediction-scorecard?event_key=&as_of=` (`ml/views/prediction_scorecard.py`; `match_predictions`), on
+  the Drive team page and the event's Matches tab: how often the shown favorite won, next to how often the chances
+  themselves said it should. It is worked out again from what was known before each match, not a log of what was shown.
+  50% calls, ties and matches without a number are counted apart. Under 20 matches it says that is too few to judge.

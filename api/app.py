@@ -41,6 +41,7 @@ from api.routes.health import router as health_router
 from api.routes.human_inputs import router as human_inputs_router
 from api.routes.manual_manager import router as manual_manager_router
 from api.routes.match_video import router as match_video_router
+from api.routes.match_day import router as match_day_router
 from api.routes.metrics import router as metrics_router
 from api.routes.predictions import router as predictions_router
 from api.routes.pre_match_report import router as pre_match_report_router
@@ -253,6 +254,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(workspace_router, prefix=settings.api_prefix)
     app.include_router(team_scouting_router, prefix=settings.api_prefix)
     app.include_router(skills_router, prefix=settings.api_prefix)
+    app.include_router(match_day_router, prefix=settings.api_prefix)
     app.include_router(scouting_import_router, prefix=settings.api_prefix)  # audit 2026-11-26, workstream 8
     # Phase 11 (docs/phase11.md): each team's live alliance-selection draft record, under /workspace like the above.
     app.include_router(live_draft_router, prefix=settings.api_prefix)

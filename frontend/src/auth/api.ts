@@ -51,6 +51,8 @@ export const WORKSPACE_ENDPOINTS = {
   skills: ['GET', '/workspace/skills'],
   robotTypes: ['GET', '/workspace/robot-types'],
   roleIdeas: ['GET', '/workspace/role-ideas'],
+  scoutingCoverage: ['GET', '/workspace/scouting/coverage'],
+  predictionScorecard: ['GET', '/workspace/prediction-scorecard'],
   previewScoutingImport: ['POST', '/workspace/scouting/imports/preview'],
   importScouting: ['POST', '/workspace/scouting/imports'],
   drafts: ['GET', '/workspace/alliance-selection/drafts'],
@@ -362,6 +364,28 @@ export interface MatchRoleIdeas { match_key: string; side: 'red' | 'blue'; as_of
 
 export const roleIdeas = (matchKey: string, side: 'red' | 'blue') =>
   call<MatchRoleIdeas>('roleIdeas', { query: { match_key: matchKey, side } })
+
+interface MatchName { match_key: string; competition_level: string | null; set_number: number | null; match_number: number | null }
+/** One robot of our next matches, and how much our scouts have on it. */
+export interface CoverageRobot { team_number: number; with_us: boolean; our_match: string; matches_watched: number
+  defense_ratings: number; feeding_ratings: number; short_of: ('defense' | 'feeding')[]; watch: boolean; watch_in: string[] }
+/** Who our scouts still need to watch (GET /workspace/scouting/coverage). */
+export interface ScoutingCoverage { event_key: string; team_number: number; next_matches: number; ratings_needed: number
+  matches_needed: number; robots: CoverageRobot[]; matches: (MatchName & { scheduled_time: string })[] }
+
+export const scoutingCoverage = (eventKey: string) =>
+  call<ScoutingCoverage>('scoutingCoverage', { query: { event_key: eventKey } })
+
+interface CardSummary { matches: number; right: number; expected_right: number }
+/** How often the win chances were right at one event (GET /workspace/prediction-scorecard). */
+export interface PredictionScorecard { event_key: string; as_of: string; all: CardSummary; strong: CardSummary; close: CardSummary
+  left_out: { even: number; no_number: number; tied: number }; enough_to_judge: boolean; min_to_judge: number
+  tuned_on_this_season: boolean
+  matches: (MatchName & { favorite: 'red' | 'blue' | null; chance: number | null; winner: 'red' | 'blue' | null
+    right: boolean | null; left_out: 'even' | 'no_number' | 'tied' | null })[] }
+
+export const predictionScorecard = (eventKey: string, asOf: string | null) =>
+  call<PredictionScorecard>('predictionScorecard', { query: { event_key: eventKey, ...(asOf ? { as_of: asOf } : {}) } })
 
 export const teamScouting = {
   scouts: () => call<{ membership_id: number; name: string; role: Role }[]>('scouts'),

@@ -209,6 +209,26 @@ export interface CandidatesResponse {
   event_key: string
 }
 
+export interface CardMatchOut {
+  /** The favorite's shown chance. */
+  chance: number | null
+  competition_level: string | null
+  favorite: "red" | "blue" | null
+  left_out: "even" | "no_number" | "tied" | null
+  match_key: string
+  match_number: number | null
+  right: boolean | null
+  set_number: number | null
+  winner: "red" | "blue" | null
+}
+
+export interface CardSummaryOut {
+  /** How many the shown chances themselves say should be right. */
+  expected_right: number
+  matches: number
+  right: number
+}
+
 export interface ChangePasswordBody {
   current_password: string
   new_password: string
@@ -284,6 +304,40 @@ export interface CorrectionBody {
   /** What really happened; null if it did not happen. */
   replacement: ReplacementBody | null
   target_action_id: string
+}
+
+export interface CoverageMatchOut {
+  competition_level: string | null
+  match_key: string
+  match_number: number | null
+  scheduled_time: string
+  set_number: number | null
+}
+
+export interface CoverageOut {
+  event_key: string
+  matches: CoverageMatchOut[]
+  matches_needed: number
+  next_matches: number
+  ratings_needed: number
+  robots: CoverageRobotOut[]
+  team_number: number
+}
+
+export interface CoverageRobotOut {
+  defense_ratings: number
+  feeding_ratings: number
+  matches_watched: number
+  our_match: string
+  /** Roles with too few ratings for a score. */
+  short_of: ("defense" | "feeding")[]
+  team_number: number
+  /** Still worth watching: short of ratings, and seen in fewer than `matches_needed` matches. */
+  watch: boolean
+  /** Unplayed matches before `our_match` in which it plays. */
+  watch_in: string[]
+  /** On our alliance in `our_match`, the first of our next matches it plays in. */
+  with_us: boolean
 }
 
 /** Aggregated defense/feeding assessment for one team at one event, built exclusively from ScoutingObservation rows -- never from match scores. A score is present if and only if the matching insufficient_data flag is False -- there is deliberately no way to construct a confident-looking score from zero observations. Phase 3 Milestone 8 (data.metrics.aggregation. aggregate_defense_feeding) decided the exact minimum-observation threshold for anything above zero (2, not 1 -- see that module's docstring for why); this model only enforces that whatever that policy decides, "insufficient" and "no score" always travel together. *_agreement is a 0.0-1.0 confidence signal (1.0 = every observation agreed exactly, 0.0 = maximal disagreement), independent of observation_count: six scouts who all disagree is a real, low-confidence result, not the same as relying on one scout's opinion. Implemented in Phase 3 Milestone 8 (data.metrics.aggregation) as: agreement = max(0, 1 - observation_stddev / ((MAX_RATING - MIN_RATING) / 2)). contributing_sources lists which sources (e.g. "human_scout", "scoutradioz") had at least one observation counted, so a future explainability layer can say not just "how many" but "from where". Empty if and only if both defense and feeding are insufficient_data -- if either has a real score, at least one source must be named as having produced it. */
@@ -628,6 +682,12 @@ export interface LabelledTeams {
   evidence: string
   team_numbers: number[]
   validation_status: string
+}
+
+export interface LeftOutOut {
+  even: number
+  no_number: number
+  tied: number
 }
 
 export interface LoginBody {
@@ -1075,6 +1135,21 @@ export interface ScheduledMatchOut {
   set_number: number | null
   /** Teams playing as surrogates: the match does not count for their ranking. */
   surrogate_team_numbers?: number[]
+}
+
+export interface ScorecardOut {
+  all: CardSummaryOut
+  as_of: string
+  close: CardSummaryOut
+  enough_to_judge: boolean
+  event_key: string
+  left_out: LeftOutOut
+  matches: CardMatchOut[]
+  min_to_judge: number
+  /** Favorites shown at 70% or more. */
+  strong: CardSummaryOut
+  /** The model's settings were chosen on this season, so it looks better than it is. */
+  tuned_on_this_season: boolean
 }
 
 /** Pure statistical summary of a team's own match-scoring history at one event. Computed entirely from raw match scores already in the canonical schema -- nothing here is scouted or otherwise externally measured. See data.metrics.statistics (Phase 3 Milestone 3) for the functions that produce these values; this model only fixes their shape and the invariants relating them. None means "not computed", and the reason is always determined by matches_used: * matches_used == 0: every value field below is None -- there is no data. * matches_used == 1: average_score is defined (the average of one value is itself), but score_stddev, consistency_rating, reliability_score, and the day counts are None -- variance is undefined for one sample. * matches_used >= MIN_MATCHES_FOR_STDDEV: everything is defined. good_day_count + average_day_count + bad_day_count always equals matches_used when they are not None. average_score/score_stddev are bounded below by 0 (an FRC score is never negative; stddev is never negative by definition) but not above -- a future game's scoring could exceed anything seen so far, and a hard ceiling here would eventually reject real data the way an invented EPA tolerance was explicitly rejected in Milestone 9. consistency_rating and reliability_score are both scaled 0-100 by definition (see the reliability formula documented above ScoringProfile) and bounded accordingly. */
