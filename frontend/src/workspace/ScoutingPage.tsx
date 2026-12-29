@@ -28,6 +28,8 @@ const TABS = [{ id: 'matches', label: 'Matches' }, { id: 'pits', label: 'Pits' }
 const NO_QUESTIONS: ScoutingFormVersion = { form_id: null, questions: [] }
 const RATINGS = [0, 1, 2, 3, 4, 5]
 
+const RECENT = 10 // a season of reports would make the page dozens of screens long
+
 export function ScoutingDashboardPage() {
   const { can, session } = useAuth()
   const userId = session.user?.id
@@ -38,6 +40,7 @@ export function ScoutingDashboardPage() {
   const [eventKey, setEventKey, , teamEvents] = useEventKey(draft?.eventKey ?? null)
   const mine = useLoad(() => teamScouting.assignments({ mine: true }), [])
   const history = useLoad(() => teamScouting.reports({ mine: true }), [outbox.entries.length]) // again when one was sent
+  const [showAll, setShowAll] = useState(false)
   const [picked, setPicked] = useState<{ assignment: Assignment | null; count: number }>({ assignment: null, count: 0 })
   const instructions = teamEvents.scouting_instructions
   const verified = session.workspace?.verification_status === 'verified'
@@ -96,13 +99,15 @@ export function ScoutingDashboardPage() {
               <thead><tr><th scope="col">When</th><th scope="col">Match</th><th scope="col">Team</th>
                 <th scope="col">Defense</th><th scope="col">Feeding</th><th scope="col">Answers</th><th scope="col">Notes</th></tr></thead>
               <tbody>
-                {history.data.map((r) => (
+                {(showAll ? history.data : history.data.slice(0, RECENT)).map((r) => (
                   <tr key={r.report_id}><td><When value={r.submitted_at} /></td><td>{r.match_key}</td>
                     <td>{r.team_number}</td><td>{r.defense_rating ?? '—'}</td><td>{r.feeding_rating ?? '—'}</td>
                     <td><AnswerList answers={r.answers} /></td><td className="small">{r.notes ?? ''}</td></tr>
                 ))}
               </tbody>
             </table>
+            {!showAll && history.data.length > RECENT && <button type="button" className="secondary" onClick={() => setShowAll(true)}>
+              Show all {history.data.length}</button>}
           </div>
         ))}
       </section>

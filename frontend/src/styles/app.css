@@ -390,6 +390,25 @@ table.grid tr.row-ours > * { background: var(--ours-bg); }
 .chart-bar.tone-red { fill: var(--red); }
 .chart-bar.tone-blue { fill: var(--blue); }
 .chart-data summary { font-size: var(--fs-label); color: var(--muted); }
+.skills-layout { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-6); align-items: center; }
+.skills-layout > .chart { flex: 1 1 260px; max-width: 400px; margin: 0; }
+.skills-layout > .table-scroll { flex: 1 1 280px; }
+.skills-graph { display: block; width: 100%; height: auto; }
+.skills-ring { fill: none; stroke: var(--line-strong); }
+.skills-middle { stroke: var(--muted); stroke-dasharray: 2 4; }
+.skills-label { fill: var(--text-2); font-size: 14px; }
+.skills-gap { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.skills-main .skills-shape { fill: var(--text); fill-opacity: 0.12; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.skills-main .skills-dot { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
+/* The second team differs by its dashes and grey, not by an alliance colour. */
+.skills-other .skills-shape { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 7 4; }
+.skills-other .skills-dot { fill: var(--surface); stroke: var(--muted); stroke-width: 2; }
+.skills-key { display: flex; gap: var(--s-6); }
+.skills-key span::before { content: ''; display: inline-block; width: 24px; margin-right: var(--s-2); vertical-align: middle; border-top: 2px solid var(--text); }
+.skills-key .skills-key-other::before { border-top: 2px dashed var(--muted); }
+.skills-layout table.grid tbody th[scope='row'] { min-width: 6.5rem; }
+.skills-source { display: block; color: var(--muted); font-size: var(--fs-label); font-weight: 400; }
+.skills-compare { max-width: 260px; }
 
 /* ---------- report ---------- */
 

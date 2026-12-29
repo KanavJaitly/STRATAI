@@ -12,7 +12,7 @@ const REASONS: [RegExp, (...parts: string[]) => string][] = [
   [/^Reliability (\S+), consistency (\S+) \(n = (\d+)\): counted at (\S+)×\.$/, (_, reliability, consistency, n, factor) =>
     `Reliability ${reliability} and consistency ${consistency} out of 100 over ${n} matches, so its points are counted at ${factor} times their value.`],
   [/^(Reliability|Consistency) absent \(.*\): not adjusted for it\.$/, (_, what) => `${what} is not known yet, so it is not taken into account.`],
-  [/^Defense: no scouting\.$/, () => 'Defense: not scouted yet.'],
+  [/^Defense: no scouting\.$/, () => 'Defense: not counted. Open the team to see what our own scouts wrote.'],
   [/^Defense (\S+)\/5 from (\d+) observations \(descriptive; it does not change the ranking\)\.$/,
     (_, score, n) => `Defense: ${score} out of 5 from ${n} scouting reports. This does not change the order.`],
   [/^May decline \(projected captain of alliance (\d+)\)\.$/, (_, seed) => `May say no: it is likely to be captain of alliance ${seed}.`],

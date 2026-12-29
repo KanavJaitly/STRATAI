@@ -84,11 +84,20 @@ SELECT DISTINCT mt.team_number FROM match_teams mt JOIN matches m ON m.match_key
 WHERE m.event_key = %s AND m.competition_level = 'qualification' AND m.scheduled_time IS NOT NULL
 ORDER BY mt.team_number
 """
-# When the event's last qualification result was first seen: the current TBA match payloads (P7-D5).
+# When the event's last qualification result was first seen: the current TBA match payloads (P7-D5). TBA adds videos to a
+# match later, which is a new payload with the same result, so each result is dated by its earliest payload that had it
+# (2026-12-29: a video posted before alliance selection made final ranks look old, and the live draft lost them).
 RESULTS_FETCHED_SQL = """
-SELECT max(r.fetch_timestamp) FROM raw_source_payloads r JOIN matches m ON m.match_key = r.source_object_id
-WHERE r.source = 'tba' AND r.source_object_type = 'match' AND r.is_current
-  AND m.event_key = %s AND m.competition_level = 'qualification'
+SELECT max(seen) FROM (
+    SELECT min(e.fetch_timestamp) AS seen
+    FROM raw_source_payloads r JOIN matches m ON m.match_key = r.source_object_id
+    JOIN raw_source_payloads e ON e.source = r.source AND e.source_object_type = r.source_object_type
+         AND e.source_object_id = r.source_object_id
+         AND e.payload_json->'alliances' IS NOT DISTINCT FROM r.payload_json->'alliances'
+         AND e.payload_json->'score_breakdown' IS NOT DISTINCT FROM r.payload_json->'score_breakdown'
+    WHERE r.source = 'tba' AND r.source_object_type = 'match' AND r.is_current
+      AND m.event_key = %s AND m.competition_level = 'qualification'
+    GROUP BY r.source_object_id) results
 """
 RANKING_FETCHED_SQL = """
 SELECT max(fetch_timestamp) FROM raw_source_payloads

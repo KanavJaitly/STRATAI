@@ -75,7 +75,7 @@ export function MatchBoardPage() {
         {matches.error != null && <PartUnavailable what="your matches" error={matches.error} retry={matches.reload} />}
         {!eventKey ? (loading ? <p className="loading" role="status">Loading…</p>
           : <p className="muted">No event chosen yet. An administrator can list the team&apos;s events in Team &gt; Settings.</p>)
-          : matches.loading && !matches.data ? <p className="loading" role="status">Loading your matches…</p>
+          : matches.loading && !matches.data?.length ? <p className="loading" role="status">Loading your matches…</p>
             : next && ours !== null ? <NextMatch key={next.match_key} match={next} ours={ours} eventKey={eventKey} news={news} />
               : matches.data && <p className="board-title">{mine.length ? 'Every match on the schedule is played.' : 'No matches on the schedule yet.'}</p>}
         {last?.result && ours !== null && <LastMatch match={last} side={sideOf(last, ours)!} />}

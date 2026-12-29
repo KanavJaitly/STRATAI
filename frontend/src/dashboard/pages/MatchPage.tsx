@@ -13,6 +13,7 @@ import { epaText, reasonText, SCORE_RATING } from '../labels'
 import { useEventName } from '../../workspace/events'
 import { StrategyWorkbench } from '../strategy'
 import { ResultCell } from '../common'
+import { RoleIdeas } from '../../workspace/RoleIdeas'
 import { MatchNotebook } from '../../workspace/TeamNotebook'
 import { eventOfMatch, matchLabel, reportPath, seasonOf } from '../routing'
 
@@ -46,9 +47,11 @@ export function MatchPage() {
   // New results update the numbers by themselves, but never a strategy someone is comparing: that waits for a tap. A match
   // already played keeps its pre-match prediction and plan.
   const [planOutdated, setPlanOutdated] = useState(false)
+  const [news, setNews] = useState(0) // counts the times new results arrived
   const update = () => {
     matches.refresh()
     if (match?.result) return
+    setNews((n) => n + 1)
     winProbability.refresh()
     if (tools) setPlanOutdated(true)
   }
@@ -86,6 +89,7 @@ export function MatchPage() {
           ))}
         </fieldset>
       )}
+      {tools && signedIn && ours.length === 3 && <RoleIdeas matchKey={matchKey} side={side} news={news} />}
       {tools && planOutdated && (
         <p className="notice notice-info" role="status">New results have come in since this plan was made.{' '}
           <button type="button" className="secondary" onClick={() => { setPlanOutdated(false); recommendation.refresh() }}>

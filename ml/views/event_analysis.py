@@ -61,9 +61,10 @@ BOOTSTRAP_SEED = 20261004  # pre-declared for P5-M4
 SERVE_M5V2_AFTER_SWITCH: bool | None = True  # p5_m4_event_analysis.json: +0.0183, CI [0.0082, 0.0288]
 RECORD = ".agent/phase5/results/p5_m4_event_analysis.json"
 # Shown on the rankings page as it is, so it is written for students, not in statistics terms ("match" is Spearman).
+# Measured for version 2 (ml/ratings/team_strength.py); version 1 gave 0.58, 0.74 and 0.81.
 EVIDENCE_SCORE_RATING = (
     "Checked on 2026 after the season (208 events): how closely the order matched the final rankings, where 1 is "
-    "perfect, was 0.58 before the first match, 0.73 halfway and 0.80 before the last match. The previous model "
+    "perfect, was 0.58 before the first match, 0.75 halfway and 0.81 after the last match. The model before it "
     "scored 0.56, 0.61 and 0.63.")
 SCORE_RATING_NOTES = {
     REASON_NOT_VALIDATED_FOR_2027: "Not tested on the 2027 game.",

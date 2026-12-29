@@ -26,8 +26,9 @@ from ml.features.score_components import score_components
 ROWS_SQL = """
 SELECT r.source_object_id, c.color, r.payload_json->'score_breakdown'->c.color,
        (r.payload_json->'alliances'->c.color->>'score')::int
-FROM raw_source_payloads r CROSS JOIN (VALUES ('red'), ('blue')) AS c(color)
-WHERE r.source = 'tba' AND r.source_object_type = 'match' AND r.is_current AND r.season = %s
+FROM raw_source_payloads r JOIN matches m ON m.match_key = r.source_object_id
+CROSS JOIN (VALUES ('red'), ('blue')) AS c(color)
+WHERE r.source = 'tba' AND r.source_object_type = 'match' AND r.is_current AND m.season = %s
   AND jsonb_typeof(r.payload_json->'score_breakdown'->c.color) = 'object'
 """
 Row = tuple[str, str, Mapping[str, Any], int]

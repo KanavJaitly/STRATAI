@@ -48,6 +48,9 @@ export const WORKSPACE_ENDPOINTS = {
   addPhoto: ['POST', '/workspace/scouting/photos'],
   photo: ['GET', '/workspace/scouting/photos/{photo_id}'],
   deletePhoto: ['POST', '/workspace/scouting/photos/{photo_id}/delete'],
+  skills: ['GET', '/workspace/skills'],
+  robotTypes: ['GET', '/workspace/robot-types'],
+  roleIdeas: ['GET', '/workspace/role-ideas'],
   previewScoutingImport: ['POST', '/workspace/scouting/imports/preview'],
   importScouting: ['POST', '/workspace/scouting/imports'],
   drafts: ['GET', '/workspace/alliance-selection/drafts'],
@@ -327,6 +330,38 @@ export const workspace = {
     call<ActivityPage>('activity', { query }),
   analytics: () => call<TeamAnalytics>('analytics'),
 }
+
+export type SkillName = 'scoring' | 'auto' | 'endgame' | 'defense' | 'feeding' | 'consistency'
+export interface TeamSkill { standing: number | null; value: number | null; n: number | null
+  missing: 'no_value' | 'too_few_reports' | 'too_few_teams' | 'not_scouted' | 'scouting_not_visible_to_you' | null }
+/** Six skills of every team at one event, each compared with the others there (GET /workspace/skills). */
+export interface EventSkills { event_key: string; as_of: string; season: number; min_teams: number
+  skills: { skill: SkillName; source: string | null; teams_with_a_value: number }[]
+  teams: { team_number: number; skills: Record<SkillName, TeamSkill> }[] }
+
+export const teamSkills = (eventKey: string, asOf: string | null) =>
+  call<EventSkills>('skills', { query: { event_key: eventKey, ...(asOf ? { as_of: asOf } : {}) } })
+
+export type RobotType = 'scorer' | 'auto' | 'climber' | 'defender' | 'feeder' | 'all_round' | 'developing'
+/** One team's type; `type` is null with `missing` saying why. */
+export interface TeamType { team_number: number; type: RobotType | null; sure: boolean
+  missing: 'too_few_matches' | 'skill_missing' | null; matches_watched: number; matches_defended: number; matches_fed: number }
+/** What each robot seems to be, from our scouting (GET /workspace/robot-types). */
+export interface EventRobotTypes { event_key: string; as_of: string; min_matches: number; teams: TeamType[]
+  types: { type: RobotType; teams: number; matches_played: number; matches_won: number }[] }
+
+export const robotTypes = (eventKey: string, asOf: string | null) =>
+  call<EventRobotTypes>('robotTypes', { query: { event_key: eventKey, ...(asOf ? { as_of: asOf } : {}) } })
+
+/** Who could take one role in a match; `team_number` is null with `missing` saying why. */
+export interface RoleIdea { role: 'defense' | 'feeding'; team_number: number | null; target_team_number: number | null
+  rating: number | null; reports: number | null; watch_more: number[]
+  missing: 'not_enough_scouting' | 'nobody_rated_high_enough' | 'scoring_unknown' | 'better_off_scoring' | 'only_robot_has_the_other_role' | null }
+/** Defending and feeding ideas for one side of a match, from our scouting (GET /workspace/role-ideas). */
+export interface MatchRoleIdeas { match_key: string; side: 'red' | 'blue'; as_of: string; min_rating: number; ideas: RoleIdea[] }
+
+export const roleIdeas = (matchKey: string, side: 'red' | 'blue') =>
+  call<MatchRoleIdeas>('roleIdeas', { query: { match_key: matchKey, side } })
 
 export const teamScouting = {
   scouts: () => call<{ membership_id: number; name: string; role: Role }[]>('scouts'),

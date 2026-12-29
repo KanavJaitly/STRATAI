@@ -364,3 +364,22 @@ refuses (`insufficient_features`) instead of showing 50%.
 
 **Reproduce:** `python -m scripts.register_score_rating --registry DIR` refits the slope and scores 2026 through this
 module, and refuses if the database does not hold the measured matches.
+
+### 14.1 Version 2 (2026-12-29, pinned as `score_rating/v2`)
+
+`ml/ratings/team_strength.py`. Same job, routes, labels and limits as version 1; decided by Sven Morais on 2026-12-29.
+Each team has a strength **and an uncertainty**, updated by a Kalman filter; 81% of the points an alliance got from its
+opponents' penalties are taken out of its score; chances are nearer to 50% while teams are little known, and playoffs
+have their own sharpness. It reads one score-breakdown field, the penalty points (`foulPoints`, or the season's own path
+in `data/season_config.py`); without it, the full score is used.
+
+Measured (`.agent/readiness_2027/phase2/team_strength.md`): 2026 qualification matches, not used for tuning: 80.3% of
+winners and Brier 0.138, against 79.9% and 0.141 for version 1.
+
+- **Differences from the description above.** The model file stores the strengths 2024 to 2027 start from, so a request
+  replays one season, not all of them, and new results replay only from the first changed match. A new team starts below
+  average (-0.42) and is still ranked last and never called evidence. 2028 will continue from the 2027 matches in the
+  database.
+- **Going back to version 1:** set `ML_SCORE_RATING_MODEL_VERSION_TAG=v1` and
+  `ML_SCORE_RATING_MODEL_SHA256=bc0eca5aa9e640464ac244ff9e78d3b5ca2fe94987e2abc665fd656ec372851f`. Both stay registered.
+- **Reproduce:** `python -m scripts.register_team_strength --matches DIR --registry DIR`.

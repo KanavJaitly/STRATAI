@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 from data import orchestrator
@@ -43,7 +44,17 @@ def test_team_metrics_recompute_only_when_rows_loaded(monkeypatch):
     assert recomputed == ["2026x"]
 
 
-def test_the_cli_wires_the_follow_on():
-    import inspect
+def test_the_cli_wires_the_follow_on(monkeypatch):
+    """After each poll the CLI's watch fetches the official rankings, then recomputes metrics, in that order."""
+    ran = []
+    monkeypatch.setenv("TBA_API_KEY", "test")
+    monkeypatch.setattr(orchestrator, "keep_rankings_current", lambda key, **_: ran.append(("rankings", key)))
+    monkeypatch.setattr(orchestrator, "after_watch_sync", lambda _db, key, result: ran.append(("metrics", key, result)))
+    monkeypatch.setattr(orchestrator, "_print_watch_summary", lambda _watch: None)
 
-    assert "after_sync=after_watch_sync" in inspect.getsource(orchestrator.main)
+    def watch(key, *, database, after_sync, **_):
+        after_sync(database, key, "polled")
+        return SimpleNamespace(stopped_on_failures=False)
+    monkeypatch.setattr(orchestrator, "watch_event", watch)
+    assert orchestrator.main(["--watch", "2027zz"]) == 0
+    assert ran == [("rankings", "2027zz"), ("metrics", "2027zz", "polled")]

@@ -1,11 +1,11 @@
 """The team's own scouting questions, for matches and for pits, set by an administrator in the web app.
 
 A new game needs new questions on kickoff day, not new code. The match form always starts with the defense and feeding
-ratings and ends with notes; the questions here come in between. Each save is a new version and older ones are kept,
+ratings and ends with notes; the questions here come in between, starting with an auto and an endgame rating. Each save is a new version and older ones are kept,
 because a phone that was offline sends answers to the version it had. An answer is stored with its question's label and
 type, so an old report still reads correctly after the form changes.
 
-Answers are shown to the team as counts and averages. They never become a defense or feeding rating (CLAUDE.md's first
+Answers are shown to the team as counts and averages, and the auto and endgame ratings on the skills graph. They never become a defense or feeding rating (CLAUDE.md's first
 critical constraint): those come only from the two ratings.
 """
 
@@ -29,9 +29,16 @@ TYPES = ("number", "rating", "yes_no", "choice", "text")
 MAX_QUESTIONS, MAX_OPTIONS = 30, 12
 MAX_LABEL, MAX_OPTION, MAX_TEXT, MAX_NUMBER = 120, 60, 500, 9999
 
-# Until the team saves its own pit form. The match form has no starting questions: they depend on the game.
+# The skills graph reads these two ratings (workspaces/skills.py) when EPA does not cover the season's game. They are
+# known by id, so a team may reword them; a form without them leaves those corners empty.
+SKILL_QUESTIONS: dict[str, dict[str, Any]] = {
+    "auto": {"id": "auto_rating", "label": "Autonomous", "type": "rating", "required": False},
+    "endgame": {"id": "endgame_rating", "label": "Endgame", "type": "rating", "required": False},
+}
+
+# Until the team saves its own forms. The rest of the match form depends on the game.
 DEFAULT_QUESTIONS: dict[str, list[dict[str, Any]]] = {
-    "match": [],
+    "match": list(SKILL_QUESTIONS.values()),
     "pit": [
         {"id": "drivetrain", "label": "Drivetrain", "type": "choice", "required": False,
          "options": ["Swerve", "Tank", "Mecanum", "Other"]},
@@ -68,6 +75,8 @@ def clean_questions(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if not 2 <= len(options) <= MAX_OPTIONS or len(set(options)) != len(options):
                 raise invalid_input(f"Question {number} needs 2 to {MAX_OPTIONS} different options.")
             entry["options"] = options
+        if kind != "rating" and entry["id"] in {q["id"] for q in SKILL_QUESTIONS.values()}:
+            raise invalid_input(f"Question {number} is used by the skills graph, so it must stay a 0 to 5 rating.")
         cleaned.append(entry)
     for field, what in (("id", "id"), ("label", "wording")):
         if len({q[field] for q in cleaned}) != len(cleaned):

@@ -220,3 +220,14 @@ it('says when a page is showing a saved copy, until it is loaded again', async (
   await forgetSavedCopies()
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
 })
+
+it("shows a scout's ten latest reports, and all of them when asked", async () => {
+  const report = (n: number) => ({ report_id: n, event_key: EVENT, match_key: MATCH, team_number: n, submitted_at: '2099-03-01T15:00:00Z',
+    defense_rating: 1, feeding_rating: null, notes: null, answers: [] })
+  mockApi({ ...base(), 'GET /workspace/scouting/reports': Array.from({ length: 23 }, (_, n) => report(9000 + n)) })
+  show(<ScoutingDashboardPage />)
+  const card = (await screen.findByRole('heading', { name: 'Your submissions' })).closest('section')!
+  await waitFor(() => expect(within(card).getAllByRole('row')).toHaveLength(11))
+  await userEvent.click(within(card).getByRole('button', { name: 'Show all 23' }))
+  expect(within(card).getAllByRole('row')).toHaveLength(24)
+})

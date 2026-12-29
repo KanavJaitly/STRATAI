@@ -204,6 +204,23 @@ come on top: administrators edit them in **Team > Scouting form**, for matches a
 pick one, short text; `workspaces/scouting_forms.py`). Each save is a new version (`scouting_form_versions`), and every
 report keeps the wording it was answered under, so changing a form changes no earlier report.
 
+**The skills graph (2026-12-29).** `GET /workspace/skills` gives every team at an event six standings from 0 to 100, the
+share of the event's other teams it beats: scoring, auto, endgame, defense, feeding and consistency. Team pages and the
+live draft's team panel draw them as a hexagon, with a second team laid over it to compare. Each skill uses one source for
+the whole event. Scoring, auto and endgame use EPA once half the teams have it from this season's game; before that,
+scoring is the scores-only rating, and auto and endgame are the scouts' ratings on the match form (question ids
+`auto_rating` and `endgame_rating`, on the form from the start). Defense and feeding are scouting only. A corner without a
+number is a gap with its reason, never 0. Members without `scouting_view` do not see corners that rest on the team's own
+reports. It describes how teams compare at one event and predicts nothing. Rules and choices: `workspaces/skills.py`.
+
+**Robot types (2026-12-29).** `GET /workspace/robot-types` (`scouting_view`) names what kind of robot each team at an event
+seems to be: scorer, auto specialist, climber, defender, feeder, all-round or still developing. The team page and the live
+draft's team panel say it above the skills graph, and the event page's **Robot types** tab lists the teams of each type
+with how often their alliances won. Defender and feeder come only from the scouts' reports; the others from the skills
+graph's scoring, auto and endgame. It needs 3 watched matches, says "probably" when the call is close, and names no type
+rather than guess without data. It is a fixed rule (`workspaces/robot_types.py`), feeds no rating, prediction or strategy,
+and is **not proven yet**: it has only been checked on the fake season (docs/season_simulation.md).
+
 **Pit scouting.** Scouting > Pits lists which robots still need a visit and takes the pit questions, notes and up to 6
 photos per robot and event (`workspaces/pit_scouting.py`). The browser shrinks a photo to about 1,280 pixels and drops
 the location a phone stores in it. Photos are kept in the database, at most 150 MB in all.
@@ -370,3 +387,14 @@ cd frontend && npx vitest run src/auth src/workspace
 - **Per-address rate limits are coarse behind proxies** unless `AUTH_TRUSTED_PROXY_HOPS` is set.
 - **Changing either join code does not affect existing accounts.** It only gates new sign-ups. If the admin code
   leaks, change it and check the members page for unexpected administrators.
+
+## Defense and feeding ideas (2026-12-29)
+
+`GET /workspace/role-ideas?match_key=&side=` (`workspaces/role_ideas.py`; needs `scouting_view`), shown on the match page
+and the drive team's match plan. At most one robot to defend the opponents' best scorer and one to feed the alliance's
+own best scorer, chosen by a fixed rule from the team's scouts' ratings: a median of 3 or more from at least two
+ratings, and a target at least 15 standing points better at scoring. Without that, it says why and whom to watch.
+
+**No odds, on purpose.** The strategy engine gives defending and feeding no effect, because nobody has measured one, so
+its plan is always "everybody scores". An invented effect would boost the odds of the AI's own plans. The ideas therefore
+stand beside the odds and change none. Status: not proven yet; the two limits are judgments.

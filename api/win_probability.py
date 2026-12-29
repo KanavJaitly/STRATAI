@@ -27,8 +27,8 @@ from ml.ratings.score_rating import BoundScoreRating, low_confidence
 from ml.validation_scope import score_rating_reason
 
 SCORE_RATING_EVIDENCE = (
-    "From team ratings built on match scores. Checked on 2026 after the season: it picked the winner in 80% of 14,807 "
-    "qualification matches; the previous model picked 72.5%.")
+    "From team ratings built on match scores. Checked on 2026 after the season: it picked the winner in 80% of "
+    "qualification matches; the model before it picked 72.5%.")
 SCORE_RATING_WARNING = (
     "Not validated: this model has not been tested on the 2027 game. Use it as a guide for single matches, not for a "
     "playoff series or bracket.")

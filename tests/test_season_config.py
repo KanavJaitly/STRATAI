@@ -87,6 +87,19 @@ def test_the_checker_finds_the_fields_and_catches_a_wrong_one():
         assert check_season_config.check(2027, broken)[0] == 0
 
 
+@needs_db
+def test_the_checker_sees_matches_that_the_real_sync_stored(database, capsys):
+    """It filtered on a season column no sync fills in, so it always said there was nothing to check (2026-12-29)."""
+    from datetime import datetime, timezone
+
+    tba = fake.FakeTBA(datetime.now(timezone.utc).replace(microsecond=0))
+    fake.clean(database)
+    tba.played = 4
+    sync_event(fake.EVENT, database=database, tba=tba)
+    check_season_config.main(["2027"])
+    assert "2027: 8 alliance rows" in capsys.readouterr().out
+
+
 # --- the fake game, end to end ---------------------------------------------------------------------------------------
 
 
