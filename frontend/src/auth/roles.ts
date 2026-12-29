@@ -47,8 +47,7 @@ const PAGE_PERMISSIONS: [RegExp, string[]][] = [
   [/^\/scouting\/?$/, ['scouting_forms']],
   [/^\/scouting\/import\/?$/, ['scouting_import']],
   [/^\/team\/?$/, ['team_management']],
-  [/^\/explorer(\/|$)/, ['season_explorer']],
-  [/^\/(inputs|readiness|manuals|rulesets)(\/|$)/, ['platform_inputs']],
+  [/^\/(inputs|manuals|rulesets)(\/|$)/, ['platform_inputs']],
 ]
 
 /** The pages a base member may open: the events list, an event's page, and their own account. */

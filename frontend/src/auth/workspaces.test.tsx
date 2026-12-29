@@ -347,8 +347,8 @@ describe('administrators', () => {
     renderApp('/team')
     expect(await screen.findByRole('heading', { name: 'Team' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    for (const name of ['Events', 'Team', 'Drive team', 'Scouting', 'System status', 'Historical seasons',
-      'Inputs overview']) {
+    for (const name of ['Events', 'Team', 'Drive team', 'Scouting', 'System status', 'Import scouting CSV',
+      'Game manual', 'Season ruleset', 'Game spec']) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
     expect(screen.queryByRole('tab', { name: 'Permissions' })).not.toBeInTheDocument()

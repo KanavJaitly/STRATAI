@@ -94,7 +94,7 @@ describe('report print pagination (P8-R11; verified on A4 in a real browser in t
     expect(print).not.toMatch(/\.card \{[^}]*break-inside: avoid;/)
   })
   it('keeps table rows, small items and the footer whole, and keeps headings with what follows', () => {
-    expect(print).toMatch(/tr, \.not-produced, \.notice, \.absent-part, \.facts dt, \.facts dd, \.card-head, \.report-footer \{ break-inside: avoid; \}/)
+    expect(print).toMatch(/tr, \.notice, \.absent-part, \.facts dt, \.facts dd, \.card-head, \.report-footer \{ break-inside: avoid; \}/)
     expect(print).toMatch(/h1, h2, h3, h4, \.report details > summary, \.card-head \{ break-after: avoid; \}/)
   })
 })

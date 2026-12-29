@@ -1,15 +1,18 @@
-// Game Manual Manager, season rulesets and readiness (2026-10-11). SYNTHETIC fixture data through a mocked API.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+// Game Manual Manager, season rulesets and season switching (2026-10-11). SYNTHETIC fixture data through a mocked API.
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { Shell } from '../App'
 import { setWriteToken } from '../api/client'
 import { sha256Hex } from '../lib/sha256'
+import { SessionProvider } from '../state/session'
+import { SignedInAs } from '../test/auth'
 import { WRITE_OFF, WRITE_OK, mockApi } from '../test/mockApi'
 import { renderPage } from '../test/render'
 import { checkManualFile, countMarkers } from '../lib/manualChecks'
 import { ManualsPage } from './ManualsPage'
-import { ReadinessPage } from './ReadinessPage'
 import { RulesetsPage } from './RulesetsPage'
 
 const MANUAL = { id: 7, season: 2099, game_name: 'SYNTHETICA', filename: 'manual.pdf', media_type: 'application/pdf',
@@ -253,22 +256,30 @@ describe('RulesetsPage', () => {
   })
 })
 
-describe('ReadinessPage', () => {
-  it('shows the 2027 Phase 6 tasks with the next human action and the done-means as recorded', async () => {
-    const task = (id: string, status: string, extra = {}) => ({ id, title: `task ${id}`, actor: 'Kanav', kind: 'authorization',
-      status, evidence: `decisions/${id}.json`, evidence_exists: status === 'done', depends_on: [], waiting_on: [],
-      automatic: false, authorizes: 'nothing', never_by_manual_upload: true, ...extra })
-    mockApi({ ...WRITE_OK, 'GET /human-inputs/seasons/2099/readiness': READINESS(2099, { phase6: {
-      tasks: [task('R1', 'ready_for_human', { title: 'Approve the 2027 season ruleset (P6-M1)' }), task('R8', 'done'),
-        task('R5', 'blocked', { waiting_on: ['R4'] })],
-      done_means: [{ done_means: 'P6-DM1', met: false }, { done_means: 'P6-DM2', met: true }],
-      status: 'waiting for the 2027 manual; Phase 6 is not complete' } }) })
-    renderPage(<ReadinessPage />)
-    expect(await screen.findByText(/Your next action/)).toBeInTheDocument()
-    expect(screen.getByText(/R1 — Approve the 2027 season ruleset/)).toBeInTheDocument()
-    expect(within(screen.getByTestId('phase6-tasks')).getByText('blocked')).toBeInTheDocument()
-    expect(screen.getByText(/P6-DM1/).parentElement).toHaveTextContent('not met')
-    expect(screen.getByText(/Uploading a manual never completes or authorizes any of these/)).toBeInTheDocument()
-    expect(screen.getByTestId('no-season-data')).toBeInTheDocument()
+describe('season switching (the app shell)', () => {
+  const open = () => render(<SessionProvider><MemoryRouter initialEntries={['/rulesets']}><SignedInAs><Shell /></SignedInAs>
+  </MemoryRouter></SessionProvider>)
+
+  it('re-fetches for the new season, never shows the previous season\'s data, and browsing writes nothing', async () => {
+    window.localStorage.setItem('stratai.season', '2026')
+    const api = mockApi({ ...WRITE_OK, 'GET /human-inputs/ruleset-review-checklist': CHECKLIST,
+      'GET /human-inputs/rulesets': (call: { query: URLSearchParams }) => (call.query.get('season') === '2026'
+        ? [{ ...RULESET, season: 2026, created_by: 'Author of 2026' }]
+        : [{ ...RULESET, season: 2024, created_by: 'Author of 2024' }]) })
+    open()
+    expect(await screen.findByText(/Author of 2026/)).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Season'), '2024')
+    expect(await screen.findByText(/Author of 2024/)).toBeInTheDocument()
+    expect(screen.queryByText(/Author of 2026/)).toBeNull()
+    expect(api.writes()).toHaveLength(0)
+    expect(api.calls.some((c) => c.path.includes('/processing'))).toBe(false)
+  })
+
+  it('offers exactly the supported seasons', async () => {
+    window.localStorage.setItem('stratai.season', '2026')
+    mockApi({ ...WRITE_OK, 'GET /human-inputs/ruleset-review-checklist': CHECKLIST, 'GET /human-inputs/rulesets': [] })
+    open()
+    const options = within(await screen.findByLabelText('Season')).getAllByRole('option').map((o) => o.getAttribute('value'))
+    expect(options).toEqual(['2027', '2026', '2025', '2024', '2023'])
   })
 })

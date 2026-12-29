@@ -22,16 +22,14 @@ const WITH_ENGINES: PreMatchReportResponse = {
 }
 
 describe('ReportPage (P8-M6)', () => {
-  it('shows every unproduced item as an explicit absence with its meaning (P7-Q12, P8-Q6)', async () => {
+  it('names every item no engine produces in one line, and makes none up (P7-Q12, P8-Q6)', async () => {
     mockApi({ [`GET /matches/${MATCH}/pre-match-report`]: REPORT })
     const { container } = renderAt(PATTERN, `/report/${MATCH}`, <ReportPage />)
     await screen.findByRole('heading', { name: `Pre-match report · ${MATCH}` })
-    for (const title of ['Strengths and weaknesses per robot', 'Defensive threats', 'Key risks', 'Predicted flow',
-      'Critical matchups', 'Key success factors']) {
-      const item = screen.getByRole('heading', { name: title }).closest('.not-produced') as HTMLElement
-      expect(within(item).getByText('not produced by any engine')).toBeInTheDocument()
-    }
-    expect(screen.getByText('Opposing robots likely to play effective defense.')).toBeInTheDocument()
+    const line = screen.getByText(/^Not covered/)
+    for (const name of ['strengths and weaknesses', 'defensive threats', 'key risks', 'predicted flow',
+      'critical matchups', 'key success factors']) expect(line).toHaveTextContent(name)
+    expect(screen.queryByRole('heading', { name: /Not produced|Key risks|Defensive threats/ })).toBeNull()
     expect(await axeViolations(container)).toEqual([])
   })
 

@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { SpecVersion } from '../api/types'
 import { GameSpecPage } from './GameSpecPage'
-import { sha256Hex } from '../lib/sha256'
 import { WRITE_OFF, WRITE_OK, apiError, mockApi } from '../test/mockApi'
 import { renderPage } from '../test/render'
 
@@ -22,18 +21,6 @@ const version = (patch: Partial<SpecVersion>): SpecVersion => ({
   entry_started_at: '2099-01-05T12:00:00Z', submitted_at: null, reviewed_by: null, reviewed_at: null, review_note: null,
   ...patch,
 })
-
-const manual = { id: 3, season: 2099, game_name: 'Synthetic', filename: 'manual.pdf', media_type: 'application/pdf',
-  byte_size: 2048, content_sha256: 'a'.repeat(64), uploaded_by: 'Test Person', uploaded_at: '2099-01-04T00:00:00Z' }
-
-async function chooseAndUpload(content: string) {
-  const user = userEvent.setup()
-  await user.upload(await screen.findByLabelText('Manual PDF'), new File([content], 'manual.pdf', { type: 'application/pdf' }))
-  await user.type(screen.getByLabelText('Game name'), 'Synthetic')
-  await screen.findByText(/This file's sha256/)
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Upload manual' })).toBeEnabled())
-  await user.click(screen.getByRole('button', { name: 'Upload manual' }))
-}
 
 /** The verification state the server derives when no report is stored (data/game_spec_verification.py). */
 const unverified = (s: SpecVersion) => (s.status === 'draft' ? 'draft' : s.status)
@@ -72,38 +59,11 @@ describe('Game manual and spec workflow', () => {
     expect(screen.getByLabelText('Workflow state')).toHaveTextContent('Source uploaded')
   })
 
-  it('uploads the PDF with its metadata and reports a re-upload as the existing manual, not a replacement', async () => {
-    const bytes = '%PDF-1.7 synthetic'
-    const sha = await sha256Hex(new TextEncoder().encode(bytes).buffer as ArrayBuffer)
-    const mock = mockApi({ ...base(), 'POST /human-inputs/game-manuals':
-      { status: 200, body: { manual: { ...manual, content_sha256: sha }, created: false } },
-      'POST /human-inputs/game-manuals/3/processing': { status: 202, body: { state: 'succeeded' } } })
+  it('sends a person who needs to upload a manual to the one page that does it', async () => {
+    mockApi(base())
     renderPage(<GameSpecPage />)
-    await chooseAndUpload(bytes)
-    expect(await screen.findByText(/already manual #3. Nothing was replaced or duplicated/)).toBeInTheDocument()
-    const upload = mock.writes()[0]
-    expect(upload.headers['Content-Type']).toBe('application/pdf')
-    expect(upload.query.get('uploaded_by')).toBe('Test Person')
-    expect(upload.query.get('season')).toBe('2099')
-  })
-
-  it('checks the file before upload and starts processing after it, as the Game manual page does', async () => {
-    const user = userEvent.setup()
-    const mock = mockApi({ ...base(), 'POST /human-inputs/game-manuals': { status: 201, body: { manual, created: true } } })
-    renderPage(<GameSpecPage />)
-    await user.upload(await screen.findByLabelText('Manual PDF'), new File(['not a pdf'], 'manual.pdf', { type: 'application/pdf' }))
-    await user.type(screen.getByLabelText('Game name'), 'Synthetic')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/not a PDF/)
-    expect(screen.getByRole('button', { name: 'Upload manual' })).toBeDisabled()
-    expect(mock.writes()).toHaveLength(0)
-  })
-
-  it("refuses to report success when the server's checksum differs from the file's", async () => {
-    mockApi({ ...base(), 'POST /human-inputs/game-manuals': { status: 201, body: { manual, created: true } } })
-    renderPage(<GameSpecPage />)
-    await chooseAndUpload('%PDF-1.7 synthetic')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/does not match this file's/)
-    expect(screen.queryByText(/Stored as manual/)).not.toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Game manual' })).toHaveAttribute('href', '/manuals')
+    expect(screen.queryByLabelText('Manual PDF')).not.toBeInTheDocument()
   })
 
   it('saves a blank-started draft as a new version without inventing any rules', async () => {
@@ -212,7 +172,6 @@ describe('Game manual and spec workflow', () => {
     mockApi(base([], 'no_structured_spec', WRITE_OFF))
     renderPage(<GameSpecPage />)
     expect((await screen.findAllByText(/Writes are disabled on this server/)).length).toBeGreaterThan(0)
-    expect(screen.queryByLabelText('Manual PDF')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'New blank version' })).not.toBeInTheDocument()
   })
 })

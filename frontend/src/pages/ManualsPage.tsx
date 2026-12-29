@@ -254,7 +254,7 @@ function ExtractionView({ manual }: { manual: Manual }) {
 function DependentFeatures({ season }: { season: number }) {
   const { data, error, loading } = useLoad(() => api.readiness(season), [season])
   if (loading || error || !data) return <LoadState loading={loading} error={error} />
-  const dependent = data.features.filter((f) => ['game_manual', 'game_analysis', 'season_ruleset', 'score_components']
+  const dependent = data.features.filter((f) => ['game_manual', 'season_ruleset', 'score_components']
     .includes(f.key))
   return (
     <>
@@ -262,8 +262,7 @@ function DependentFeatures({ season }: { season: number }) {
         render={{ available: (r) => <StateBadge state={r.available ? 'approved' : 'missing'} label={r.available ? 'ready' : 'not yet'} />,
           reasons: (r) => (r.reasons as string[]).join('; ') || '—', requires_human: (r) => (r.requires_human as string) ?? '—' }} />
       <p className="small">
-        Next: <Link to="/game">enter the game spec</Link> · <Link to="/rulesets">draft the season ruleset</Link> ·{' '}
-        <Link to="/readiness">see every remaining task</Link>
+        Next: <Link to="/game">enter the game spec</Link> · <Link to="/rulesets">draft the season ruleset</Link>
       </p>
     </>
   )

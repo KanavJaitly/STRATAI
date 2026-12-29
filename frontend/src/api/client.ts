@@ -17,12 +17,8 @@ import type {
   WriteAccess,
 } from './types'
 import type {
-  AnalysisBody,
   ChecklistInfo,
-  EventInfo,
-  EventMatch,
   EventSummary,
-  EventTeam,
   Extraction,
   GameSpecWorksheet,
   PageText,
@@ -36,11 +32,9 @@ import type {
   SearchAnswer,
   SeasonDocument,
   OcrStage,
-  SeasonSummary,
   SpecVerification,
   SpecVerificationRun,
   StructureSummary,
-  TeamSeason,
   VerificationState,
   Worksheet,
 } from './managerTypes'
@@ -105,20 +99,9 @@ export const ENDPOINTS = {
   specVerificationStates: ['GET', '/human-inputs/seasons/{season}/spec-verification'],
 } as const satisfies Record<string, readonly [Method, string]>
 
-// The historical explorer (Kanav, 2026-10-11): read-only GETs of season data and the existing analysis endpoints,
-// kept apart from the human-input routes above. tests/test_frontend_api_contract.py checks both lists.
+// A season's event list, kept apart from the human-input routes above. tests/test_frontend_api_contract.py checks both.
 export const EXPLORER_ENDPOINTS = {
-  seasons: ['GET', '/explorer/seasons'],
   seasonEvents: ['GET', '/explorer/seasons/{season}/events'],
-  eventTeams: ['GET', '/explorer/events/{event_key}/teams'],
-  eventMatches: ['GET', '/explorer/events/{event_key}/matches'],
-  teamSeason: ['GET', '/explorer/teams/{team_number}/seasons/{season}'],
-  teamMetrics: ['GET', '/teams/{team_number}/events/{event_key}/metrics'],
-  teamStrength: ['GET', '/teams/{team_number}/events/{event_key}/strength'],
-  eventAnalysis: ['GET', '/events/{event_key}/analysis'],
-  qualificationForecast: ['GET', '/events/{event_key}/qualification-forecast'],
-  eventRanking: ['GET', '/predictions/events/{event_key}/ranking'],
-  matchWinProbability: ['GET', '/predictions/matches/{match_key}/win-probability'],
 } as const satisfies Record<string, readonly ['GET', string]>
 
 const ALL_ENDPOINTS = { ...ENDPOINTS, ...EXPLORER_ENDPOINTS }
@@ -266,27 +249,9 @@ export const api = {
       'specVerificationStates', { params: { season } }),
 }
 
-/** Read-only historical season data and the existing analysis endpoints (never writes). */
+/** A season's events (never writes). */
 export const explorer = {
-  seasons: () => call<SeasonSummary[]>('seasons'),
   seasonEvents: (season: number) => call<EventSummary[]>('seasonEvents', { params: { season } }),
-  eventTeams: (eventKey: string) =>
-    call<{ event: EventInfo; teams: EventTeam[]; epa_source: string }>('eventTeams', { params: { event_key: eventKey } }),
-  eventMatches: (eventKey: string) =>
-    call<{ event: EventInfo; matches: EventMatch[] }>('eventMatches', { params: { event_key: eventKey } }),
-  teamSeason: (teamNumber: number, season: number) =>
-    call<TeamSeason>('teamSeason', { params: { team_number: teamNumber, season } }),
-  teamMetrics: (teamNumber: number, eventKey: string) =>
-    call<AnalysisBody>('teamMetrics', { params: { team_number: teamNumber, event_key: eventKey } }),
-  teamStrength: (teamNumber: number, eventKey: string, asOf?: string) =>
-    call<AnalysisBody>('teamStrength', { params: { team_number: teamNumber, event_key: eventKey }, query: { as_of: asOf } }),
-  eventAnalysis: (eventKey: string, asOf?: string) =>
-    call<AnalysisBody>('eventAnalysis', { params: { event_key: eventKey }, query: { as_of: asOf } }),
-  qualificationForecast: (eventKey: string, asOf?: string) =>
-    call<AnalysisBody>('qualificationForecast', { params: { event_key: eventKey }, query: { as_of: asOf } }),
-  eventRanking: (eventKey: string) => call<AnalysisBody>('eventRanking', { params: { event_key: eventKey } }),
-  matchWinProbability: (matchKey: string) =>
-    call<AnalysisBody>('matchWinProbability', { params: { match_key: matchKey } }),
 }
 
 /** The season an event key belongs to (its first four digits), or null. */
