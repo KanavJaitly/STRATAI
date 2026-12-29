@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** Loads data and reloads on demand. Errors are kept to show, never swallowed. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): {
@@ -11,15 +11,19 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): {
   const [error, setError] = useState<unknown>(null)
   const [loading, setLoading] = useState(true)
   const run = useCallback(load, deps)
+  const latest = useRef(0) // a slow answer to an earlier question (another event, say) never replaces a newer one
   const reload = useCallback(async () => {
+    const mine = ++latest.current
     setLoading(true)
     try {
-      setData(await run())
+      const found = await run()
+      if (mine !== latest.current) return
+      setData(found)
       setError(null)
     } catch (caught) {
-      setError(caught)
+      if (mine === latest.current) setError(caught)
     } finally {
-      setLoading(false)
+      if (mine === latest.current) setLoading(false)
     }
   }, [run])
   useEffect(() => {

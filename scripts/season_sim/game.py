@@ -433,6 +433,8 @@ class FakeStatbotics:
         robot = self.season.robots[team]
         rng = random.Random(f"{self.season.seed}:{team}:{event_key}")
         played = [m for m in [*event.quals, *event.playoffs] if m.done <= now and team in [*m.red, *m.blue]]
+        sides = [("red" if team in m.red else "blue", m.result["winner"]) for m in played]
+        wins, losses = sum(side == won for side, won in sides), sum(bool(won) and side != won for side, won in sides)
         auto = robot.auto * POINTS["spore_auto"] + 2 + rng.gauss(0, 1.5)
         climb = TRELLIS[robot.climb] * robot.climb_rate + rng.gauss(0, 1.2)
         defends, feeds = habits(robot)
@@ -441,4 +443,4 @@ class FakeStatbotics:
                 "epa": {"total_points": round(auto + teleop, 2),
                         "breakdown": {"auto_points": round(auto, 2), "teleop_points": round(teleop, 2),
                                       "endgame_points": round(climb, 2)}},
-                "record": {"total": {"wins": 0, "losses": 0, "ties": 0, "count": len(played)}}}
+                "record": {"total": {"wins": wins, "losses": losses, "ties": len(played) - wins - losses, "count": len(played)}}}

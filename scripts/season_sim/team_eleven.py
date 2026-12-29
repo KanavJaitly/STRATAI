@@ -20,7 +20,8 @@ def prepare(people: dict[str, Any], event: Event, matches: list[Match]) -> None:
         plan = coach.http.post(f"/strategy/matches/{match.key}/recommend", json={"side": side})
         body = plan.json()
         run.record("our_match", match=match.key, side=side, report=sorted(report)[:12], briefing=briefing.status_code,
-                   strategy=plan.status_code, code=body.get("error", {}).get("code"), strategy_body=str(body)[:600])
+                   strategy=plan.status_code, code=body.get("error", {}).get("code"), planned=body.get("recommended") is not None,
+                   reasons=sorted({r.split(":")[0] + ":" + r.split(":")[-1] for r in body.get("unavailable_reasons") or []}))
 
 
 def draft(people: dict[str, Any], season: Season, event: Event) -> None:

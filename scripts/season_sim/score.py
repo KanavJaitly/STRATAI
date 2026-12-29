@@ -121,7 +121,7 @@ def main() -> None:
     print("\nSKILLS GRAPH (1 = the same order as the robots' real ability)")
     skills(season, pages["skills"])
     print("\nTEAM 11'S MATCHES")
-    print("  strategy answers:", Counter((m["match"][4:].split("_")[0], m["strategy"], m["code"]) for m in by["our_match"]))
+    print("  strategy answers:", Counter((m["match"][4:].split("_")[0], "plan" if m["planned"] else "no plan: " + ", ".join(m["reasons"])) for m in by["our_match"]))
     print("  briefings:", Counter(m["briefing"] for m in by["our_match"]))
     print("\nDRAFTS")
     for advice in by["advice"]:

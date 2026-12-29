@@ -266,15 +266,15 @@ def photo() -> str:
 
 
 def update(person: Person, event: Event, timeout: float = 90) -> None:
-    """Open the event's page as people do, and wait for the app's own background update to finish."""
-    before = person.call("GET", f"/events/{event.key}/data-status", expect=(200, 404))
-    started = time.monotonic()
-    while time.monotonic() - started < timeout:
-        time.sleep(0.4)
-        after = person.call("GET", f"/events/{event.key}/data-status", expect=(200, 404))
-        if after != before and after and not after.get("refreshing"):
-            break
-    record("update", event=event.key, seconds=round(time.monotonic() - started, 1), changed=after != before)
+    """Open the event's page as people do, and wait until its own background updates have settled for a second."""
+    first = last = person.call("GET", f"/events/{event.key}/data-status", expect=(200, 404))
+    started = settled = time.monotonic()
+    while time.monotonic() - started < timeout and not (last != first and time.monotonic() - settled > 1):
+        time.sleep(0.2)
+        seen = person.call("GET", f"/events/{event.key}/data-status", expect=(200, 404))
+        if seen != last:
+            last, settled = seen, time.monotonic()
+    record("update", event=event.key, seconds=round(time.monotonic() - started, 1), changed=last != first)
 
 
 def predict(people: dict[str, Person], matches: list[Match]) -> None:
