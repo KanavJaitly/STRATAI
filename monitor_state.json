@@ -2,9 +2,9 @@
   "consecutive_contract_failures": 0,
   "escalation_reason": null,
   "last_check": {
-    "checked_at": "2026-12-27T19:57:43.730855+00:00",
+    "checked_at": "2026-12-29T00:16:46.741527+00:00",
     "detail": "HTTP 500",
-    "elapsed_ms": 2645,
+    "elapsed_ms": 3115,
     "epa_total": null,
     "failed_stage": "A",
     "failure_code": "http_status",
