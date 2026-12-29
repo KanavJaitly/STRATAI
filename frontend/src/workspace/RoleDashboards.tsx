@@ -19,6 +19,7 @@ import { teamScouting } from '../auth/api'
 import { useAuth } from '../auth/authState'
 import { homeFor } from '../auth/roles'
 import { matchLabel, teamsOf, useEventKey, useMatches } from './eventData'
+import { RoleIdeas } from './RoleIdeas'
 import { EventSection, PartUnavailable } from './EventParts'
 import { useEventName } from './events'
 import { AnswerSummaries } from './Questions'
@@ -155,6 +156,7 @@ function NextMatchNumbers({ matchKey, side, news }: { matchKey: string; side: 'r
       {plan.error == null && plan.data && !plan.data.recommended && plan.data.unavailable_reasons.length > 0 && (
         <p className="small muted">No plan for this match: {strategyUnavailable(plan.data.unavailable_reasons).join(' ')}</p>
       )}
+      <RoleIdeas matchKey={matchKey} side={side} news={news} />
     </>
   )
 }

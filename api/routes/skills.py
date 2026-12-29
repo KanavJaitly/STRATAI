@@ -1,16 +1,18 @@
 """The skills graph: six skills of every team at an event, compared with the other teams there (workspaces/skills.py),
-and what type of robot each one seems to be (workspaces/robot_types.py).
+and what type of robot each one seems to be (workspaces/robot_types.py),
+and who could defend or feed in one match (workspaces/role_ideas.py).
 
     GET /workspace/skills?event_key=...[&as_of=...]
     GET /workspace/robot-types?event_key=...[&as_of=...]
+    GET /workspace/role-ideas?match_key=...&side=red|blue
 
 Needs `team_analytics`. A team's own scouting is used only for members who may read it (`scouting_view`); for others the
-corners that rest on it say so. The robot types rest on it throughout, so they need `scouting_view`.
+corners that rest on it say so. The robot types and role ideas rest on it throughout, so they need `scouting_view`.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -33,7 +35,7 @@ from api.routes.common import (
 from api.session import call, require_permission
 from database.connection import Database
 from ml.ratings.statbotics_primary import SilentFallbackError
-from workspaces import robot_types, skills
+from workspaces import role_ideas, robot_types, skills
 from workspaces.sessions import SessionContext
 
 router = APIRouter(prefix="/workspace", tags=["team scouting"])
@@ -139,3 +141,43 @@ def get_robot_types(database: Database = Depends(get_database),
                     context: SessionContext = Depends(require_permission("scouting_view")),
                     inputs: Inputs = Depends()) -> RobotTypesOut:
     return RobotTypesOut.model_validate(inputs.run(robot_types.event_robot_types, database, context))
+
+
+class RoleIdeaOut(BaseModel):
+    role: Literal["defense", "feeding"]
+    team_number: int | None = Field(description="The robot that could take the role; null with `missing` saying why not.")
+    target_team_number: int | None = Field(description="The opponent to defend, or the partner to feed.")
+    rating: float | None = Field(description="The robot's median scout rating in this role, 0 to 5.")
+    reports: int | None
+    missing: Literal["not_enough_scouting", "nobody_rated_high_enough", "scoring_unknown", "better_off_scoring",
+                     "only_robot_has_the_other_role"] | None
+    watch_more: list[int] = Field(description="Without an idea: this side's robots with too few ratings in the role.")
+
+
+class RoleIdeasOut(BaseModel):
+    match_key: str
+    event_key: str
+    side: Literal["red", "blue"]
+    as_of: datetime
+    validation_status: Literal["not_validated"]
+    min_rating: float
+    ideas: list[RoleIdeaOut]
+
+
+@router.get("/role-ideas", response_model=RoleIdeasOut,
+            summary="Who could defend or feed in one match, from this team's scouting (no odds; not proven yet)",
+            responses=error_responses({401: ["not_authenticated"], 403: ["permission_denied"],
+                                       404: ["match_not_found", CODE_EPA_SOURCE_NOT_LOADED, "model_not_loaded"],
+                                       422: ["invalid_input", CODE_EPA_SOURCE_INCOMPLETE, CODE_EPA_SOURCE_PENDING]}))
+def get_role_ideas(match_key: str = Query(min_length=1, max_length=64), side: Literal["red", "blue"] = Query(),
+                   database: Database = Depends(get_database),
+                   context: SessionContext = Depends(require_permission("scouting_view")),
+                   epa_source: ServedEpaSource | None = Depends(get_epa_source),
+                   score_rating: ServedModel | None = Depends(get_score_rating)) -> RoleIdeasOut:
+    try:
+        return RoleIdeasOut.model_validate(call(
+            role_ideas.match_role_ideas, database, context, match_key=match_key, side=side, now=datetime.now(timezone.utc),
+            epa_provider=require_epa_source(epa_source).provider,
+            score_rating=None if score_rating is None else score_rating.model.rating))
+    except SilentFallbackError as exc:
+        raise epa_source_incomplete_error(exc) from exc

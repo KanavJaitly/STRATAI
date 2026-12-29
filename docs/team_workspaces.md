@@ -387,3 +387,14 @@ cd frontend && npx vitest run src/auth src/workspace
 - **Per-address rate limits are coarse behind proxies** unless `AUTH_TRUSTED_PROXY_HOPS` is set.
 - **Changing either join code does not affect existing accounts.** It only gates new sign-ups. If the admin code
   leaks, change it and check the members page for unexpected administrators.
+
+## Defense and feeding ideas (2026-12-29)
+
+`GET /workspace/role-ideas?match_key=&side=` (`workspaces/role_ideas.py`; needs `scouting_view`), shown on the match page
+and the drive team's match plan. At most one robot to defend the opponents' best scorer and one to feed the alliance's
+own best scorer, chosen by a fixed rule from the team's scouts' ratings: a median of 3 or more from at least two
+ratings, and a target at least 15 standing points better at scoring. Without that, it says why and whom to watch.
+
+**No odds, on purpose.** The strategy engine gives defending and feeding no effect, because nobody has measured one, so
+its plan is always "everybody scores". An invented effect would boost the odds of the AI's own plans. The ideas therefore
+stand beside the odds and change none. Status: not proven yet; the two limits are judgments.

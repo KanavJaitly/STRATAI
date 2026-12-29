@@ -1012,6 +1012,30 @@ export interface RoleBody {
   role: "admin" | "base" | "strategy" | "drive" | "scout"
 }
 
+export interface RoleIdeaOut {
+  missing: "not_enough_scouting" | "nobody_rated_high_enough" | "scoring_unknown" | "better_off_scoring" | "only_robot_has_the_other_role" | null
+  /** The robot's median scout rating in this role, 0 to 5. */
+  rating: number | null
+  reports: number | null
+  role: "defense" | "feeding"
+  /** The opponent to defend, or the partner to feed. */
+  target_team_number: number | null
+  /** The robot that could take the role; null with `missing` saying why not. */
+  team_number: number | null
+  /** Without an idea: this side's robots with too few ratings in the role. */
+  watch_more: number[]
+}
+
+export interface RoleIdeasOut {
+  as_of: string
+  event_key: string
+  ideas: RoleIdeaOut[]
+  match_key: string
+  min_rating: number
+  side: "red" | "blue"
+  validation_status: "not_validated"
+}
+
 export interface RosterTeamOut {
   city: string | null
   country: string | null

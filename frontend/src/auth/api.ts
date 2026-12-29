@@ -50,6 +50,7 @@ export const WORKSPACE_ENDPOINTS = {
   deletePhoto: ['POST', '/workspace/scouting/photos/{photo_id}/delete'],
   skills: ['GET', '/workspace/skills'],
   robotTypes: ['GET', '/workspace/robot-types'],
+  roleIdeas: ['GET', '/workspace/role-ideas'],
   previewScoutingImport: ['POST', '/workspace/scouting/imports/preview'],
   importScouting: ['POST', '/workspace/scouting/imports'],
   drafts: ['GET', '/workspace/alliance-selection/drafts'],
@@ -351,6 +352,16 @@ export interface EventRobotTypes { event_key: string; as_of: string; min_matches
 
 export const robotTypes = (eventKey: string, asOf: string | null) =>
   call<EventRobotTypes>('robotTypes', { query: { event_key: eventKey, ...(asOf ? { as_of: asOf } : {}) } })
+
+/** Who could take one role in a match; `team_number` is null with `missing` saying why. */
+export interface RoleIdea { role: 'defense' | 'feeding'; team_number: number | null; target_team_number: number | null
+  rating: number | null; reports: number | null; watch_more: number[]
+  missing: 'not_enough_scouting' | 'nobody_rated_high_enough' | 'scoring_unknown' | 'better_off_scoring' | 'only_robot_has_the_other_role' | null }
+/** Defending and feeding ideas for one side of a match, from our scouting (GET /workspace/role-ideas). */
+export interface MatchRoleIdeas { match_key: string; side: 'red' | 'blue'; as_of: string; min_rating: number; ideas: RoleIdea[] }
+
+export const roleIdeas = (matchKey: string, side: 'red' | 'blue') =>
+  call<MatchRoleIdeas>('roleIdeas', { query: { match_key: matchKey, side } })
 
 export const teamScouting = {
   scouts: () => call<{ membership_id: number; name: string; role: Role }[]>('scouts'),

@@ -53,6 +53,7 @@ EXPECTED_INVENTORY = {
     "POST /strategy/matches/{match_key}/compare",
     "POST /strategy/matches/{match_key}/recommend",
     "GET /workspace/alliance-selection/drafts/{record_id}/recommendations",  # Phase 11 (P11-Q1)
+    "GET /workspace/role-ideas",  # defending and feeding ideas (2026-12-29)
 }
 
 

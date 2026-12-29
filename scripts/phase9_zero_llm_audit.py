@@ -187,6 +187,7 @@ OPERATION_CLASSES = {
     "GET /workspace/skills": NOT_OUTPUT,
     # 2026-12-29: each robot's type, by a fixed rule on the team's own scouting reports and those standings.
     "GET /workspace/robot-types": NOT_OUTPUT,
+    "GET /workspace/role-ideas": OUTPUT,
     # Phase 11 (classified 2026-11-04, docs/phase11.md): the team's live alliance-selection draft record. Recording,
     # correcting and reading the record is bookkeeping of observed actions, with deterministic rule checks
     # (workspaces.draft_log). The recommendations are an output: the P6-M7 engine, or the P11-FB1 rule over the P5-M4
@@ -440,6 +441,8 @@ def route_calls(event: str, database_url: str) -> list:
         # is a core package) and by tests/test_phase11_recommendations.py.
         ("GET", "/workspace/alliance-selection/drafts/{record_id}/recommendations",
          "/workspace/alliance-selection/drafts/1/recommendations", None),
+        # Likewise a workspace route (2026-12-29); its rule is covered by tests/test_role_ideas.py.
+        ("GET", "/workspace/role-ideas", f"/workspace/role-ideas?match_key={match}&side=red", None),
     ]
 
 
