@@ -298,3 +298,13 @@ deploy/cloud_run/deploy_web.sh   # builds and deploys the web app to its own sit
   existing account.
 - **Per-address limits can be bypassed** by calling the Render URL directly with a forged `X-Forwarded-For`. The
   per-email limits and the global wrong-join-code limit do not depend on the address.
+
+## Keeping the API awake (2026-12-29)
+
+Render's free plan stops the API after 15 idle minutes; the next visitor then waits (41 s measured on 2026-12-29). GitHub
+skips most of the scheduled runs of `.github/workflows/keep-api-awake.yml`, so an outside cron service should send a GET
+to `https://stratai-api.onrender.com/health` every 10 minutes (cron-job.org does this free). `/health` needs no sign-in
+and does not touch the database. One always-on service uses up to 744 of the 750 free hours a month, so the workspace can
+hold no second free service. Not needed on a paid plan, or on Cloud Run with one minimum instance.
+
+Faster start-up code would not fix this: starting takes about 2.7 s of processor time, and compiling ahead saved 0.3 s.
