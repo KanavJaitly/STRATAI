@@ -14,7 +14,7 @@ plays, in any game: nothing here names a game piece.
 `sure` is False when the call was close or rests on few matches; the page then says "probably".
 
 **Status: not proven yet.** The limits below are judgments, set on invented seasons (scripts/season_sim). They were
-right for most robots there, and nobody has checked them on a real event. A type feeds no rating, prediction or strategy.
+right for 91 of 102 robots there, and nobody has checked them on a real event. A type feeds no rating, prediction or strategy.
 """
 
 from __future__ import annotations

@@ -19,7 +19,9 @@ import { teamScouting } from '../auth/api'
 import { useAuth } from '../auth/authState'
 import { homeFor } from '../auth/roles'
 import { matchLabel, teamsOf, useEventKey, useMatches } from './eventData'
+import { PredictionScorecardCard } from './PredictionScorecard'
 import { RoleIdeas } from './RoleIdeas'
+import { ScoutingCoverageCard } from './ScoutingCoverage'
 import { EventSection, PartUnavailable } from './EventParts'
 import { useEventName } from './events'
 import { AnswerSummaries } from './Questions'
@@ -74,8 +76,10 @@ export function DriveTeamDashboardPage() {
               {tools.length === 0 && <p className="muted">Your role has no strategy tools enabled.</p>}
             </div>
           </section>
-          {can('scouting_view') && <ScoutingSummaryCard eventKey={eventKey} />}
+          {can('scouting_view') && <ScoutingCoverageCard eventKey={eventKey} />}
           {can('scouting_assign') && <AssignmentsCard eventKey={eventKey} />}
+          <PredictionScorecardCard eventKey={eventKey} asOf={null} />
+          {can('scouting_view') && <ScoutingSummaryCard eventKey={eventKey} />}
         </>
       )}
     </div>

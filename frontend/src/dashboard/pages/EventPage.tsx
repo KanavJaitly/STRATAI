@@ -8,6 +8,7 @@ import type { EventAnalysisResponse, EventMatchesResponse, EventTeamsResponse, L
 import { useAuth } from '../../auth/authState'
 import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
+import { PredictionScorecardCard } from '../../workspace/PredictionScorecard'
 import { RobotTypes } from '../../workspace/RobotTypes'
 import { AsOfControl } from '../asOf'
 import { PageLink } from '../../auth/guards'
@@ -80,8 +81,10 @@ export function EventPage() {
         {(data) => <AnalysisView data={data} eventKey={eventKey} />}</ResourceView></TabPanel>}
       {tab === 'teams' && <TabPanel id="teams"><ResourceView resource={teams} what="Teams">
         {(data) => <TeamsView data={data} />}</ResourceView></TabPanel>}
-      {tab === 'matches' && <TabPanel id="matches"><ResourceView resource={matches} what="Matches">
-        {(data) => <MatchesView data={data} asOf={asOf} />}</ResourceView></TabPanel>}
+      {tab === 'matches' && <TabPanel id="matches">
+        <PredictionScorecardCard eventKey={eventKey} asOf={asOf} />
+        <ResourceView resource={matches} what="Matches">
+          {(data) => <MatchesView data={data} asOf={asOf} />}</ResourceView></TabPanel>}
       {tab === 'forecast' && <TabPanel id="forecast"><ResourceView resource={forecast} what="Forecast">
         {(data) => <ForecastView data={data} />}</ResourceView></TabPanel>}
       {tab === 'robot-types' && <TabPanel id="robot-types"><RobotTypes eventKey={eventKey} asOf={asOf} /></TabPanel>}
