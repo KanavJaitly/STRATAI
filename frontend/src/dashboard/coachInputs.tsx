@@ -29,9 +29,9 @@ function WriteError({ error, what }: { error: unknown; what: string }) {
     <>
       <RefusalNotice error={error} what={what} />
       {unknownOutcome && <p className="notice notice-warn">{accepted
-        ? 'The server accepted the write, but its reply could not be read, so it has been stored.'
-        : 'The write may have been stored before the connection failed.'} Check (e.g. reload the match) before
-        submitting again: a second submission stores a second record.</p>}
+        ? 'It was saved, but StratAI could not read the reply.'
+        : 'The connection dropped, so it may or may not have been saved.'} Reload the page and check before
+        saving again, or it could be saved twice.</p>}
     </>
   )
 }
@@ -89,22 +89,21 @@ export function SaveCoachStrategy({ eventKey, matchKey, strategy, valid = true }
   const edited = sent !== null && sent !== current
   return (
     <div className="coach-write">
-      <h3>Save the coach strategy</h3>
-      <StrategyTable strategy={strategy} caption="Strategy to save" />
+      <h3>Save your plan</h3>
+      <StrategyTable strategy={strategy} caption="Plan to save" />
       <CoachWriteGate>
         <button type="button" disabled={!valid && !write.busy} aria-disabled={write.busy || undefined} onClick={save}>
-          {write.busy ? 'Saving…' : 'Save as a coach strategy'}
+          {write.busy ? 'Saving…' : 'Save this plan'}
         </button>
       </CoachWriteGate>
-      {!valid && <p className="small muted">Fix the strategy above before saving it.</p>}
+      {!valid && <p className="small muted">Fix the plan above before saving it.</p>}
       <div role="status" className="live-status">
-      {write.error != null && <WriteError error={write.error} what="Saving the strategy" />}
+      {write.error != null && <WriteError error={write.error} what="Saving the plan" />}
       {write.result && (
-        <p className="notice notice-ok">Stored by {write.result.author} (<code title={write.result.strategy_sha256}>
-          {write.result.strategy_sha256.slice(0, 12)}…</code>) at <When value={write.result.created_at} />.</p>
+        <p className="notice notice-ok">Saved by {write.result.author}, <When value={write.result.created_at} />.</p>
       )}
       {(write.busy || write.result || write.error != null) && edited && (
-        <p className="notice notice-info">This outcome is for the strategy as it was when you pressed Save; your edits
+        <p className="notice notice-info">This is about the plan as it was when you pressed Save. Your changes
           since then are not saved.</p>
       )}
       </div>
@@ -128,41 +127,41 @@ export function RecordObservation({ eventKey, teams }: { eventKey: string; teams
   }
   return (
     <form className="coach-write" onSubmit={submit} aria-labelledby="observation-heading">
-      <h3 id="observation-heading">Record a coach observation</h3>
-      <p className="small muted">An observation counts for a match only once it was both observed and stored before
-        that match's moment, so a back-dated entry never changes an earlier evaluation.</p>
+      <h3 id="observation-heading">Report a robot problem</h3>
+      <p className="small muted">StratAI takes this into account for matches after the time you saw it and saved it.
+        It never changes earlier matches.</p>
       <div className="form-row">
         <label>Team
           <select value={team} onChange={(e) => setTeam(Number(e.target.value))}>
             {teams.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </label>
-        <label>Observation
+        <label>Problem
           <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-            <option value="robot_unavailable">Robot unavailable</option>
-            <option value="component_unavailable">Mechanism unavailable for one phase</option>
+            <option value="robot_unavailable">The robot cannot play</option>
+            <option value="component_unavailable">It cannot score in one part of the match</option>
           </select>
         </label>
         {kind === 'component_unavailable' && (
-          <label>Phase
+          <label>Part of the match
             <select value={component} onChange={(e) => setComponent(e.target.value as typeof component)}>
               <option value="auto">auto</option><option value="teleop">teleop</option><option value="endgame">endgame</option>
             </select>
           </label>
         )}
-        <label>Observed at
+        <label>When you saw it
           <input type="datetime-local" value={observedAt} onChange={(e) => setObservedAt(e.target.value)} required />
         </label>
       </div>
       <CoachWriteGate>
-        <button type="submit" disabled={!observedIso} aria-disabled={write.busy || undefined}>{write.busy ? 'Recording…' : 'Record observation'}</button>
+        <button type="submit" disabled={!observedIso} aria-disabled={write.busy || undefined}>{write.busy ? 'Saving…' : 'Save the problem'}</button>
       </CoachWriteGate>
       <div role="status" className="live-status">
-      {write.error != null && <WriteError error={write.error} what="Recording the observation" />}
+      {write.error != null && <WriteError error={write.error} what="Saving the problem" />}
       {write.result && (
-        <p className="notice notice-ok">Recorded: team {write.result.observation.team_number},{' '}
-          {write.result.observation.kind.replaceAll('_', ' ')}{write.result.observation.component ? ` (${write.result.observation.component})` : ''},
-          observed <When value={write.result.observation.observed_at} /> by {write.result.observation.observer}.</p>
+        <p className="notice notice-ok">Saved: team {write.result.observation.team_number},{' '}
+          {write.result.observation.component ? `cannot score in ${write.result.observation.component}` : 'cannot play'},
+          seen <When value={write.result.observation.observed_at} /> by {write.result.observation.observer}.</p>
       )}
       </div>
     </form>

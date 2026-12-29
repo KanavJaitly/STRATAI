@@ -316,7 +316,7 @@ describe('what a base member sees', () => {
     expect(await screen.findByRole('heading', { name: 'Events' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Events'])
-    expect(screen.queryByLabelText('Write token')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Access key')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Account' })).toBeInTheDocument()
   })
 
@@ -347,8 +347,8 @@ describe('administrators', () => {
     renderApp('/team')
     expect(await screen.findByRole('heading', { name: 'Team' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    for (const name of ['Events', 'Team', 'Drive team', 'Scouting', 'System status', 'Import scouting CSV',
-      'Game manual', 'Season ruleset', 'Game spec']) {
+    for (const name of ['Events', 'Team', 'Drive team', 'Scouting', 'System status', 'Import scouting file',
+      'Game manual', 'Season rules', 'Game details']) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
     expect(screen.queryByRole('tab', { name: 'Permissions' })).not.toBeInTheDocument()
@@ -382,7 +382,7 @@ describe('the write-token bar after sign-in', () => {
       await user.type(screen.getByLabelText('Password'), 'member passphrase')
       await user.click(screen.getByRole('button', { name: 'Log in' }))
       expect(await screen.findByRole('heading', { name: 'Events' })).toBeInTheDocument()
-      await waitFor(() => expect(screen.getByTestId('access')).toHaveTextContent('writes disabled on server'))
+      await waitFor(() => expect(screen.getByTestId('access')).toHaveTextContent('Saving is turned off'))
     })
 })
 
@@ -400,7 +400,7 @@ describe('the write-access check (audit 2026-11-26, workstream 9)', () => {
     const api = mockApi({ 'GET /auth/session': ADMIN_SESSION, ...LANDING,
       'GET /human-inputs/write-access': { writes_enabled: false, token_accepted: false } })
     renderApp('/?season=2099')
-    await waitFor(() => expect(screen.getByTestId('access')).toHaveTextContent('writes disabled on server'))
+    await waitFor(() => expect(screen.getByTestId('access')).toHaveTextContent('Saving is turned off'))
     expect(api.calls.filter((c) => c.path === '/human-inputs/write-access').length).toBeGreaterThan(0)
   })
 })

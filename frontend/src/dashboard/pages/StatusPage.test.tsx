@@ -6,12 +6,11 @@ import { apiError, mockApi } from '../../test/mockApi'
 import { StatusPage } from './StatusPage'
 
 describe('StatusPage (P8-M1 g)', () => {
-  it('reports liveness and readiness exactly as the probes do', async () => {
+  it('says the server and the database are working only as their own probes report it', async () => {
     mockApi({ 'GET /health': { status: 'ok', env: 'development' }, 'GET /ready': { status: 'ready', checks: { database: 'ok' } } })
     const { container } = renderAt('/status', '/status', <StatusPage />)
-    expect(await screen.findByText('ready')).toBeInTheDocument()
-    expect(screen.getByText('database')).toBeInTheDocument()
-    expect(screen.getByText(/environment development/)).toBeInTheDocument()
+    expect(await screen.findAllByText('Working')).toHaveLength(2) // the server and the database
+    expect(screen.getByRole('heading', { name: 'Database' })).toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
   })
 

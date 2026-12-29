@@ -41,12 +41,12 @@ describe('writes authorized by the signed-in account', () => {
     mockApi({ 'GET /auth/session': ADMIN_SESSION, ...SESSION_ACCESS(), ...MANUALS_PAGE })
     render(<SessionProvider><AuthProvider><MemoryRouter initialEntries={['/manuals']}><Shell /></MemoryRouter>
     </AuthProvider></SessionProvider>)
-    expect(await screen.findByText('writes authorized as Ada Admin')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Write token')).not.toBeInTheDocument()
+    expect(await screen.findByText('You can make changes')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Access key')).not.toBeInTheDocument()
     const name = screen.getByLabelText('Your name')
     expect(name).toHaveValue('Ada Admin')
     expect(name).toHaveAttribute('readonly')
-    expect(await screen.findByText(/Sign in as an administrator: your account authorizes the upload/))
+    expect(await screen.findByText(/Sign in as an administrator. StratAI records who uploaded the file/))
       .toBeInTheDocument()
   })
 
@@ -54,7 +54,7 @@ describe('writes authorized by the signed-in account', () => {
     mockApi({ ...SESSION_ACCESS({ token_accepted: false, actor: null }), ...MANUALS_PAGE })
     renderManuals()
     expect(await screen.findByText(/Sign in as an administrator to make changes/)).toBeInTheDocument()
-    expect(screen.queryByText(/Enter a valid write token/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Enter a valid access key/)).not.toBeInTheDocument()
   })
 })
 
@@ -63,14 +63,14 @@ describe('durable storage', () => {
     mockApi({ ...SESSION_ACCESS({ storage: { persistence: 'database', durable: false, problem: 'x' } }),
       ...MANUALS_PAGE })
     renderManuals()
-    expect(await screen.findByText(/Durable storage for manual files is not available/)).toHaveAttribute('role', 'alert')
+    expect(await screen.findByText(/This server cannot keep manual files safely/)).toHaveAttribute('role', 'alert')
   })
 
   it('says nothing when the files are stored durably', async () => {
     mockApi({ ...SESSION_ACCESS(), ...MANUALS_PAGE })
     renderManuals()
     await screen.findByText(/No manual has been uploaded/)
-    expect(screen.queryByText(/Durable storage for manual files is not available/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/This server cannot keep manual files safely/)).not.toBeInTheDocument()
   })
 })
 

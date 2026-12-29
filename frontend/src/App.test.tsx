@@ -30,7 +30,7 @@ describe('app shell', () => {
   it('redirects the old game spec path', () => {
     mockApi({})
     renderShell('/game')
-    expect(screen.getByRole('heading', { name: /Game spec/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Game details/i })).toBeInTheDocument()
   })
 
   it.each([['/game', '/inputs/game'], ['/inputs', '/manuals'], ['/profiles', '/manuals'], ['/inputs/profiles', '/manuals'],

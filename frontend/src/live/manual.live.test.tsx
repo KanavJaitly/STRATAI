@@ -42,7 +42,7 @@ describe.skipIf(!LIVE)('live: the game manual through the real UI', () => {
     await userEvent.type(screen.getByLabelText('Game name'), 'SYNTHETICA')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Upload and process' })).toBeEnabled(), { timeout: LONG })
     await userEvent.click(screen.getByRole('button', { name: 'Upload and process' }))
-    expect(await screen.findByText(/Machine-extracted and unverified/, {}, { timeout: LONG })).toBeInTheDocument()
+    expect(await screen.findByText(/A computer read these from the PDF/, {}, { timeout: LONG })).toBeInTheDocument()
     expect(screen.getAllByText(/auto_seconds/).length).toBeGreaterThan(0)
     record({ season: 2099, manual_workflow: 'uploaded, processed, extraction shown' })
   }, 3 * LONG)

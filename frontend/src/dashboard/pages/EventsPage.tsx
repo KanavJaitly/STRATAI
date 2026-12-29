@@ -62,7 +62,7 @@ export function EventsPage() {
   const ours = new Set(teamEvents.team_events.map((e) => e.event_key))
   return (
     <>
-      <PageHeader title="Events" subtitle="Pick an event for its rankings, matches and forecasts" />
+      <PageHeader title="Events" subtitle="Pick an event to see its rankings, matches and predictions" />
       {teamEvents.team_events.length > 0 && (
         <section className="card" aria-labelledby="our-events-heading">
           <h2 id="our-events-heading">Our events</h2>
@@ -92,13 +92,13 @@ export function EventsPage() {
             <>
               <div className="toolbar">
                 <label className="inline">Search
-                  <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="name, key or place" />
+                  <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="name, code or place" />
                 </label>
                 <label className="inline">Sort by
                   <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
                     <option value="start_date">Start date</option>
                     <option value="name">Name</option>
-                    <option value="event_key">Event key</option>
+                    <option value="event_key">Event code</option>
                   </select>
                 </label>
                 <ValidationBadge validation={data.validation} compact />
@@ -111,7 +111,7 @@ export function EventsPage() {
                     <div className="table-scroll stack-on-phone">
                       <table className="grid">
                         <caption className="visually-hidden">Events in {season}, {shown.length} shown</caption>
-                        <thead><tr><th scope="col">Event</th><th scope="col">Key</th><th scope="col">Dates</th><th scope="col">Location</th></tr></thead>
+                        <thead><tr><th scope="col">Event</th><th scope="col">Code</th><th scope="col">Dates</th><th scope="col">Location</th></tr></thead>
                         <tbody>
                           {shown.map((e) => (
                             <tr key={e.event_key} className={ours.has(e.event_key) ? 'row-ours' : undefined}>

@@ -20,17 +20,16 @@ function ModeLine({ data }: { data: BriefingResponse }) {
   if (data.mode === 'llm') {
     return (
       <p className="small briefing-mode">
-        <span className="badge badge-warn">arranged by a language model</span>{' '}
-        {data.model ?? 'model unknown'} chose the grouping, the order and the topic labels; every fact is in its fixed
-        wording.
+        <span className="badge badge-warn">arranged by an AI chatbot</span>{' '}
+        {data.model ?? 'An unnamed model'} chose the order and the headings. It did not write or change any fact.
       </p>
     )
   }
   return (
     <p className="small briefing-mode">
-      <span className="badge badge-old">fixed layout</span>{' '}
-      {modelWasCalled(data.fallback_reason) ? 'A language model was called, but its arrangement was not used: '
-        : 'No language model was used: '}
+      <span className="badge badge-old">no chatbot used</span>{' '}
+      {modelWasCalled(data.fallback_reason) ? 'A chatbot was asked, but its version was not used: '
+        : 'StratAI wrote this out itself: '}
       {fallbackText(data.fallback_reason)}{' '}
       {data.fallback_reason && <code className="reason-code">({data.fallback_reason})</code>}
     </p>
@@ -42,8 +41,8 @@ function Briefing({ data, reportAsOf }: { data: BriefingResponse; reportAsOf: st
     <div className="briefing">
       <ModeLine data={data} />
       {data.as_of !== reportAsOf && (
-        <p className="notice notice-info small">This briefing was taken at <When value={data.as_of} />, the report
-          above at <When value={reportAsOf} />. Reload the page to see both at the same moment.</p>
+        <p className="notice notice-info small">This uses results up to <When value={data.as_of} />, but the report
+          above uses results up to <When value={reportAsOf} />. Reload the page to make them match.</p>
       )}
       {data.sections.map((section) => (
         <div key={section.heading} className="briefing-section">
@@ -62,15 +61,13 @@ export function BriefingPanel({ matchKey, asOf, reportAsOf }: { matchKey: string
   const briefing = useResource((s) => dashboardApi.briefing(matchKey, asOf, s), `briefing:${matchKey}:${asOf}`, open)
   return (
     <section className={`card${briefing.data ? '' : ' no-print'}`} aria-labelledby="briefing-heading">
-      <h2 id="briefing-heading">Readable briefing</h2>
-      <p className="small muted">This report as plain sentences, built from its facts. Every value, caveat and absence
-        is stated in fixed wording; a language model, when one is used, only chooses the grouping, the order and a topic
-        label from a fixed list.</p>
+      <h2 id="briefing-heading">In plain sentences</h2>
+      <p className="small muted">The same report as sentences instead of tables. The numbers are exactly the same.</p>
       {open
-        ? <ResourceView resource={briefing} what="briefing" loadingText="Building the briefing (a few seconds)…">
+        ? <ResourceView resource={briefing} what="Plain sentences" loadingText="Writing it out (a few seconds)…">
           {(data) => <Briefing data={data} reportAsOf={reportAsOf} />}
         </ResourceView>
-        : <button type="button" className="secondary" onClick={() => setOpen(true)}>Show the readable briefing</button>}
+        : <button type="button" className="secondary" onClick={() => setOpen(true)}>Show it in plain sentences</button>}
     </section>
   )
 }

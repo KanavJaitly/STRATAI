@@ -14,8 +14,8 @@ import type { Manual } from '../api/types'
 import { ErrorNotice, LoadState, StateBadge, WriteGate, useAction, useLoad } from '../components/common'
 import { DataTable } from '../components/seasonUi'
 
-const UNVERIFIED_NOTE = 'Machine-extracted from the manual’s text and unverified. Check every value on the cited page; ' +
-  'only a game spec approved by a named reviewer is authoritative.'
+const UNVERIFIED_NOTE = 'A computer read these from the manual, so some may be wrong. Check every value on its page. ' +
+  'StratAI only uses game details that a person has approved.'
 
 export function PageLink({ manualId, page }: { manualId: number; page: number | null | undefined }) {
   if (!page) return <span className="muted">—</span>
@@ -63,7 +63,7 @@ export function StructurePanel({ manual }: { manual: Manual }) {
   if (summary.loading || summary.error || !summary.data) return <LoadState loading={summary.loading} error={summary.error} />
   const data = summary.data
   const tabs = [['rules', `Rules (${data.rules})`], ['tables', `Scoring tables (${data.scoring_tables.length})`],
-    ['checks', `Conflicts and checks (${data.conflicts + data.checks.length})`], ['worksheet', 'Game spec worksheet']] as const
+    ['checks', `Things to check (${data.conflicts + data.checks.length})`], ['worksheet', 'Game details to fill in']] as const
   return (
     <div>
       <p className="notice notice-warn small">{UNVERIFIED_NOTE}</p>
@@ -72,7 +72,7 @@ export function StructurePanel({ manual }: { manual: Manual }) {
         Document: {data.document.document_type.replace('_', ' ')} · version{' '}
         <strong>{data.document.version ?? 'not stated as one version'}</strong>
         {data.document.version_note && <span className="muted"> ({data.document.version_note})</span>}
-        {' '}· rule families {Object.entries(data.rule_families).map(([f, n]) => `${f} ${n}`).join(', ') || 'none'}
+        {' '}· kinds of rules: {Object.entries(data.rule_families).map(([f, n]) => `${f} ${n}`).join(', ') || 'none'}
       </p>
       <div className="tabs" role="tablist">
         {tabs.map(([key, label]) => (

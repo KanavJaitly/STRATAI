@@ -138,7 +138,7 @@ function NextMatch({ match, ours, eventKey, news }: { match: ScheduledMatchOut; 
       {chance.error != null ? <PartUnavailable what="the chance to win" error={chance.error} retry={chance.reload} />
         : chance.data && <CalibratedProbabilityView value={chance.data.win_probability} />}
       {plan.error != null && <PartUnavailable what="the plan" error={plan.error} retry={plan.reload} />}
-      {plan.data?.recommended && <p className="small">Jobs are the AI recommendation · odds <OddsView odds={plan.data.recommended.odds} /></p>}
+      {plan.data?.recommended && <p className="small">Jobs come from the AI recommendation. Odds of winning: <OddsView odds={plan.data.recommended.odds} /></p>}
       {plan.data && !plan.data.recommended && plan.data.unavailable_reasons.length > 0
         && <p className="small muted">No plan for this match: {strategyUnavailable(plan.data.unavailable_reasons).join(' ')}</p>}
     </section>

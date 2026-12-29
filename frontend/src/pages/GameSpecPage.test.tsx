@@ -55,8 +55,8 @@ describe('Game manual and spec workflow', () => {
   it('shows the workflow state and that an upload validates nothing', async () => {
     mockApi(base())
     renderPage(<GameSpecPage />)
-    expect(await screen.findByText(/Uploading the manual validates nothing/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Workflow state')).toHaveTextContent('Source uploaded')
+    expect(await screen.findByText(/Uploading the manual is not enough/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Workflow state')).toHaveTextContent('Manual uploaded')
   })
 
   it('sends a person who needs to upload a manual to the one page that does it', async () => {
@@ -89,7 +89,7 @@ describe('Game manual and spec workflow', () => {
     const detail = screen.getByTestId('spec-detail')
     expect(within(detail).getByText(/Still incomplete/)).toBeInTheDocument()
     expect(within(detail).getByText('match_length')).toBeInTheDocument()
-    expect(within(detail).getByRole('button', { name: 'Submit for human review' })).toBeDisabled()
+    expect(within(detail).getByRole('button', { name: 'Send for review' })).toBeDisabled()
   })
 
   it('needs a note to return a spec, and records the named reviewer on approval', async () => {
@@ -113,7 +113,7 @@ describe('Game manual and spec workflow', () => {
       'POST /human-inputs/specs/7/submit': apiError(409, 'invalid_state', 'spec 7 is approved, not draft') })
     renderPage(<GameSpecPage />)
     await userEvent.click(await screen.findByRole('button', { name: 'view' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Submit for human review' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send for review' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('invalid_state')
   })
 
@@ -125,11 +125,11 @@ describe('Game manual and spec workflow', () => {
       'GET /human-inputs/specs/7/verification': { spec_id: 7, version: 1, status: 'draft', state: 'machine_verified',
         manual_id: 3, report: report('machine_verified') } })
     renderPage(<GameSpecPage />)
-    expect(await screen.findByText('machine-verified (not approved)')).toBeInTheDocument()
+    expect(await screen.findByText('checked by computer (not approved)')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'view' }))
-    const panel = await screen.findByLabelText('Automated verification')
-    expect(within(panel).getByText(/Machine-verified is not approved/)).toBeInTheDocument()
-    expect(await within(panel).findByText(/Verified 4/)).toBeInTheDocument()
+    const panel = await screen.findByLabelText('Automatic check')
+    expect(within(panel).getByText(/That does not approve them/)).toBeInTheDocument()
+    expect(await within(panel).findByText(/Match the manual: 4/)).toBeInTheDocument()
   })
 
   it('runs verification as the named actor, shows the discrepancy with its page, and reloads on a corrected draft', async () => {
@@ -145,10 +145,10 @@ describe('Game manual and spec workflow', () => {
       } })
     renderPage(<GameSpecPage />)
     await userEvent.click(await screen.findByRole('button', { name: 'view' }))
-    const panel = await screen.findByLabelText('Automated verification')
-    await userEvent.click(within(panel).getByLabelText(/save unambiguous corrections/))
-    await userEvent.click(within(panel).getByRole('button', { name: 'Verify against the manual' }))
-    expect(await within(panel).findByText('Verification recorded.')).toBeInTheDocument()
+    const panel = await screen.findByLabelText('Automatic check')
+    await userEvent.click(within(panel).getByLabelText(/save clear corrections/))
+    await userEvent.click(within(panel).getByRole('button', { name: 'Check against the manual' }))
+    expect(await within(panel).findByText('Check saved.')).toBeInTheDocument()
     expect(mock.writes()[0].body).toEqual({ requested_by: 'Test Person', apply_corrections: true })
     // the versions table's Verification column is reloaded after every run, not only when a draft was created
     await waitFor(() => expect(mock.calls.filter((c) => c.path === '/human-inputs/seasons/2099/spec-verification')
@@ -163,15 +163,15 @@ describe('Game manual and spec workflow', () => {
     mockApi(base([version({})], 'structured_spec_incomplete'))
     renderPage(<GameSpecPage />)
     await userEvent.click(await screen.findByRole('button', { name: 'view' }))
-    const panel = await screen.findByLabelText('Automated verification')
-    expect(within(panel).getByText(/not linked to a manual, so it cannot be verified/)).toBeInTheDocument()
-    expect(within(panel).queryByRole('button', { name: 'Verify against the manual' })).not.toBeInTheDocument()
+    const panel = await screen.findByLabelText('Automatic check')
+    expect(within(panel).getByText(/not linked to a manual, so it cannot be checked/)).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Check against the manual' })).not.toBeInTheDocument()
   })
 
   it('offers no write controls when the server has writes disabled', async () => {
     mockApi(base([], 'no_structured_spec', WRITE_OFF))
     renderPage(<GameSpecPage />)
-    expect((await screen.findAllByText(/Writes are disabled on this server/)).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText(/Saving is turned off on this server/)).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: 'New blank version' })).not.toBeInTheDocument()
   })
 })

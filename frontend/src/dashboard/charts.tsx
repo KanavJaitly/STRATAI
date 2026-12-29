@@ -1,4 +1,4 @@
-import { formatNumber } from './labels'
+import { formatNumber, reasonText } from './labels'
 // Small inline-SVG charts (P8-Q3: no chart library). Every chart:
 // - plots only served values; missing points are listed as missing, never drawn as zero;
 // - has a labelled value axis with units and a zero baseline (bars never start above zero);
@@ -87,15 +87,15 @@ export function BarChart({ title, points, unit, height = 220, digits = 1 }: { ti
         </div>
       )}
       <details className="chart-data">
-        <summary>Data table</summary>
+        <summary>Show the numbers</summary>
         <div className="table-scroll">
         <table className="grid compact">
-          <thead><tr><th scope="col">Point</th><th scope="col">Value ({unit})</th></tr></thead>
+          <thead><tr><th scope="col">Match or event</th><th scope="col">Value ({unit})</th></tr></thead>
           <tbody>
             {points.map((p, i) => (
               <tr key={p.label + i}>
                 <th scope="row">{p.label}</th>
-                <td>{p.value === null ? <span className="muted">missing{p.note ? ` (${p.note})` : ''}</span>
+                <td>{p.value === null ? <span className="muted">none{p.note ? ` (${reasonText(p.note)})` : ''}</span>
                   : formatNumber(p.value, digits)}</td>
               </tr>
             ))}

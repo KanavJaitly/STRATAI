@@ -43,8 +43,8 @@ describe('EventPage tabs and browser history (D1.6)', () => {
   it('opens the tab named in a shared link, and the moment still pushes a history entry', async () => {
     const { router, at } = renderWithHistory([`/events/${EVENT}?tab=teams`])
     expect(await screen.findByRole('tab', { name: 'Teams' })).toHaveAttribute('aria-selected', 'true')
-    fireEvent.change(screen.getByLabelText('Moment (as of)'), { target: { value: '2099-03-01T09:30:00' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    fireEvent.change(screen.getByLabelText('Look back to'), { target: { value: '2099-03-01T09:30:00' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
     const iso = localInputToIso('2099-03-01T09:30:00')!
     expect(new URLSearchParams(router.state.location.search).get('as_of')).toBe(iso)
     expect(new URLSearchParams(router.state.location.search).get('tab')).toBe('teams') // the tab is kept

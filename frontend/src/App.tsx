@@ -53,13 +53,13 @@ function SessionBar() {
   useWriteAccess() // keep it current while the bar is shown (a token typed here is checked again)
   const inInputs = pathname.startsWith('/inputs')
   const inSeasonArea = SEASON_AREA.test(pathname)
-  let accessText = 'API unreachable'
+  let accessText = 'Cannot reach the server'
   if (access) {
-    if (!access.writes_enabled) accessText = 'writes disabled on server'
-    else if (accountWrites) accessText = access.token_accepted ? `writes authorized as ${access.actor ?? 'you'}`
-      : access.auth_mode === 'session_and_token' ? 'read-only (sign in as an administrator and enter the token)'
-        : 'read-only (sign in as an administrator)'
-    else accessText = access.token_accepted ? 'write token accepted' : 'read-only (no valid token)'
+    if (!access.writes_enabled) accessText = 'Saving is turned off'
+    else if (accountWrites) accessText = access.token_accepted ? 'You can make changes'
+      : access.auth_mode === 'session_and_token' ? 'View only (sign in as an administrator and enter the access key)'
+        : 'View only (sign in as an administrator)'
+    else accessText = access.token_accepted ? 'You can make changes' : 'View only (no valid access key)'
   }
   // On a phone the fields fold behind a toggle (CSS shows the toggle only on narrow screens); the access state stays
   // visible either way.
@@ -84,7 +84,7 @@ function SessionBar() {
         </label>
       )}
       <button type="button" className="session-toggle link" aria-expanded={expanded} aria-controls="session-fields"
-        onClick={() => setExpanded(!expanded)}>Session</button>
+        onClick={() => setExpanded(!expanded)}>Your access</button>
       <div className="session-fields" id="session-fields">
       <label>
         Your name
@@ -94,9 +94,9 @@ function SessionBar() {
       </label>
       {(!accountWrites || access?.auth_mode === 'session_and_token') && (
         <label>
-          Write token
+          Access key
           <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off"
-            aria-label="Write token" />
+            aria-label="Access key" />
         </label>
       )}
       </div>
@@ -241,13 +241,13 @@ export function Shell() {
           {(isAdmin || can('platform_inputs')) && (
             <AdminMenu pathname={pathname}>
               {isAdmin && <NavLink to="/status">System status</NavLink>}
-              {can('scouting_import') && <NavLink to="/scouting/import">Import scouting CSV</NavLink>}
+              {can('scouting_import') && <NavLink to="/scouting/import">Import scouting file</NavLink>}
               {can('platform_inputs') && (
                 <>
                   <span className="nav-sep" aria-hidden="true" />
                   <NavLink to="/manuals">Game manual</NavLink>
-                  <NavLink to="/rulesets">Season ruleset</NavLink>
-                  <NavLink to="/inputs/game">Game spec</NavLink>
+                  <NavLink to="/rulesets">Season rules</NavLink>
+                  <NavLink to="/inputs/game">Game details</NavLink>
                 </>
               )}
             </AdminMenu>

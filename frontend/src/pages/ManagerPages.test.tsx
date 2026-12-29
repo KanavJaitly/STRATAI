@@ -78,10 +78,10 @@ describe('ManualsPage', () => {
     await userEvent.type(screen.getByLabelText('Game name'), 'SYNTHETICA')
     expect(api.writes()).toHaveLength(0)
     status = 'succeeded'
-    await waitFor(() => expect(screen.getByText(/Processing — manual #7/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Manual 7: reading the file/)).toBeInTheDocument())
     await waitFor(() => expect(screen.getByText(/the title pages name 2099/)).toBeInTheDocument(), { timeout: 4000 })
     expect(screen.getByText(/no page mentions endgame/)).toBeInTheDocument()
-    expect(await screen.findByText(/Machine-extracted and unverified/)).toBeInTheDocument()
+    expect(await screen.findByText(/A computer read these from the PDF/)).toBeInTheDocument()
     expect(screen.getByText('The AUTO period lasts 15 seconds.')).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'p. 3' })[0])
     expect(await screen.findByTestId('page-text')).toHaveTextContent('The AUTO period lasts 15 seconds.')
@@ -149,7 +149,8 @@ describe('ManualsPage', () => {
     renderPage(<ManualsPage />)
     expect(await screen.findByRole('button', { name: 'Retry processing' })).toBeInTheDocument()
     await userEvent.click(screen.getByText(/Processing attempts/))
-    expect(screen.getByText(/wrong_season: the title pages name \[2098\]/)).toBeInTheDocument()
+    expect(screen.getAllByText(/wrong_season: the title pages name \[2098\]/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('alert')).toHaveTextContent('It looks like the manual of another season, not 2099.')
   })
 
   it('shows why processing failed without expanding the attempt history (D3, checklist 5.5)', async () => {
@@ -162,7 +163,7 @@ describe('ManualsPage', () => {
     setWriteToken('t')
     renderPage(<ManualsPage />)
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Attempt #2 failed: unreadable_text: only 0 of 3 pages have extractable text')
+    expect(alert).toHaveTextContent('Attempt 2, unreadable_text: only 0 of 3 pages have extractable text')
     expect(alert).not.toHaveTextContent('hash_mismatch')
   })
 
@@ -176,7 +177,7 @@ describe('ManualsPage', () => {
     renderPage(<ManualsPage />)
     const button = await screen.findByRole('button', { name: 'Confirm this is the 2099 manual' })
     expect(button).toBeDisabled() // a note is required
-    await userEvent.type(screen.getByLabelText('Resolution note'), 'Checked the cover and footer')
+    await userEvent.type(screen.getByLabelText('What you checked'), 'Checked the cover and footer')
     await userEvent.click(button)
     await waitFor(() => expect(api.writes()[0].body).toEqual({ season: 2099, resolved_by: 'Test Person',
       note: 'Checked the cover and footer' }))
@@ -187,7 +188,7 @@ describe('ManualsPage', () => {
       'GET /human-inputs/game-manuals/7/processing': state('failed'),
       'GET /human-inputs/seasons/2099/readiness': READINESS(2099) })
     renderPage(<ManualsPage />)
-    expect((await screen.findAllByText(/Writes are disabled on this server/)).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText(/Saving is turned off on this server/)).length).toBeGreaterThan(0)
     expect(screen.queryByLabelText('Manual PDF')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Retry processing' })).toBeNull()
   })
@@ -226,7 +227,7 @@ describe('RulesetsPage', () => {
     await userEvent.click(approve)
     await waitFor(() => expect(api.writes()).toHaveLength(1))
     expect(api.writes()[0].body).toMatchObject({ reviewer: 'Test Person', approve: true, verified_sha256: 'f'.repeat(64) })
-    expect(await screen.findByText(/commit it \(R15\)/)).toBeInTheDocument()
+    expect(await screen.findByText(/add that file to the code repository \(R15\)/)).toBeInTheDocument()
   })
 
   it('never offers approval for a version with UNVERIFIED markers', async () => {
@@ -247,7 +248,7 @@ describe('RulesetsPage', () => {
       'POST /human-inputs/rulesets': { status: 201, body: { ...RULESET, status: 'draft' } } })
     setWriteToken('t')
     renderPage(<RulesetsPage />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Start from a worksheet' }))
+    await userEvent.click(await screen.findByRole('button', { name: "Start from last season's rules" }))
     await userEvent.click(await screen.findByRole('button', { name: 'Edit as a new draft' }))
     expect(await screen.findByText(/still carry an/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }))

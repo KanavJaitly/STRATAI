@@ -10,6 +10,7 @@ import { StrategyWorkbench } from '../strategy'
 import { WinProbabilityView } from './MatchPage'
 import { useAsOf } from '../asOfParams'
 import { seasonOf } from '../routing'
+import { useEventName } from '../../workspace/events'
 
 function parseTeams(value: string | null): number[] {
   return (value ?? '').split(',').map((v) => Number(v.trim())).filter((n) => Number.isInteger(n) && n > 0)
@@ -33,6 +34,7 @@ export function StrategyLabPage() {
     `hyp:${key}:${side}`, ready)
   const winProbability = useResource((s) => dashboardApi.allianceWinProbability(pairing, asOf, s), `hypwin:${key}`, ready)
   const season = seasonOf(eventKey)
+  const eventName = useEventName(eventKey)
 
   const [draft, setDraft] = useState({ red: red.map(String), blue: blue.map(String), context })
   const choose = (event: FormEvent) => {
@@ -62,30 +64,30 @@ export function StrategyLabPage() {
 
   return (
     <>
-      <PageHeader title="Strategy lab" subtitle="A hypothetical pairing, evaluated by the same engine and model as a scheduled match."
+      <PageHeader title="Strategy lab" subtitle="Make up a match with any six teams and see the plan and the chance to win."
         crumbs={[{ to: season ? `/?season=${season}` : '/', label: season ? `${season} events` : 'Events' },
-          { to: `/events/${encodeURIComponent(eventKey)}`, label: eventKey }]} />
+          { to: `/events/${encodeURIComponent(eventKey)}`, label: eventName }]} />
       <section className="card" aria-labelledby="pairing-heading">
-        <h2 id="pairing-heading">Pairing</h2>
-        <ResourceView resource={roster} what="event roster">
+        <h2 id="pairing-heading">Pick the teams</h2>
+        <ResourceView resource={roster} what="Team list">
           {() => (
             <form onSubmit={choose}>
               <div className="form-row">{picker('red')}</div>
               <div className="form-row">{picker('blue')}</div>
               <div className="form-row">
-                <label className="inline">Match context
+                <label className="inline">Kind of match
                   <select value={draft.context} onChange={(e) => setDraft({ ...draft, context: e.target.value as typeof context })}>
                     <option value="qualification">Qualification</option>
                     <option value="playoff">Playoff</option>
                   </select>
                 </label>
-                <button type="submit" disabled={!draftValid}>Evaluate pairing</button>
+                <button type="submit" disabled={!draftValid}>Show the match</button>
               </div>
-              <p className="small muted">Choose six different teams, three per alliance.</p>
+              <p className="small muted">Pick six different teams, three on each alliance.</p>
             </form>
           )}
         </ResourceView>
-        <AsOfControl defaultNote="Default: now." />
+        <AsOfControl defaultNote="Leave empty to use everything up to now." />
       </section>
       {ready && (
         <>
@@ -103,7 +105,7 @@ export function StrategyLabPage() {
             theirs={side === 'red' ? blue : red}
             ops={{ compare: (body, signal) => dashboardApi.hypotheticalCompare({ ...pairing, ...body }, asOf, signal) }} />
           <section className="card" aria-labelledby="hyp-winprob">
-            <h2 id="hyp-winprob">Win probability for this pairing (statistical model, no strategy)</h2>
+            <h2 id="hyp-winprob">Chance to win</h2>
             <ResourceView resource={winProbability} what="win probability">
               {(data) => <WinProbabilityView data={data} />}
             </ResourceView>

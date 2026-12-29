@@ -26,8 +26,8 @@ function routes() {
 
 async function compareNow() {
   await screen.findByRole('heading', { name: 'AI recommendation' })
-  await userEvent.click(screen.getByRole('button', { name: 'Evaluate side by side' }))
-  expect(await screen.findByText('Same model, same inputs')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Compare the two plans' }))
+  expect(await screen.findByText('Both plans, judged the same way')).toBeInTheDocument()
 }
 
 describe('StrategyLabPage (P8-M4 b)', () => {
@@ -46,12 +46,12 @@ describe('StrategyLabPage (P8-M4 b)', () => {
     const api = routes()
     renderAt(PATTERN, URL, <StrategyLabPage />)
     await compareNow()
-    fireEvent.change(screen.getByLabelText('Moment (as of)'), { target: { value: '2099-03-01T09:30:00' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    fireEvent.change(screen.getByLabelText('Look back to'), { target: { value: '2099-03-01T09:30:00' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
     const iso = localInputToIso('2099-03-01T09:30:00')!
     expect(currentUrl()).toContain(`as_of=${encodeURIComponent(iso)}`)
     await screen.findByRole('heading', { name: 'AI recommendation' })
-    expect(screen.queryByText('Same model, same inputs')).toBeNull() // the old moment's comparison is gone
+    expect(screen.queryByText('Both plans, judged the same way')).toBeNull() // the old moment's comparison is gone
     expect(api.calls.filter((c) => c.path === '/strategy/hypothetical/recommend').map((c) => c.query.get('as_of')))
       .toContain(iso)
   })
@@ -60,11 +60,11 @@ describe('StrategyLabPage (P8-M4 b)', () => {
     const api = routes()
     renderAt(PATTERN, URL, <StrategyLabPage />)
     await compareNow()
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Match context' }), 'playoff')
-    await userEvent.click(screen.getByRole('button', { name: 'Evaluate pairing' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kind of match' }), 'playoff')
+    await userEvent.click(screen.getByRole('button', { name: 'Show the match' }))
     expect(currentUrl()).toContain('context=playoff')
     await screen.findByRole('heading', { name: 'AI recommendation' })
-    expect(screen.queryByText('Same model, same inputs')).toBeNull()
+    expect(screen.queryByText('Both plans, judged the same way')).toBeNull()
     expect(api.calls.filter((c) => c.path === '/strategy/hypothetical/recommend')
       .map((c) => (c.body as { match_context: string }).match_context)).toContain('playoff')
   })

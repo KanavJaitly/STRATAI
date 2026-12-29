@@ -2,7 +2,7 @@
 // engine path (P6-DM2). The odds shown are the engine's display strings, with its status and reasons:
 // - nothing here computes or compares probabilities; the compare label is the engine's own;
 // - both strategies are rendered by the same component, so neither is presented more favourably;
-// - `selection_note` (the recommendation is the maximum of many estimates) is always shown with the recommendation.
+// - that the recommendation is the best of many estimates (`selection_note`) is always said with it, in plain words.
 
 import { useState, type ReactNode } from 'react'
 
@@ -11,7 +11,7 @@ import type { AssessmentOut, CompareResponse, RecommendResponse, RobotPlan, Stra
 import type { Resource } from '../components/useResource'
 import { Absent, ActionStatus, EpaSourceNote, OddsView, RefusalNotice, ResourceView, When } from './display'
 import { useOnDemand } from '../components/useOnDemand'
-import { strategyUnavailable } from './labels'
+import { comparisonText, selectionText, strategyUnavailable } from './labels'
 import { baselineStrategy, COMPONENTS, roleText, strategyProblems } from './strategyModel'
 
 /** One strategy as a table of role assignments and scoring priorities. */
@@ -50,13 +50,16 @@ export function AssessedStrategy({ title, assessment, note }: { title: string; a
 
 export function ContextFacts({ context, model }: { context: StrategyContextOut; model: StrategyModelInfo }) {
   return (
+    <details className="small">
+    <summary>How this was worked out</summary>
     <dl className="facts small">
-      <dt>Moment</dt><dd><When value={context.as_of} /></dd>
-      <dt>Context</dt><dd>{context.match_context}{context.competition_level ? ` (${context.competition_level})` : ''}</dd>
-      <dt>Coach observations applied</dt><dd>{context.coach_observations_applied}
-        {context.coach_observations_invalid_ignored > 0 && <span className="muted"> · {context.coach_observations_invalid_ignored} invalid ignored</span>}</dd>
-      <dt>Model</dt><dd>{model.model_type} {model.model_version_tag} <code title={model.model_sha256}>{model.model_sha256.slice(0, 12)}…</code></dd>
+      <dt>Using data up to</dt><dd><When value={context.as_of} /></dd>
+      <dt>Kind of match</dt><dd>{context.match_context}</dd>
+      <dt>Robot problems counted</dt><dd>{context.coach_observations_applied}
+        {context.coach_observations_invalid_ignored > 0 && <span className="muted"> · {context.coach_observations_invalid_ignored} not valid, so left out</span>}</dd>
+      <dt>Model</dt><dd title={`${model.model_type} ${model.model_sha256}`}>strategy model {model.model_version_tag}</dd>
     </dl>
+    </details>
   )
 }
 
@@ -122,7 +125,7 @@ export function StrategyEditor({ value, onChange, allies, opponents, label }: { 
           </div>
         )
       })}
-      <p className="small muted">Teleop scoring needs the scoring role: a defender or feeder spends teleop on its role.</p>
+      <p className="small muted">A robot that defends or feeds spends teleop doing that, so it cannot also score in teleop.</p>
     </fieldset>
   )
 }
@@ -155,15 +158,15 @@ export function StrategyWorkbench({ side, recommendation, ours, theirs, ops, coa
 
   return (
     <section className="card" aria-labelledby="workbench-heading">
-      <h2 id="workbench-heading">AI and coach strategies, side by side ({side} alliance)</h2>
+      <h2 id="workbench-heading">AI plan and your plan, side by side ({side} alliance)</h2>
       <ResourceView resource={recommendation} what="AI recommendation"
-        loadingText="Searching every strategy for the recommendation (a few seconds)…">
+        loadingText="Trying every plan to find the best one (a few seconds)…">
         {(r) => (
           <>
             <ContextFacts context={r.context} model={r.model} />
             {r.unavailable_reasons.length > 0 && (
               <div className="notice notice-info" role="status">
-                <strong>The engine gives no probability for this match.</strong>
+                <strong>StratAI cannot give strategy odds for this match yet.</strong>
                 <ul>{strategyUnavailable(r.unavailable_reasons).map((reason) => <li key={reason}>{reason}</li>)}</ul>
               </div>
             )}
@@ -174,38 +177,37 @@ export function StrategyWorkbench({ side, recommendation, ours, theirs, ops, coa
         <div className="side ai-side">
           {rec?.recommended
             ? <AssessedStrategy title="AI recommendation" assessment={rec.recommended}
-                note={<p className="small muted selection-note">{rec.selection_note}
-                  {rec.vs_baseline_label && <> · versus the baseline: {rec.vs_baseline_label}</>}
-                  {' '}({rec.candidates_evaluated.toLocaleString()} strategies evaluated)</p>} />
+                note={<p className="small muted selection-note" title={rec.selection_note}>{selectionText(rec.candidates_evaluated)}
+                  {rec.vs_baseline_label && <> Compared with the basic plan: {comparisonText(rec.vs_baseline_label)}.</>}</p>} />
             : rec ? <p className="muted">No recommendation{rec.unavailable_reasons.length ? ' (see above)' : ''}.</p>
-              : recommendation.error != null && <p className="muted unavailable-side">The AI recommendation is unavailable (see above). The coach strategy can still be entered and saved; evaluating it needs the engine.</p>}
-          {rec?.baseline && <AssessedStrategy title="Baseline (every robot scores everything)" assessment={rec.baseline} />}
+              : recommendation.error != null && <p className="muted unavailable-side">The AI recommendation is unavailable (see above). You can still enter and save your own plan, but not compare it.</p>}
+          {rec?.baseline && <AssessedStrategy title="Basic plan (every robot scores in every part)" assessment={rec.baseline} />}
           {rec && rec.alternatives.length > 0 && (
             <details>
-              <summary>Next-best alternatives ({rec.alternatives.length})</summary>
-              {rec.alternatives.map((alt, i) => <AssessedStrategy key={i} title={`Alternative ${i + 1}`} assessment={alt} />)}
+              <summary>Other good plans ({rec.alternatives.length})</summary>
+              {rec.alternatives.map((alt, i) => <AssessedStrategy key={i} title={`Plan ${i + 1}`} assessment={alt} />)}
             </details>
           )}
         </div>
         <div className="side coach-side">
           <StrategyEditor value={coach} onChange={(next) => { setCoach(next); comparison.reset() }} allies={ours} opponents={theirs}
-            label={`Coach strategy for ${side}`} />
+            label={`Your plan for ${side}`} />
           {problems.length > 0 && <ul className="notice notice-warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
           {/* busy: aria-disabled (focus stays on the button) and a guard; invalid input: disabled */}
           <button type="button" disabled={!aiStrategy || problems.length > 0} aria-disabled={comparison.busy || undefined}
             onClick={() => {
               if (!aiStrategy || comparison.busy) return
-              setComparedTitle(rec?.recommended ? 'AI recommendation' : 'Baseline')
+              setComparedTitle(rec?.recommended ? 'AI recommendation' : 'Basic plan')
               comparison.run((signal) => ops.compare({ side, first: aiStrategy, second: coach }, signal))
             }}>
-            {comparison.busy ? 'Evaluating…' : 'Evaluate side by side'}
+            {comparison.busy ? 'Comparing…' : 'Compare the two plans'}
           </button>
-          {!aiStrategy && !recommendation.loading && <p className="small muted">Evaluation needs the engine (see the AI side).</p>}
+          {!aiStrategy && !recommendation.loading && <p className="small muted">The plans cannot be compared right now (see above).</p>}
           {coachActions?.(coach, problems.length === 0)}
         </div>
       </div>
       <ActionStatus busy={comparison.busy} done={comparison.result !== null} failed={comparison.error != null}
-        busyText="Evaluating both strategies…" doneText="Comparison ready." failedText="The comparison was refused or failed." />
+        busyText="Comparing both plans…" doneText="Comparison ready." failedText="The comparison did not work." />
       {comparison.error != null && <RefusalNotice error={comparison.error} what="Comparison" />}
       {comparison.result && <ComparisonResult result={comparison.result} firstTitle={comparedTitle} />}
     </section>
@@ -215,13 +217,13 @@ export function StrategyWorkbench({ side, recommendation, ours, theirs, ops, coa
 function ComparisonResult({ result, firstTitle }: { result: CompareResponse; firstTitle: string }) {
   return (
     <div className="comparison">
-      <h3>Same model, same inputs</h3>
-      <p className="compare-label"><strong>{result.label}</strong></p>
+      <h3>Both plans, judged the same way</h3>
+      <p className="compare-label"><strong title={result.label}>Result: {comparisonText(result.label)}.</strong></p>
       <div className="side-by-side">
         <AssessedStrategy title={firstTitle} assessment={result.first} />
-        <AssessedStrategy title="Coach strategy" assessment={result.second} />
+        <AssessedStrategy title="Your plan" assessment={result.second} />
       </div>
-      <p className="small muted">Opponent strategy (both): {result.opponent_strategy.robots.map((r) => `${r.team_number} ${roleText(r).toLowerCase()}`).join(' · ')}</p>
+      <p className="small muted">Both assume the other alliance does this: {result.opponent_strategy.robots.map((r) => `${r.team_number} ${roleText(r).toLowerCase()}`).join(' · ')}</p>
       <EpaSourceNote epa={result.epa} />
     </div>
   )

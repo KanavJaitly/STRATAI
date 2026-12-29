@@ -29,8 +29,8 @@ describe('MatchPage (P8-M4)', () => {
     mockApi(routes({ [`GET /predictions/matches/${MATCH}/win-probability`]: { ...WIN_PROBABILITY, model_type: 'score_rating',
       win_probability: scoreRatingWin(0.7) } }))
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
-    expect(await screen.findByText(/uses final match scores only, not EPA/)).toBeInTheDocument()
-    expect(screen.queryByText('EPA provenance per team')).toBeNull()
+    expect(await screen.findByText(/uses match scores only, not EPA/)).toBeInTheDocument()
+    expect(screen.queryByText("Where each team's EPA comes from")).toBeNull()
   })
 
   it('shows the AI recommendation with its selection note, and the M6/M7 probability in its own panel', async () => {
@@ -38,10 +38,10 @@ describe('MatchPage (P8-M4)', () => {
     const { container } = renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
     const ai = (await screen.findByRole('heading', { name: 'AI recommendation' })).closest('.assessed') as HTMLElement
     expect(within(ai).getByText('65%')).toBeInTheDocument()
-    expect(within(ai).getByText('the effect of the chosen strategy is not measured')).toBeInTheDocument()
+    expect(within(ai).getByText('nobody has measured how much the strategy changes the result')).toBeInTheDocument()
     expect(within(ai).getByText(/Defense on 9904/)).toBeInTheDocument()
-    expect(within(ai).getByText(/maximum of many model estimates/)).toBeInTheDocument()
-    const panel = screen.getByRole('heading', { name: /Match win probability/ }).closest('section') as HTMLElement
+    expect(within(ai).getByText(/best of many estimates usually looks better/)).toBeInTheDocument()
+    const panel = screen.getByRole('heading', { name: 'Chance to win' }).closest('section') as HTMLElement
     expect(within(panel).getByText('Red 60%')).toBeInTheDocument()
     expect(within(panel).queryByText('65%')).toBeNull() // the two models never share a field
     expect(api.calls.find((c) => c.path.endsWith('/recommend'))?.body).toEqual({ side: 'red' })
@@ -53,11 +53,11 @@ describe('MatchPage (P8-M4)', () => {
       compareResult(r.body) }))
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
     await screen.findByRole('heading', { name: 'AI recommendation' })
-    const editor = screen.getByRole('group', { name: /Coach strategy for red/ })
+    const editor = screen.getByRole('group', { name: /Your plan for red/ })
     await userEvent.selectOptions(within(editor).getByRole('combobox', { name: `Team ${RED[2]} role` }), 'feeding')
-    await userEvent.click(screen.getByRole('button', { name: 'Evaluate side by side' }))
-    const result = (await screen.findByText('Same model, same inputs')).closest('.comparison') as HTMLElement
-    expect(within(result).getByText(/not a claim that either strategy is better/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Compare the two plans' }))
+    const result = (await screen.findByText('Both plans, judged the same way')).closest('.comparison') as HTMLElement
+    expect(within(result).getByText(/does not prove either plan is better/)).toBeInTheDocument()
     const sent = api.calls.find((c) => c.path.endsWith('/compare'))?.body as { first: unknown; second: { robots: { role: string; feed_target: number }[] } }
     expect(sent.first).toEqual(RECOMMEND.recommended!.strategy)
     expect(sent.second.robots[2]).toMatchObject({ role: 'feeding', feed_target: RED[0] })
@@ -68,7 +68,7 @@ describe('MatchPage (P8-M4)', () => {
     mockApi(routes())
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
     await screen.findByRole('heading', { name: 'AI recommendation' })
-    const editor = screen.getByRole('group', { name: /Coach strategy for red/ })
+    const editor = screen.getByRole('group', { name: /Your plan for red/ })
     await userEvent.selectOptions(within(editor).getByRole('combobox', { name: `Team ${RED[0]} role` }), 'defense')
     const teleop = within(within(editor).getByRole('group', { name: `Team ${RED[0]} scores in` })).getByRole('checkbox', { name: `Team ${RED[0]} teleop` })
     expect(teleop).toBeDisabled()
@@ -78,8 +78,8 @@ describe('MatchPage (P8-M4)', () => {
   it('shows model_not_loaded for the strategy and still shows the alliances and the win probability', async () => {
     mockApi(routes({ [`POST /strategy/matches/${MATCH}/recommend`]: apiError(404, 'model_not_loaded', 'No strategy model') }))
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
-    expect(await screen.findByText(/AI recommendation: Model not loaded/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Evaluate side by side' })).toBeDisabled()
+    expect(await screen.findByText(/AI recommendation: Prediction not available/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Compare the two plans' })).toBeDisabled()
     expect(await screen.findByText('Red 60%')).toBeInTheDocument()
     expect(screen.getAllByText(String(BLUE[0])).length).toBeGreaterThan(0)
   })
@@ -97,7 +97,7 @@ describe('MatchPage (P8-M4)', () => {
     mockApi({ ...routes(), ...WRITE_OFF })
     const first = renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
     await screen.findByRole('heading', { name: 'AI recommendation' })
-    expect(await screen.findAllByText(/Writes are disabled on this server/)).not.toHaveLength(0)
+    expect(await screen.findAllByText(/Saving is turned off on this server/)).not.toHaveLength(0)
     first.unmount()
 
     let release!: () => void
@@ -107,11 +107,11 @@ describe('MatchPage (P8-M4)', () => {
     }) })
     setWriteToken('token')
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
-    const save = await screen.findByRole('button', { name: 'Save as a coach strategy' })
+    const save = await screen.findByRole('button', { name: 'Save this plan' })
     await userEvent.dblClick(save)
     expect(api.calls.filter((c) => c.path === '/strategy/coach-strategies')).toHaveLength(1)
     release()
-    expect(await screen.findByText(/Stored by Test Person/)).toBeInTheDocument()
+    expect(await screen.findByText(/Saved by Test Person/)).toBeInTheDocument()
   })
 
   it('builds the coach editor once the alliances arrive after mount (regression: it stayed empty)', async () => {
@@ -121,10 +121,10 @@ describe('MatchPage (P8-M4)', () => {
       [`GET /events/${EVENT}/matches`]: () => new Promise((resolve) => { release = () => resolve(MATCHES) }),
     }))
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
-    await screen.findByText(/AI recommendation: Model not loaded/)
+    await screen.findByText(/AI recommendation: Prediction not available/)
     release()
     expect(await screen.findByRole('combobox', { name: `Team ${RED[2]} role` })).toBeInTheDocument()
-    const editor = screen.getByRole('group', { name: /Coach strategy for red/ })
+    const editor = screen.getByRole('group', { name: /Your plan for red/ })
     expect(within(editor).getAllByRole('combobox')).toHaveLength(3)
   })
 
@@ -135,10 +135,10 @@ describe('MatchPage (P8-M4)', () => {
     setWriteToken('token')
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
     await screen.findByRole('heading', { name: 'AI recommendation' })
-    const editor = screen.getByRole('group', { name: /Coach strategy for red/ })
+    const editor = screen.getByRole('group', { name: /Your plan for red/ })
     await userEvent.selectOptions(within(editor).getByRole('combobox', { name: `Team ${RED[2]} role` }), 'feeding')
-    await userEvent.click(screen.getByRole('button', { name: 'Save as a coach strategy' }))
-    expect(await screen.findByText(/Stored by Test Person/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save this plan' }))
+    expect(await screen.findByText(/Saved by Test Person/)).toBeInTheDocument()
     const [post] = api.writes().filter((c) => c.path === '/strategy/coach-strategies')
     expect(post.headers['X-StratAI-Write-Token']).toBe('token')
     const body = post.body as { event_key: string; match_key: string; author: string; strategy: { robots: { team_number: number; role: string }[] } }
@@ -155,14 +155,14 @@ describe('MatchPage (P8-M4)', () => {
     setWriteToken('token')
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
     await screen.findByRole('heading', { name: 'AI recommendation' })
-    await userEvent.click(await screen.findByRole('button', { name: 'Save as a coach strategy' }))
-    const editor = screen.getByRole('group', { name: /Coach strategy for red/ })
+    await userEvent.click(await screen.findByRole('button', { name: 'Save this plan' }))
+    const editor = screen.getByRole('group', { name: /Your plan for red/ })
     await userEvent.selectOptions(within(editor).getByRole('combobox', { name: `Team ${RED[2]} role` }), 'feeding')
     const busy = screen.getByRole('button', { name: 'Saving…' }) // the same write is still in flight
     await userEvent.click(busy)
     release()
-    expect(await screen.findByText(/Stored by Test Person/)).toBeInTheDocument() // its outcome is not lost
-    expect(screen.getByText(/your edits\s+since then are not saved/)).toBeInTheDocument()
+    expect(await screen.findByText(/Saved by Test Person/)).toBeInTheDocument() // its outcome is not lost
+    expect(screen.getByText(/Your changes\s+since then are not saved/)).toBeInTheDocument()
     expect(api.writes().filter((c) => c.path === '/strategy/coach-strategies')).toHaveLength(1)
   })
 })

@@ -20,12 +20,12 @@ function DraftEditor({ initial, onSaved, onCancel }: { initial: Record<string, u
   const markers = countMarkers(text)
   return (
     <div className="review-box">
-      <p className="small">Saving creates a new immutable draft version, authored by <strong>{actor || '—'}</strong>.
-        The server validates it against the season-ruleset schema. A draft is not authoritative.</p>
+      <p className="small">Saving makes a new draft in the name of <strong>{actor || '—'}</strong>. Earlier versions are
+        kept. StratAI checks that it is filled in correctly. A draft is not used until someone approves it.</p>
       {markers > 0 && (
         <div className="notice notice-warn" role="status">
-          {markers} value(s) still carry an <code>{UNVERIFIED} …)</code> marker. A draft may keep them, but approval
-          is refused until each is verified against the official manual and replaced.
+          {markers} value(s) still carry an <code>{UNVERIFIED} …)</code> mark. You can save a draft with them, but it
+          cannot be approved until you check each one in the official manual and replace it.
         </div>
       )}
       <textarea aria-label="Ruleset JSON" value={text} onChange={(e) => setText(e.target.value)} rows={22}
@@ -51,15 +51,15 @@ function WorksheetPanel({ season, onUse }: { season: number; onUse: (proposal: R
   if (loading || error || !data) return <LoadState loading={loading} error={error} />
   return (
     <div>
-      <p className="small">A starting point built from the approved <strong>{data.template_from_season}</strong>{' '}
-        ruleset's structure. Every citation and the tie rule are marked <code>{data.unverified_marker} …)</code>, and
-        another season's event lists are emptied. {data.manual
-          ? `The uploaded manual #${data.manual.id} ${data.manual.processed ? 'supplies the suggestions below' : 'is not processed yet'}.`
+      <p className="small">A starting point copied from the approved <strong>{data.template_from_season}</strong> rules.
+        Everything you need to check is marked <code>{data.unverified_marker} …)</code>, and the old event lists are
+        removed. {data.manual
+          ? `The uploaded manual #${data.manual.id} ${data.manual.processed ? 'gives the suggestions below' : 'has not been read yet'}.`
           : `No ${season} manual is uploaded, so there are no suggestions yet.`} Nothing is saved until you save it.</p>
-      {data.schema_errors.length > 0 && <div className="notice notice-error">The proposal does not validate:
+      {data.schema_errors.length > 0 && <div className="notice notice-error">This starting point has mistakes:
         {' '}{JSON.stringify(data.schema_errors)}</div>}
       <table className="grid compact">
-        <thead><tr><th>Field</th><th>Why to verify</th><th>Manual pages</th><th>Unverified suggestions</th></tr></thead>
+        <thead><tr><th>Field</th><th>Why to check it</th><th>Manual pages</th><th>Suggestions (may be wrong)</th></tr></thead>
         <tbody>
           {data.verify.map((v) => (
             <tr key={v.path}>
@@ -94,22 +94,22 @@ function ReviewForm({ ruleset, checklist, onDone }: { ruleset: RulesetVersion; c
     const response = await api.reviewRuleset(ruleset.id, { reviewer: actor, approve, note,
       reviewer_qualification: qualification, checklist: approve ? checked : null, verified_sha256: approve ? sha.trim() : '' })
     onDone(approve
-      ? `Approved by ${actor}. Approval record written: ${response.approval_record?.path} — commit it (R15).`
+      ? `Approved by ${actor}. The approval was written to ${response.approval_record?.path}; add that file to the code repository (R15).`
       : 'Returned to draft with your note.')
   })
   return (
     <div className="review-box" data-testid="review-form">
-      <p className="small">Review: a named, qualified FRC reviewer independently verifies the stored
-        ruleset against the official FIRST sources ({checklist.guide}). You may be the author. Approval is refused
-        unless every item below is completed, the full sha256 you verified matches, and no UNVERIFIED marker remains.</p>
-      {markers > 0 && <div className="notice notice-error">This version still has {markers} UNVERIFIED marker(s):
-        it cannot be approved. Return it, or save a corrected version.</div>}
+      <p className="small">Someone who knows FRC rules well checks these against the official FIRST documents
+        (guide: {checklist.guide}). It can be the person who wrote them. To approve, tick every item, paste the full
+        fingerprint of the version you checked, and make sure no UNVERIFIED mark is left.</p>
+      {markers > 0 && <div className="notice notice-error">This version still has {markers} UNVERIFIED mark(s),
+        so it cannot be approved. Send it back, or save a corrected version.</div>}
       <label>Reviewer<input value={actor} readOnly aria-label="Reviewer" /></label>
-      <label>Your FRC-domain qualification (stated accurately)
+      <label>How you know FRC rules (for example: head referee, lead mentor)
         <input value={qualification} onChange={(e) => setQualification(e.target.value)} aria-label="Qualification" />
       </label>
       <fieldset>
-        <legend>Checklist (R1–R14; R15 is the approval record this writes)</legend>
+        <legend>Checklist</legend>
         {checklist.items.map((item) => (
           <label className="inline" key={item.id}>
             <input type="checkbox" checked={Boolean(checked[item.id])} aria-label={item.id}
@@ -118,10 +118,10 @@ function ReviewForm({ ruleset, checklist, onDone }: { ruleset: RulesetVersion; c
           </label>
         ))}
       </fieldset>
-      <label>The full stored sha256 you verified
+      <label>Full fingerprint (sha256) of the version you checked
         <input value={sha} onChange={(e) => setSha(e.target.value)} aria-label="Verified sha256" spellCheck={false} />
       </label>
-      {sha && <p className={`small ${shaMatches ? '' : 'muted'}`}>{shaMatches ? 'Matches the stored sha256.' : 'Does not match the stored sha256.'}</p>}
+      {sha && <p className={`small ${shaMatches ? '' : 'muted'}`}>{shaMatches ? 'It matches.' : 'It does not match this version.'}</p>}
       <label>Note<textarea value={note} onChange={(e) => setNote(e.target.value)} aria-label="Review note" /></label>
       <ErrorNotice error={action.error} />
       <WriteGate>
@@ -144,10 +144,10 @@ function summary(ruleset: RulesetVersion): [string, string][] {
     ['Game', String(json.game_name ?? '—')],
     ['Manual', manual ? `${manual.title} · ${manual.version}` : '—'],
     ['Alliance counts', counts.map((c) => `${c.min_teams}–${c.max_teams ?? '∞'} teams: ${c.alliances}`).join('; ') || '—'],
-    ['Bracket formats', String(((json.brackets as unknown[]) ?? []).length)],
-    ['Selection variants', String(((json.selection_variants as unknown[]) ?? []).length)],
-    ['Event exclusions', String(((json.event_exclusions as unknown[]) ?? []).length)],
-    ['UNVERIFIED markers', String(countMarkers(JSON.stringify(json)))],
+    ['Playoff brackets', String(((json.brackets as unknown[]) ?? []).length)],
+    ['Special selection rules', String(((json.selection_variants as unknown[]) ?? []).length)],
+    ['Events left out', String(((json.event_exclusions as unknown[]) ?? []).length)],
+    ['Still marked UNVERIFIED', String(countMarkers(JSON.stringify(json)))],
   ]
 }
 
@@ -167,17 +167,17 @@ export function RulesetsPage() {
 
   return (
     <>
-      <Section title={`Season ruleset — ${season}`}>
-        <p className="lede">Alliance-selection and playoff rules. Every playoff and alliance-selection model
-          reads only the season's <strong>approved</strong> ruleset, never a draft and never another season's rules.
-          People enter it from the official manual; a named, qualified reviewer approves it.</p>
+      <Section title={`${season} season rules`}>
+        <p className="lede">How alliance selection and the playoffs work this season. Enter them from the official
+          manual; then someone who knows the rules approves them. StratAI only uses the <strong>approved</strong> version,
+          never a draft or another season&apos;s rules.</p>
         <p>{approved
-          ? <>Approved: version {approved.version} by {approved.reviewed_by} · sha256 <Sha value={approved.ruleset_sha256} /></>
-          : <strong>No approved ruleset for {season}.</strong>}</p>
+          ? <>Approved: version {approved.version} by {approved.reviewed_by} </>
+          : <strong>No approved rules for {season} yet.</strong>}</p>
         <SuccessNotice message={message} />
         <div className="actions">
           <button type="button" className="secondary" onClick={() => setShowWorksheet(!showWorksheet)}>
-            {showWorksheet ? 'Hide the worksheet' : 'Start from a worksheet'}
+            {showWorksheet ? 'Hide the starting point' : 'Start from last season\'s rules'}
           </button>
         </div>
         {showWorksheet && <WorksheetPanel season={season} onUse={(p) => { setEditing(p); setShowWorksheet(false) }} />}
@@ -186,10 +186,10 @@ export function RulesetsPage() {
       </Section>
       <Section title="Versions">
         <LoadState loading={versions.loading} error={versions.error} />
-        {versions.data && list.length === 0 && <p className="muted">No ruleset versions for {season}.</p>}
+        {versions.data && list.length === 0 && <p className="muted">No rules entered for {season} yet.</p>}
         {list.length > 0 && (
           <table className="grid compact">
-            <thead><tr><th>Version</th><th>Status</th><th>sha256</th><th>Author</th><th>Reviewer</th><th /></tr></thead>
+            <thead><tr><th>Version</th><th>Status</th><th>Fingerprint</th><th>Written by</th><th>Reviewer</th><th /></tr></thead>
             <tbody>
               {list.map((v) => (
                 <tr key={v.id} className={v.id === current?.id ? 'selected' : undefined}>
@@ -206,9 +206,9 @@ export function RulesetsPage() {
         <Section title={`Version ${current.version} (#${current.id})`}>
           <dl className="facts">
             {summary(current).map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v}</dd></div>)}
-            <dt>Full sha256</dt><dd><code data-testid="stored-sha">{current.ruleset_sha256}</code></dd>
+            <dt>Full fingerprint (sha256)</dt><dd><code data-testid="stored-sha">{current.ruleset_sha256}</code></dd>
           </dl>
-          <RawJson value={current.ruleset_json} label="Stored ruleset JSON" />
+          <RawJson value={current.ruleset_json} label="The rules as saved (JSON)" />
           {current.review_note && <RawJson value={current.review_note} label="Review record" />}
           <ErrorNotice error={submit.error} />
           <WriteGate>

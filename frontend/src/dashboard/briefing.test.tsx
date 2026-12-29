@@ -30,7 +30,7 @@ const LLM: BriefingResponse = {
 async function openBriefing(response: BriefingResponse, search = '') {
   const api = mockApi({ [`GET /matches/${MATCH}/pre-match-report`]: REPORT, [`GET /matches/${MATCH}/briefing`]: response })
   const view = renderAt(PATTERN, `/report/${MATCH}${search}`, <ReportPage />)
-  const button = await screen.findByRole('button', { name: 'Show the readable briefing' })
+  const button = await screen.findByRole('button', { name: 'Show it in plain sentences' })
   return { ...view, api, button }
 }
 
@@ -39,37 +39,37 @@ describe('BriefingPanel (P9-M5)', () => {
     const { api, button } = await openBriefing(DETERMINISTIC)
     expect(api.calls.filter((c) => c.path.endsWith('/briefing'))).toHaveLength(0)
     await userEvent.click(button)
-    const panel = (await screen.findByRole('heading', { name: 'Readable briefing' })).closest('section') as HTMLElement
+    const panel = (await screen.findByRole('heading', { name: 'In plain sentences' })).closest('section') as HTMLElement
     await within(panel).findByText(`Match ${MATCH}.`)
     const [call] = api.calls.filter((c) => c.path.endsWith('/briefing'))
     const [report] = api.calls.filter((c) => c.path.endsWith('/pre-match-report'))
     expect(call.query.get('as_of')).toBe(report.query.get('as_of')) // both absent: the moment is chosen the same way
-    expect(within(panel).queryByText(/This briefing was taken at/)).toBeNull() // same moment as the report
+    expect(within(panel).queryByText(/Reload the page to make them match/)).toBeNull() // same moment as the report
   })
 
   it('passes an explicit as_of through, and says so when the briefing\'s moment differs from the report\'s', async () => {
     const later = { ...DETERMINISTIC, as_of: '2099-12-31T00:00:00Z' }
     const { api, button } = await openBriefing(later, '?as_of=2026-03-01T09:00:00Z')
     await userEvent.click(button)
-    const panel = (await screen.findByText('fixed layout')).closest('section') as HTMLElement
+    const panel = (await screen.findByText('no chatbot used')).closest('section') as HTMLElement
     const [call] = api.calls.filter((c) => c.path.endsWith('/briefing'))
     expect(call.query.get('as_of')).toBe('2026-03-01T09:00:00Z')
-    expect(within(panel).getByText(/This briefing was taken at/)).toBeInTheDocument()
+    expect(within(panel).getByText(/Reload the page to make them match/)).toBeInTheDocument()
   })
 
   it('says a model was called when its arrangement was rejected', async () => {
     const { button } = await openBriefing({ ...DETERMINISTIC, fallback_reason: 'validation_failed:lead_not_allowed' })
     await userEvent.click(button)
-    const panel = (await screen.findByText('fixed layout')).closest('section') as HTMLElement
-    expect(within(panel).getByText(/A language model was called, but its arrangement was not used/)).toBeInTheDocument()
-    expect(within(panel).queryByText(/No language model was used/)).toBeNull()
+    const panel = (await screen.findByText('no chatbot used')).closest('section') as HTMLElement
+    expect(within(panel).getByText(/A chatbot was asked, but its version was not used/)).toBeInTheDocument()
+    expect(within(panel).queryByText(/StratAI wrote this out itself/)).toBeNull()
   })
 
   it('labels the fixed layout with the reason no language model was used', async () => {
     const { button, container } = await openBriefing(DETERMINISTIC)
     await userEvent.click(button)
-    const panel = (await screen.findByText('fixed layout')).closest('section') as HTMLElement
-    expect(within(panel).getByText(/No language model was used/)).toBeInTheDocument()
+    const panel = (await screen.findByText('no chatbot used')).closest('section') as HTMLElement
+    expect(within(panel).getByText(/StratAI wrote this out itself/)).toBeInTheDocument()
     expect(within(panel).getByText(/the language model is switched off/)).toBeInTheDocument()
     expect(within(panel).getByText('(disabled)')).toBeInTheDocument()
     expect(within(panel).getByRole('heading', { name: 'Not produced by any engine' })).toBeInTheDocument()
@@ -79,8 +79,8 @@ describe('BriefingPanel (P9-M5)', () => {
   it('labels an LLM arrangement with its model and renders its text as text, never as HTML', async () => {
     const { button, container } = await openBriefing(LLM)
     await userEvent.click(button)
-    const panel = (await screen.findByText('arranged by a language model')).closest('section') as HTMLElement
-    expect(within(panel).getByText(/claude-opus-5-5 chose the grouping, the order and the topic labels/)).toBeInTheDocument()
+    const panel = (await screen.findByText('arranged by an AI chatbot')).closest('section') as HTMLElement
+    expect(within(panel).getByText(/claude-opus-5-5 chose the order and the headings/)).toBeInTheDocument()
     expect(within(panel).getByText(/<img src=x onerror=alert\(1\)>/)).toBeInTheDocument()
     expect(container.querySelector('.briefing img')).toBeNull()
     expect(await axeViolations(container)).toEqual([])
@@ -90,10 +90,10 @@ describe('BriefingPanel (P9-M5)', () => {
     mockApi({ [`GET /matches/${MATCH}/pre-match-report`]: REPORT, [`GET /matches/${MATCH}/briefing`]: {
       status: 404, body: { error: { code: 'match_not_found', message: 'no such match', status: 404 } } } })
     renderAt(PATTERN, `/report/${MATCH}`, <ReportPage />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Show the readable briefing' }))
-    const panel = screen.getByRole('heading', { name: 'Readable briefing' }).closest('section') as HTMLElement
+    await userEvent.click(await screen.findByRole('button', { name: 'Show it in plain sentences' }))
+    const panel = screen.getByRole('heading', { name: 'In plain sentences' }).closest('section') as HTMLElement
     expect((await within(panel).findAllByText(/no such match/)).length).toBeGreaterThan(0)
-    expect(within(panel).queryByText('fixed layout')).toBeNull()
+    expect(within(panel).queryByText('no chatbot used')).toBeNull()
   })
 })
 

@@ -123,9 +123,9 @@ describe('live alliance selection', () => {
     renderAt(URL)
     const picks = await screen.findByRole('region', { name: 'Your picks' })
     expect(await within(picks).findByText('24')).toBeInTheDocument()
-    expect(within(picks).getByText(/Fallback rule P11-FB1/)).toBeInTheDocument()
-    expect(within(picks).getByText('not validated')).toBeInTheDocument()
-    expect(within(picks).queryByText(/P\(win event\) \d/)).not.toBeInTheDocument()
+    expect(within(picks).getByText(/Available teams, strongest first/)).toBeInTheDocument()
+    expect(within(picks).getByText('Not proven yet')).toBeInTheDocument()
+    expect(within(picks).queryByText(/chance to win the event/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Record an action' })).not.toBeInTheDocument()
     expect(screen.getByText(/You can watch the board/)).toBeInTheDocument()
   })
@@ -136,7 +136,7 @@ describe('live alliance selection', () => {
     renderInShell(URL)
     await screen.findByRole('region', { name: 'Your picks' })
     expect(screen.getByText('Team 1 · Synthetic Robotics')).toBeInTheDocument() // the signed-in team, from the session
-    expect(screen.queryByLabelText('Write token')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Access key')).not.toBeInTheDocument()
   })
 
   it('records a pick by tapping a listed team, with CSRF and a client action id', async () => {
@@ -170,7 +170,7 @@ describe('live alliance selection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Alliance 1 picks 7' }))
     const form = await screen.findByRole('form', { name: 'Override' })
     expect(within(form).getByText(/declined an invitation/)).toBeInTheDocument()
-    const submit = within(form).getByRole('button', { name: 'Record with override' })
+    const submit = within(form).getByRole('button', { name: 'Record it anyway' })
     expect(submit).toBeDisabled()
     await userEvent.type(within(form).getByRole('textbox'), 'event-specific rule')
     await userEvent.click(submit)
@@ -184,8 +184,8 @@ describe('live alliance selection', () => {
       [`GET ${BASE}/5/recommendations`]: recs({ record_seq: 3 }) })
     renderAt(URL)
     const picks = await screen.findByRole('region', { name: 'Your picks' })
-    expect(await within(picks).findByText('Stale')).toBeInTheDocument()
-    expect(within(picks).getByText(/reflect record #3/)).toBeInTheDocument()
+    expect(await within(picks).findByText('Out of date')).toBeInTheDocument()
+    expect(within(picks).getByText(/made after step 3/)).toBeInTheDocument()
   })
 
   it('keeps the last recommendation, marked stale with the reason, when a refresh fails', async () => {
@@ -201,8 +201,8 @@ describe('live alliance selection', () => {
     const picks = await screen.findByRole('region', { name: 'Your picks' })
     expect(await within(picks).findByText('24')).toBeInTheDocument()
     await pollOnce()
-    expect(await within(picks).findByText(/refresh failed/)).toBeInTheDocument()
-    expect(within(picks).getByText('Stale')).toBeInTheDocument()
+    expect(await within(picks).findByText(/refresh failed/i)).toBeInTheDocument()
+    expect(within(picks).getByText('Out of date')).toBeInTheDocument()
     expect(within(picks).getByText('24')).toBeInTheDocument()
   })
 
@@ -211,7 +211,7 @@ describe('live alliance selection', () => {
       [`GET ${BASE}/5`]: draft({ record_seq: 4 }), [`GET ${BASE}/5/recommendations`]: recs({ record_seq: 3 }) })
     renderAt(URL)
     const grid = await screen.findByRole('group', { name: 'Available teams' })
-    await within(await screen.findByRole('region', { name: 'Your picks' })).findByText('Stale')
+    await within(await screen.findByRole('region', { name: 'Your picks' })).findByText('Out of date')
     expect(within(grid).getByRole('button', { name: /^24/ })).not.toHaveClass('recommended')
   })
 
@@ -230,7 +230,7 @@ describe('live alliance selection', () => {
     expect(await within(picks).findByText('24')).toBeInTheDocument()
     await pollOnce()
     expect(await within(picks).findByText(/epa_source_not_loaded/)).toBeInTheDocument()
-    expect(within(picks).getByText('Stale')).toBeInTheDocument()
+    expect(within(picks).getByText('Out of date')).toBeInTheDocument()
     expect(within(picks).getByText('24')).toBeInTheDocument()
   })
 
@@ -240,7 +240,7 @@ describe('live alliance selection', () => {
       [`GET ${BASE}/5/recommendations`]: recs({ status: 'withheld', primary: null, backups: [], source: null,
         validation: null, withheld: { code: 'team_not_selecting', message: 'team 1 is not on an alliance' } }) })
     renderAt(URL)
-    expect(await screen.findByText(/No recommendation: team 1 is not on an alliance/)).toBeInTheDocument()
+    expect(await screen.findByText(/No suggestion: team 1 is not on an alliance/)).toBeInTheDocument()
   })
 
   it('asks for the event\'s rules when no approved ruleset covers it', async () => {
@@ -373,11 +373,11 @@ describe('team profiles on the live draft page', () => {
     expect(reads.map((c) => c.path).sort()).toEqual([`/events/${EVENT}/matches`, `/teams/23/events/${PRIOR}/strength`,
       `/teams/23/events/${EVENT}/strength`])
     for (const read of reads) expect(read.query.get('as_of')).toBe(MOMENT)
-    expect(within(drawer).getByText(/As of the selection moment/)).toBeInTheDocument()
+    expect(within(drawer).getByText(/up to the start of alliance selection/)).toBeInTheDocument()
     expect(within(drawer).getByText('Backup 1.')).toBeInTheDocument()
-    expect(within(drawer).getByText(/Position #2 in the team-strength ordering P11-FB1 uses \(ranking_xgb_v2\)/))
+    expect(within(drawer).getByText(/Number 2 in the order of team strength/))
       .toBeInTheDocument()
-    expect(within(drawer).getByText(/P11-FB1, orders teams by strength and does not project alliance scores/))
+    expect(within(drawer).getByText(/only put in order of strength right now, without an estimated alliance score/))
       .toBeInTheDocument()
     expect(within(drawer).getAllByText(/not enough scouting/)).toHaveLength(2)
   })
@@ -416,9 +416,9 @@ describe('team profiles on the live draft page', () => {
     await userEvent.tab()
     expect(within(drawer).getByRole('button', { name: 'Close' })).toHaveFocus()
     await pollOnce() // the board polls while the drawer is open
-    await waitFor(() => expect(within(drawer).getByText(/Board: record #3/)).toBeInTheDocument())
+    await waitFor(() => expect(within(drawer).getByText(/Board after step 3/)).toBeInTheDocument())
     expect(within(drawer).getByRole('button', { name: 'Close' })).toHaveFocus()
-    expect(within(drawer).getByText('(stale)')).toBeInTheDocument()
+    expect(within(drawer).getByText(/^out of date/)).toBeInTheDocument()
   })
 
   it('goes to the full profile and back with the selected tile and scroll position restored', async () => {
@@ -484,7 +484,7 @@ const FB2_RECS = recs({ source: 'fallback_p11_fb2',
   primary: fb2Card(20, 20, 76, { reasons: ['Projected alliance score 76.0 with teams 1, 20 (no fouls; not validated).',
     'Qualification rank 20 of 24.', 'Ranked in the lower half, but its estimated contribution is 1 of 24 at this '
     + 'event; qualification rank also reflects partners, schedule and ranking points.'] }),
-  backups: [fb2Card(5, 5, 70, { decline_flag: 'May decline (projected captain of alliance 5).' }), fb2Card(6, 6, 69),
+  backups: [fb2Card(5, 5, 70, { decline_flag: 'May say no: it is likely to be captain of alliance 5.' }), fb2Card(6, 6, 69),
     fb2Card(7, 7, 68)],
   candidate_projections: [fb2Card(20, 20, 76), fb2Card(5, 5, 70), fb2Card(6, 6, 69), fb2Card(7, 7, 68),
     fb2Card(23, 23, 50)],
@@ -496,15 +496,15 @@ describe('P11-FB2 on the live draft page', () => {
       [`GET ${BASE}/5`]: draft({ can_record: false }), [`GET ${BASE}/5/recommendations`]: FB2_RECS })
     renderAt(URL)
     const picks = await screen.findByRole('region', { name: 'Your picks' })
-    expect(await within(picks).findByText(/Fallback rule P11-FB2: available teams ranked by what each adds/))
+    expect(await within(picks).findByText(/Available teams, ordered by what each would add/))
       .toBeInTheDocument()
-    expect(within(picks).getAllByText('not validated').length).toBeGreaterThanOrEqual(5) // the rule and every projection
+    expect(within(picks).getAllByText('Not proven yet').length).toBeGreaterThanOrEqual(5) // the rule and every projection
     expect(within(picks).getByText('· rank 20', { exact: false, selector: 'span' })).toBeInTheDocument()
     const why = within(picks).getByRole('list', { name: 'Why team 20' })
-    expect(within(why).getByText(/Ranked in the lower half/)).toBeInTheDocument()
-    expect(within(picks).getByText('May decline (projected captain of alliance 5).')).toBeInTheDocument()
+    expect(within(why).getByText(/Ranked low, but number/)).toBeInTheDocument()
+    expect(within(picks).getByText('May say no: it is likely to be captain of alliance 5.')).toBeInTheDocument()
     expect(within(picks).getByText('Why 5')).toBeInTheDocument() // backups keep their reasons one tap away
-    expect(within(picks).queryByText(/P\(win event\) \d/)).not.toBeInTheDocument()
+    expect(within(picks).queryByText(/chance to win the event/i)).not.toBeInTheDocument()
   })
 
   it('shows any available team’s projection with your alliance in its profile, and says when there is none', async () => {
@@ -513,21 +513,21 @@ describe('P11-FB2 on the live draft page', () => {
       ...profileRoutes(1) })
     const { container } = renderAt(URL)
     const grid = await screen.findByRole('group', { name: 'Available teams' })
-    await within(await screen.findByRole('region', { name: 'Your picks' })).findByText(/Fallback rule P11-FB2/)
+    await within(await screen.findByRole('region', { name: 'Your picks' })).findByText(/Available teams, ordered by what each would add/)
     await userEvent.click(within(grid).getByRole('button', { name: 'Team 23 profile' }))
     let drawer = await screen.findByRole('dialog', { name: 'Team 23' })
     expect(within(drawer).getByText('50.0')).toBeInTheDocument()
-    expect(within(drawer).getByText(/Assumes your alliance as it stands \(1\) plus this team, and no later pick/))
+    expect(within(drawer).getByText(/Your alliance now \(1\) plus this team/))
       .toBeInTheDocument()
-    expect(within(drawer).getByRole('table', { name: /estimate and gap filled per component/ })).toBeInTheDocument()
-    expect(within(drawer).getByText('Not in your current primary and backups.')).toBeInTheDocument()
+    expect(within(drawer).getByRole('table', { name: /points in each part of the match and what it covers/ })).toBeInTheDocument()
+    expect(within(drawer).getByText('Not one of your suggested picks right now.')).toBeInTheDocument()
     await within(drawer).findByText(/Average alliance score by event/)
     expect(await axeViolations(container)).toEqual([])
     await userEvent.click(within(drawer).getByRole('button', { name: 'Close' }))
     await userEvent.click(within(screen.getByRole('region', { name: 'Alliances' }))
       .getByRole('button', { name: 'Team 1 profile' }))
     drawer = await screen.findByRole('dialog', { name: 'Team 1' })
-    expect(within(drawer).getByText('Not available: this team is not available to pick, so it has no projection.'))
+    expect(within(drawer).getByText('Not available: this team cannot be picked, so there is no estimate.'))
       .toBeInTheDocument()
   })
 })
