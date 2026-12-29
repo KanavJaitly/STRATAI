@@ -152,3 +152,84 @@ def test_the_new_seasons_events_appear_without_anyone_loading_them(database, mon
         assert not refresher.season_viewed(year - 1)  # a past season is never refetched
     finally:
         clean()
+
+
+@requires_db
+def test_an_update_also_brings_the_official_rankings_and_survives_without_them(playing, monkeypatch):
+    """The live draft needs the final ranks minutes after qualification ends (found by the 2026-12-29 simulation)."""
+    from data import live_refresh, orchestrator, rankings
+
+    asked: list[str] = []
+    monkeypatch.setattr(orchestrator, "sync_event", lambda key, **_: asked.append("results"))
+    monkeypatch.setattr(orchestrator, "after_watch_sync", lambda *_, **__: asked.append("metrics"))
+    monkeypatch.setattr(orchestrator, "statbotics_probe_failure", lambda *_: "down")
+
+    def fetch(self, method, path, **_):
+        asked.append(path)
+        raise httpx.ConnectError("venue Wi-Fi")
+    monkeypatch.setattr("data.clients.tba.TBAClient._request", fetch)
+    live_refresh.LiveRefresher(Settings(live_results_refresh=True))._sync_event(_EVENT)
+    assert asked == ["results", f"/event/{_EVENT}/rankings", "metrics"]
+    assert rankings.read_event_ranks(playing, _EVENT) is None
+
+
+@requires_db
+def test_a_video_added_to_a_match_does_not_make_final_ranks_look_old(database):  # noqa: F811
+    from data.landing.raw_writer import RawPayloadRecord, RawPayloadWriter
+    from ml.playoffs.service import ranks_are_final
+
+    with database.cursor() as c:
+        c.execute("SELECT match_key FROM matches WHERE event_key = %s AND competition_level = 'qualification' "
+                  "ORDER BY 1 LIMIT 1", (_EVENT,))
+        key = c.fetchone()[0]
+    start = datetime(2027, 3, 6, 15, tzinfo=timezone.utc)
+    ranks, fetched = {1: 1}, start + timedelta(minutes=5)
+
+    def land(minutes: int, score: int, videos: list) -> bool:
+        RawPayloadWriter(database).write(RawPayloadRecord(
+            source="tba", source_object_type="match", source_object_id=key,
+            fetch_timestamp=start + timedelta(minutes=minutes),
+            payload={"key": key, "alliances": {"red": {"score": score}}, "score_breakdown": None, "videos": videos}))
+        return ranks_are_final(database, _EVENT, ranks, fetched, start, [1])
+    try:
+        assert land(4, 90, [])
+        assert land(40, 90, [{"type": "youtube", "key": "x"}])  # the same result
+        assert not land(50, 95, [])  # a corrected score can move the ranks: wait for a newer ranking
+    finally:
+        with database.cursor() as c:
+            c.execute("DELETE FROM raw_source_payloads WHERE source_object_id = %s", (key,))
+
+
+@requires_db
+def test_earlier_events_without_statbotics_numbers_are_asked_about_once_a_day(database):  # noqa: F811
+    """Statbotics may start after the first events are over (2026-12-29 simulation); the teams' numbers still arrive."""
+    events = {"2027zzr1": 5, "2027zzr2": 12, "2027zzr3": 19}  # the last is the one being played
+    now = datetime(2027, 3, 19, 15, tzinfo=timezone.utc)
+
+    def clean() -> None:
+        with database.cursor() as c:
+            c.execute("DELETE FROM team_event_stats WHERE event_key = ANY(%s)", (list(events),))
+            c.execute("DELETE FROM match_teams WHERE match_key LIKE '2027zzr%%'", ())
+            c.execute("DELETE FROM matches WHERE event_key = ANY(%s)", (list(events),))
+            c.execute("DELETE FROM events WHERE event_key = ANY(%s)", (list(events),))
+    clean()
+    with database.cursor() as c:
+        c.execute("SELECT team_number FROM teams ORDER BY 1 LIMIT 2")
+        ours, other = (row[0] for row in c.fetchall())
+        for key, day in events.items():
+            c.execute("INSERT INTO events (event_key, season, name, start_date, end_date) VALUES (%s, 2027, 'SYNTHETIC', %s, %s)",
+                      (key, date(2027, 3, day), date(2027, 3, day + 1)))
+            c.execute("INSERT INTO matches (match_key, event_key, season) VALUES (%s, %s, 2027)", (f"{key}_qm1", key))
+            c.execute("INSERT INTO match_teams (match_key, team_number, alliance_color) VALUES (%s, %s, 'red')", (f"{key}_qm1", ours))
+    try:
+        refresher = LiveRefresher(Settings(live_results_refresh=True))
+        assert refresher._missing_statbotics("2027zzr3", now) == ["2027zzr2", "2027zzr1"]
+        assert refresher._missing_statbotics("2027zzr3", now + timedelta(hours=1)) == []
+        with database.cursor() as c:
+            c.execute("INSERT INTO team_event_stats (team_number, event_key, season, epa_total) VALUES (%s, '2027zzr1', 2027, 9)", (ours,))
+        assert refresher._missing_statbotics("2027zzr3", now + timedelta(hours=25)) == ["2027zzr2"]
+        with database.cursor() as c:  # an event none of these teams played at is somebody else's
+            c.execute("UPDATE match_teams SET team_number = %s WHERE match_key = '2027zzr2_qm1'", (other,))
+        assert LiveRefresher(Settings(live_results_refresh=True))._missing_statbotics("2027zzr3", now) == []
+    finally:
+        clean()

@@ -12,6 +12,9 @@ interface Draft { key: number; id?: string; label: string; type: ScoutingQuestio
 const TYPE_LABEL: Record<ScoutingQuestion['type'], string> = { number: 'Count (number)', rating: 'Rating 0–5',
   yes_no: 'Yes or no', choice: 'Pick one from a list', text: 'Short text' }
 
+/** The ratings the skills graph reads, known by id (workspaces/scouting_forms.py SKILL_QUESTIONS). */
+const SKILL_RATINGS = [{ id: 'auto_rating', label: 'Autonomous' }, { id: 'endgame_rating', label: 'Endgame' }]
+
 let nextKey = 0
 const toDraft = (q: ScoutingQuestion): Draft => ({ key: nextKey++, id: q.id, label: q.label, type: q.type, required: q.required,
   options: (q.options ?? []).join(', ') })
@@ -39,6 +42,7 @@ function Editor({ kind, saved, onChange, onSaved }: { kind: Kind; saved: Scoutin
   const title = kind === 'match' ? 'Match form' : 'Pit form'
   const edit = (next: Draft[]) => { setQuestions(next); setChanged(true); onChange() }
   const change = (key: number, part: Partial<Draft>) => edit(questions.map((q) => (q.key === key ? { ...q, ...part } : q)))
+  const missing = kind === 'match' ? SKILL_RATINGS.filter((r) => !questions.some((q) => q.id === r.id)) : []
   const move = (index: number, by: number) => {
     const next = [...questions]
     next.splice(index + by, 0, ...next.splice(index, 1))
@@ -84,6 +88,11 @@ function Editor({ kind, saved, onChange, onSaved }: { kind: Kind; saved: Scoutin
           </li>
         ))}
       </ol>
+      {missing.length > 0 && (
+        <p className="small">The skills graph needs an auto and an endgame rating.{' '}
+          <button type="button" className="link" onClick={() => edit([...missing.map((r) => ({ key: nextKey++, ...r, type: 'rating' as const,
+            required: false, options: '' })), ...questions])}>Add the missing rating{missing.length === 1 ? '' : 's'}</button></p>
+      )}
       <ErrorNotice error={action.error} />
       <div className="actions">
         <button type="button" className="secondary" disabled={questions.length >= 30} onClick={() => edit([...questions,

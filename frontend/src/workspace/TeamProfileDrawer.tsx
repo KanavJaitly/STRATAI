@@ -21,6 +21,7 @@ import { BarChart, type ChartPoint } from '../dashboard/charts'
 import { Absent, EpaSourceNote, MeasureValue, ResourceView, ValidationBadge, When } from '../dashboard/display'
 import { matchLabel } from '../dashboard/routing'
 import { outcome, ownColour, teamResults } from '../dashboard/teamResults'
+import { SkillsGraph } from './SkillsGraph'
 import { TeamNotebook } from './TeamNotebook'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, '
@@ -112,6 +113,7 @@ export function TeamProfileDrawer({ team, eventKey, asOf, asOfNote, info, boardS
           {info.projection}
         </section>
 
+        <SkillsGraph eventKey={eventKey} team={team} asOf={asOf} level={3} />
         <TeamNotebook eventKey={eventKey} team={team} level={3} />
         <ResourceView resource={matches} what="Match history">
           {(data) => <MatchesPart data={data} team={team} heading={heading} />}
@@ -199,7 +201,7 @@ function StrengthPart({ data, heading }: { data: TeamStrengthResponse; heading: 
           <dt>Auto</dt><dd><MeasureValue measure={epa.auto} hideReason={withheld} /></dd>
           <dt>Teleop</dt><dd><MeasureValue measure={epa.teleop} hideReason={withheld} /></dd>
           <dt>Endgame</dt><dd><MeasureValue measure={epa.endgame} hideReason={withheld} /></dd>
-          <dt>From</dt><dd className="small">{epaSourceText(epa) || <Absent />}</dd>
+          <dt>From</dt><dd className="small">{epaSourceText(epa, view.event_key) || <Absent />}</dd>
         </dl>
         <EpaSourceNote epa={data.epa} />
       </section>
@@ -221,7 +223,8 @@ function StrengthPart({ data, heading }: { data: TeamStrengthResponse; heading: 
           <ScoutingLine label="Defense" view={view.defense} />
           <ScoutingLine label="Feeding" view={view.feeding} />
         </dl>
-        <p className="small muted">Only from scouting reports, never guessed from scores.</p>
+        <p className="small muted">Only from the scouting data an administrator imported, never guessed
+          from scores. Our own scouts&apos; reports are listed separately.</p>
       </section>
       <p className="small muted">Using results up to <When value={view.as_of} />.</p>
     </>

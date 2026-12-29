@@ -61,6 +61,7 @@ from data.config import Settings
 from data.landing.raw_writer import RawPayloadWriter
 from data.lineage import LineageStore
 from data.pipeline import ExtractionResult, SkippedRecord, StagedBatch
+from data.rankings import keep_rankings_current
 from data.serving.repository import CanonicalRepository
 from data.staging.quality import (
     DataQualityRecorder,
@@ -1271,6 +1272,10 @@ def main(argv: list[str] | None = None) -> int:
                 _print_season_summary(season)
                 return 0
             if args.watch is not None:
+                def watched(watched_database: Database, event_key: str, result: SyncResult) -> None:
+                    keep_rankings_current(event_key, database=watched_database, tba=tba)
+                    after_watch_sync(watched_database, event_key, result)
+
                 watch = watch_event(
                     args.watch, database=database, tba=tba, statbotics=statbotics,
                     interval_seconds=args.interval,
@@ -1279,7 +1284,7 @@ def main(argv: list[str] | None = None) -> int:
                     settle_polls=args.settle_polls,
                     max_failures=args.max_failures,
                     max_duration_seconds=args.max_duration,
-                    after_sync=after_watch_sync,
+                    after_sync=watched,
                 )
                 _print_watch_summary(watch)
                 # Only a watch that gave up on repeated failures is an error; a

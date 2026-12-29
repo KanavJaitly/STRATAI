@@ -946,7 +946,9 @@ def test_an_administrator_changes_the_questions_and_every_scouts_answers_are_che
     admin = member(app, "ada")
     scout = join(app, admin, "sky", "scout")
     first = scout.get("/workspace/scouting/forms").json()
-    assert first["match"] == {"form_id": None, "questions": []} and first["pit"]["questions"][0]["id"] == "drivetrain"
+    assert first["match"]["form_id"] is None
+    assert [q["id"] for q in first["match"]["questions"]] == ["auto_rating", "endgame_rating"]  # the skills graph's
+    assert first["pit"]["questions"][0]["id"] == "drivetrain"
     body = {"kind": "match", "questions": MATCH_FORM, "based_on": None}
     assert scout.post("/workspace/scouting/forms", json=body).status_code == 403
     saved = admin.post("/workspace/scouting/forms", json=body).json()

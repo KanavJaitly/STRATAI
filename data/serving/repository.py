@@ -379,6 +379,12 @@ class CanonicalRepository:
         with self.database.cursor() as cursor:
             self._upsert_team_metrics(cursor, metrics)
 
+    def load_event_team_metrics(self, computed: Iterable[TeamMetrics]) -> None:
+        """load_team_metrics for a whole event at once: all of them or, if one fails, none."""
+        with self.database.cursor() as cursor:
+            for metrics in computed:
+                self._upsert_team_metrics(cursor, metrics)
+
     # -- orchestration -----------------------------------------------------
 
     def load_all(

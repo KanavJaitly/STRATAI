@@ -270,6 +270,15 @@ def _latest_reports(cursor: Any, workspace_id: int, event_key: str, teams: list[
     return by_team
 
 
+def latest_reports_before(cursor: Any, workspace_id: int, event_key: str, as_of: datetime) -> dict[int, list[dict[str, Any]]]:
+    """Per team, the ratings and answers of each scout's latest report on each match scheduled before as_of."""
+    cursor.execute("SELECT match_key FROM matches WHERE event_key = %s AND scheduled_time < %s", (event_key, as_of))
+    before = {row[0] for row in cursor.fetchall()}
+    return {team: [{"match_key": row[0], "defense": row[2], "feeding": row[3], "answers": row[6]} for row in rows
+                   if row[0] in before]
+            for team, rows in _latest_reports(cursor, workspace_id, event_key).items()}
+
+
 def _summary(event_key: str, team: int, rows: list) -> dict[str, Any]:
     """One team's counts, its defense/feeding profile from the ratings alone, and what the answers say."""
     rated = [ScoutingObservation(match_key=match, event_key=event_key, team_number=team,

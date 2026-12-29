@@ -28,6 +28,7 @@ Phase 4's own immediate need with the smallest correct addition.
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 import time
 
@@ -42,9 +43,12 @@ __all__ = [
     "OBJECT_TYPE_EVENT_RANKING",
     "main",
     "read_final_ranks_for_season",
+    "keep_rankings_current",
     "sync_event_rankings",
     "sync_season_rankings",
 ]
+
+logger = logging.getLogger(__name__)
 
 OBJECT_TYPE_EVENT_RANKING = "event_ranking"
 
@@ -65,6 +69,15 @@ def sync_event_rankings(event_key: str, *, database: Database, tba: TBAClient) -
         source=SOURCE_TBA, source_object_type=OBJECT_TYPE_EVENT_RANKING,
         source_object_id=event_key, payload=response.raw,
     ))
+
+
+def keep_rankings_current(event_key: str, *, database: Database, tba: TBAClient) -> None:
+    """sync_event_rankings as a follow-on to an event's results sync (2026-12-29): the live draft needs the official
+    ranks as soon as qualification ends. A failure is logged and never undoes or stops the results."""
+    try:
+        sync_event_rankings(event_key, database=database, tba=tba)
+    except Exception:  # noqa: BLE001 -- the results are already stored; the next refresh asks again
+        logger.exception("the official rankings of %s could not be updated", event_key)
 
 
 def sync_season_rankings(

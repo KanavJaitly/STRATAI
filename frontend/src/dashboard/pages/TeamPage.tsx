@@ -6,6 +6,7 @@ import type { EventMatchesResponse, ScoutingView, TeamMetricsResponse, TeamStren
 import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { useOurTeam } from '../../team/ours'
+import { SkillsGraph } from '../../workspace/SkillsGraph'
 import { TeamNotebook } from '../../workspace/TeamNotebook'
 import { AsOfControl } from '../asOf'
 import { MatchVideo } from '../MatchVideo'
@@ -52,6 +53,7 @@ export function TeamPage() {
       <ResourceView resource={strength} what="Team strength">
         {(data) => <><StrengthView view={data.strength} /><EpaSourceNote epa={data.epa} /></>}
       </ResourceView>
+      <SkillsGraph key={`${eventKey}:${team}`} eventKey={eventKey} team={team} asOf={asOf} />
       {!asOf && <TeamNotebook eventKey={eventKey} team={team} />}
       {!asOf && <MatchVideo eventKey={eventKey} team={team} />}
       <ResourceView resource={matches} what="Match history">
@@ -107,7 +109,7 @@ export function StrengthView({ view, compact = false, level = 2 }: { view: TeamS
   // When every EPA part is absent for one reason, the reason is stated once instead of in each cell.
   const sharedEpaReason = epaParts.every((m) => m.value === null && m.absent_reason === epa.total.absent_reason)
     && !epa.withheld_reason ? epa.total.absent_reason : null
-  const source = epaSourceText(epa)
+  const source = epaSourceText(epa, view.event_key)
   const autoPoints: ChartPoint[] = view.auto_points.season_by_event.map((e) => ({
     label: e.event_key, value: e.average_auto_points.value, note: e.average_auto_points.absent_reason,
   }))
@@ -158,7 +160,8 @@ export function StrengthView({ view, compact = false, level = 2 }: { view: TeamS
           </tbody>
         </table>
       </div>
-      <p className="small muted">Only from scouting reports, never guessed from scores.</p>
+      <p className="small muted">Only from the scouting data an administrator imported, never guessed from scores. What our own
+        scouts wrote is not counted here; signed-in members who may see it find it under “Our scouting”.</p>
       {!compact && autoPoints.length > 0 && (
         <BarChart title="Average alliance auto points at each event this season" unit="points" points={autoPoints} />
       )}

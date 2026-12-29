@@ -5,8 +5,10 @@ import { useParams } from 'react-router-dom'
 
 import { dashboardApi } from '../../api/dashboard'
 import type { EventAnalysisResponse, EventMatchesResponse, EventTeamsResponse, LabelledTeams, Measure, QualificationForecastResponse, TeamStrengthView, Validation } from '../../api/generated'
+import { useAuth } from '../../auth/authState'
 import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
+import { RobotTypes } from '../../workspace/RobotTypes'
 import { AsOfControl } from '../asOf'
 import { PageLink } from '../../auth/guards'
 import { AllianceTeams, PageHeader, TabPanel, Tabs, TeamChip } from '../common'
@@ -23,6 +25,7 @@ const TABS = [
   { id: 'matches', label: 'Matches' },
   { id: 'forecast', label: 'Forecast' },
 ]
+const TYPES_TAB = { id: 'robot-types', label: 'Robot types' }
 
 /** A tab's data is fetched the first time the tab is opened, then kept (no refetch on switching back). */
 function useVisited(active: string): [(id: string) => boolean, () => void] {
@@ -35,7 +38,9 @@ function useVisited(active: string): [(id: string) => boolean, () => void] {
 export function EventPage() {
   const eventKey = useParams().eventKey ?? ''
   const [asOf] = useAsOf()
-  const [tab, setTab] = useTab(TABS)
+  // The robot types come from the team's scouting, so only members who may read it get the tab.
+  const tabs = useAuth().can('scouting_view') ? [...TABS, TYPES_TAB] : TABS
+  const [tab, setTab] = useTab(tabs)
   const [visited, forgetOtherTabs] = useVisited(tab)
   const season = seasonOf(eventKey)
   const events = useResource((signal) => dashboardApi.events(season ?? 0, signal), `events:${season}`, season !== null)
@@ -69,7 +74,7 @@ export function EventPage() {
       <DataFreshness eventKey={eventKey} onChanged={asOf ? undefined : update} />
       <AsOfControl defaultNote="Leave empty to see everything up to now." />
       {tab === 'teams' && <p className="small muted">The team list is the same whatever time you choose.</p>}
-      <Tabs tabs={TABS} active={tab} onSelect={setTab} label="Event views" />
+      <Tabs tabs={tabs} active={tab} onSelect={setTab} label="Event views" />
       {tab === 'rankings' && <TabPanel id="rankings"><ResourceView resource={analysis} what="Rankings"
         loadingText="Working out the rankings (this can take several seconds)…">
         {(data) => <AnalysisView data={data} eventKey={eventKey} />}</ResourceView></TabPanel>}
@@ -79,6 +84,7 @@ export function EventPage() {
         {(data) => <MatchesView data={data} asOf={asOf} />}</ResourceView></TabPanel>}
       {tab === 'forecast' && <TabPanel id="forecast"><ResourceView resource={forecast} what="Forecast">
         {(data) => <ForecastView data={data} />}</ResourceView></TabPanel>}
+      {tab === 'robot-types' && <TabPanel id="robot-types"><RobotTypes eventKey={eventKey} asOf={asOf} /></TabPanel>}
     </>
   )
 }

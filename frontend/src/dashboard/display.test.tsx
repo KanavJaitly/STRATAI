@@ -6,7 +6,7 @@ import { ApiRequestError } from '../api/client'
 import { measure, scoreRatingWin, unvalidatedWin, validatedWin } from '../test/dashboardFixtures'
 import { axeViolations } from '../test/dashboard'
 import { BarChart } from './charts'
-import { formatNumber, reasonText, strategyUnavailable } from './labels'
+import { epaSourceText, formatNumber, reasonText, strategyUnavailable } from './labels'
 import { Absent, CalibratedProbabilityView, MeasureValue, OddsView, RefusalNotice, ValidationBadge } from './display'
 
 describe('probability display (P8-Q4)', () => {
@@ -180,4 +180,10 @@ describe('strategyUnavailable', () => {
       'Too few matches have been played this season to compare scores.'])
     expect(strategyUnavailable(['playoff_model_unavailable'])).toHaveLength(1)
   })
+})
+
+it("never calls last season's EPA up to date at an event of a new game", () => {
+  const epa = { epa_value_source: 'statbotics', source_event_key: '2026dal', epa_source_state: 'current' }
+  expect(epaSourceText(epa, '2026mrcmp')).toBe('Statbotics, from event 2026dal, up to date')
+  expect(epaSourceText(epa, '2027njfla')).toBe('Statbotics, from event 2026dal, the 2026 game, so not points in this one')
 })

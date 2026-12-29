@@ -66,7 +66,7 @@ from data.lineage import LineageEntry, LineageStore
 from data.orchestrator import PipelineRunRecorder
 from data.serving.repository import CanonicalRepository
 from data.staging.quality import DataQualityRecorder, QualityIssue, summarize
-from database.connection import Database
+from database.connection import Database, read_snapshot
 
 __all__ = [
     "ENTITY_TYPE_TEAM_METRICS",
@@ -392,9 +392,8 @@ def compute_event_team_metrics(
     Failure recovery mirrors sync_event: on any exception, the run is closed
     'failed' with the error message and re-raised. Nothing here uses a
     watermark (see this module's own docstring for why), so there is no
-    partial-progress state to roll back -- team_metrics rows already upserted
-    before a later team's computation fails simply stay correct, and a retry
-    recomputes every team fresh regardless of what a previous partial run did.
+    partial-progress state to roll back: every team's metrics are written together
+    or not at all, and a retry recomputes every team fresh.
 
     Phase 3 Milestone 11 added the quality step: every computed metric is
     checked (data.metrics.quality.check_team_metrics) before it is loaded, and
@@ -415,28 +414,31 @@ def compute_event_team_metrics(
 
     run_id = recorder.start(PIPELINE_NAME, source=None, scope_key=event_key)
     try:
-        season = _season_for_event(database, event_key)
-        team_numbers = _teams_at_event(database, event_key)
-
         computed: list[TeamMetrics] = []
         lineage_entries: list[LineageEntry] = []
         issues: list[QualityIssue] = []
         match_lineage_cache: dict[str, Any] = {}
-        for team_number in team_numbers:
-            history = get_team_match_history(database, team_number, event_key)
-            observed_rows = _fetch_team_scouting_observations(database, team_number, event_key)
+        # One connection for every read, then one for every write (2026-12-29). A connection per statement was several
+        # hundred per event after each live update, and slowed every page the API served meanwhile.
+        with read_snapshot(database) as snapshot:
+            traced = LineageStore(snapshot) if type(lineage) is LineageStore else lineage
+            season = _season_for_event(snapshot, event_key)
+            team_numbers = _teams_at_event(snapshot, event_key)
+            for team_number in team_numbers:
+                history = get_team_match_history(snapshot, team_number, event_key)
+                observed_rows = _fetch_team_scouting_observations(snapshot, team_number, event_key)
 
-            metrics = _assemble_team_metrics(team_number, event_key, season, history, observed_rows)
-            # Checked after computation and before the load, the same position
-            # stage_batch screens a staged entity in. Findings never gate the
-            # load: they annotate a row that is about to be stored either way.
-            issues.extend(check_team_metrics(metrics, matches_due=history.matches_due))
-            repository.load_team_metrics(metrics)
-            computed.append(metrics)
+                metrics = _assemble_team_metrics(team_number, event_key, season, history, observed_rows)
+                # Checked after computation and before the load, the same position
+                # stage_batch screens a staged entity in. Findings never gate the
+                # load: they annotate a row that is about to be stored either way.
+                issues.extend(check_team_metrics(metrics, matches_due=history.matches_due))
+                computed.append(metrics)
 
-            lineage_entries.extend(_lineage_entries_for_team(
-                lineage, team_number, event_key, history.match_keys, observed_rows, match_lineage_cache,
-            ))
+                lineage_entries.extend(_lineage_entries_for_team(
+                    traced, team_number, event_key, history.match_keys, observed_rows, match_lineage_cache,
+                ))
+        repository.load_event_team_metrics(computed)
 
         issue_keys = sorted({_issue_key(issue) for issue in issues})
         quality.record(_new_since_previous_run(database, event_key, run_id, issues), run_id)

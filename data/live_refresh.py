@@ -29,7 +29,20 @@ FINISHED_TODAY = timedelta(minutes=30)  # finals played: only corrections are le
 NEAR = timedelta(hours=1)  # the schedule appears shortly before an event; corrections arrive shortly after
 NEAR_BEFORE_DAYS, NEAR_AFTER_DAYS = 3, 3
 STATBOTICS_EVERY = timedelta(hours=1)  # one request per team, and nothing served in-event depends on it
+CATCH_UP_AT_ONCE = 2  # earlier events per refresh whose Statbotics numbers are still missing
 SEASON_EVERY = timedelta(hours=24)
+
+# This season's finished events that teams of one event played at and that have no Statbotics numbers, latest first.
+_MISSING_STATS_SQL = """
+SELECT e.event_key FROM events e JOIN events here ON here.event_key = %(event)s
+WHERE e.season = here.season AND e.end_date < here.start_date AND NOT e.event_key = ANY(%(tried)s)
+  AND NOT EXISTS (SELECT 1 FROM team_event_stats s WHERE s.event_key = e.event_key)
+  AND EXISTS (SELECT 1 FROM matches m JOIN match_teams mt ON mt.match_key = m.match_key
+              WHERE m.event_key = e.event_key AND mt.team_number IN (
+                  SELECT t.team_number FROM matches n JOIN match_teams t ON t.match_key = n.match_key
+                  WHERE n.event_key = here.event_key))
+ORDER BY e.end_date DESC, e.event_key LIMIT %(limit)s
+"""
 MAX_AT_ONCE = 3
 
 
@@ -64,6 +77,7 @@ class LiveRefresher:
         self._lock = threading.Lock()
         self._busy: set[str] = set()
         self._statbotics_at: dict[str, datetime] = {}
+        self._caught_up_at: dict[str, datetime] = {}
 
     def event_viewed(self, event_key: str) -> bool:
         """Start a sync of the event if its results are due one. Returns whether one was started. Never raises."""
@@ -126,9 +140,11 @@ class LiveRefresher:
         from data.clients.statbotics import StatboticsClient
         from data.clients.tba import TBAClient
         from data.orchestrator import after_watch_sync, statbotics_probe_failure, sync_event
+        from data.rankings import keep_rankings_current
 
         with TBAClient(settings=self._settings) as tba:
             result = sync_event(event_key, database=self._database, tba=tba)  # results first, never behind Statbotics
+            keep_rankings_current(event_key, database=self._database, tba=tba)
             after_watch_sync(self._database, event_key, result, settings=self._settings)
             now = datetime.now(timezone.utc)
             if now - self._statbotics_at.get(event_key, now - STATBOTICS_EVERY) < STATBOTICS_EVERY:
@@ -141,8 +157,22 @@ class LiveRefresher:
                     logger.warning("Statbotics skipped for %s: %s", event_key, reason)
                     return
                 sync_event(event_key, database=self._database, tba=tba, statbotics=statbotics)
+                for earlier in self._missing_statbotics(event_key, now):
+                    result = sync_event(earlier, database=self._database, tba=tba, statbotics=statbotics)
+                    after_watch_sync(self._database, earlier, result, settings=self._settings)
             finally:
                 statbotics.close()
+
+    def _missing_statbotics(self, event_key: str, now: datetime) -> list[str]:
+        """Earlier events to ask Statbotics about again. It often starts weeks into a new game, after the first events
+        have left their own refresh window, and strategy odds need each team's numbers from an earlier event. Each is
+        tried at most once a day, because Statbotics may simply not have it."""
+        tried = [key for key, at in self._caught_up_at.items() if now - at < SEASON_EVERY]
+        with self._database.cursor() as cursor:
+            cursor.execute(_MISSING_STATS_SQL, {"event": event_key, "tried": tried, "limit": CATCH_UP_AT_ONCE})
+            found = [row[0] for row in cursor.fetchall()]
+        self._caught_up_at.update(dict.fromkeys(found, now))
+        return found
 
     def _sync_season(self, season: int) -> None:
         from data import pipeline

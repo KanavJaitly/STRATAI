@@ -55,10 +55,14 @@ export function epaText(code: string): string {
   return Object.hasOwn(EPA_TEXT, code) ? EPA_TEXT[code] : plainCode(code)
 }
 
-/** Where a team's EPA comes from: "Statbotics, from event 2026dal, up to date". */
-export function epaSourceText(epa: { epa_value_source: string | null; source_event_key: string | null; epa_source_state: string | null }): string {
+/** Where a team's EPA comes from: "Statbotics, from event 2026dal, up to date". With the event being looked at, an EPA from
+ * an earlier season's game says so instead of "up to date": those points are not this game's. */
+export function epaSourceText(epa: { epa_value_source: string | null; source_event_key: string | null; epa_source_state: string | null },
+  eventKey?: string): string {
+  const oldGame = !!eventKey && !!epa.source_event_key && epa.source_event_key.slice(0, 4) < eventKey.slice(0, 4)
   return [epa.epa_value_source && epaText(epa.epa_value_source), epa.source_event_key && `from event ${epa.source_event_key}`,
-    epa.epa_source_state && epaText(epa.epa_source_state)].filter(Boolean).join(', ')
+    oldGame ? `the ${epa.source_event_key!.slice(0, 4)} game, so not points in this one` : epa.epa_source_state && epaText(epa.epa_source_state),
+  ].filter(Boolean).join(', ')
 }
 
 export function formatNumber(value: number, digits = 1): string {

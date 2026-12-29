@@ -496,6 +496,18 @@ export interface EventOut {
   state_province: string | null
 }
 
+export interface EventSkillsOut {
+  as_of: string
+  compared_with: "event"
+  event_key: string
+  game: string | null
+  /** With fewer teams than this having a value, no standing is given. */
+  min_teams: number
+  season: number
+  skills: SkillSourceOut[]
+  teams: TeamSkillsOut[]
+}
+
 export interface EventTeamsResponse {
   event_key: string
   /** Every team rostered into at least one match, ascending. */
@@ -987,6 +999,15 @@ export interface RobotPlan {
   team_number: number
 }
 
+export interface RobotTypesOut {
+  as_of: string
+  event_key: string
+  min_matches: number
+  teams: TeamTypeOut[]
+  types: TypeResultOut[]
+  validation_status: "not_validated"
+}
+
 export interface RoleBody {
   role: "admin" | "base" | "strategy" | "drive" | "scout"
 }
@@ -1102,6 +1123,23 @@ export interface SignupBody {
   full_name: string
   join_code: string
   password: string
+}
+
+export interface SkillOut {
+  missing: "no_value" | "too_few_reports" | "too_few_teams" | "not_scouted" | "scouting_not_visible_to_you" | null
+  /** Matches or scouting reports behind the value, when the source counts them. */
+  n: number | null
+  /** The share of the event's other teams with a value that this team beats, 0 to 100 (a tie counts half); null with `missing` saying why. */
+  standing: number | null
+  /** The value behind it, in its source's own unit. */
+  value: number | null
+}
+
+export interface SkillSourceOut {
+  skill: "scoring" | "auto" | "endgame" | "defense" | "feeding" | "consistency"
+  /** Where this skill's values come from: one source for the whole event. */
+  source: "epa" | "score_rating" | "event_scores" | "own_scouts" | "shared_scouting" | null
+  teams_with_a_value: number
 }
 
 export interface SpecDraftBody {
@@ -1255,6 +1293,11 @@ export interface TeamSeedOut {
   team_number: number
 }
 
+export interface TeamSkillsOut {
+  skills: Record<string, SkillOut>
+  team_number: number
+}
+
 export interface TeamStrengthResponse {
   epa: EpaSourceInfo
   strength: TeamStrengthView
@@ -1271,6 +1314,19 @@ export interface TeamStrengthView {
   team_number: number
 }
 
+export interface TeamTypeOut {
+  /** Watched matches in which a scout rated its defense 2 or higher. */
+  matches_defended: number
+  matches_fed: number
+  matches_watched: number
+  /** Why there is no type. */
+  missing: "too_few_matches" | "skill_missing" | null
+  /** False when the call was close or rests on few matches. */
+  sure: boolean
+  team_number: number
+  type: "scorer" | "auto" | "climber" | "defender" | "feeder" | "all_round" | "developing" | null
+}
+
 export interface TurnOut {
   captain_named: boolean
   /** The captain the rules name now, if it can be determined. */
@@ -1279,6 +1335,14 @@ export interface TurnOut {
   index: number
   round: number | null
   seed: number
+}
+
+export interface TypeResultOut {
+  /** Qualification matches so far, added up over the type's teams. */
+  matches_played: number
+  matches_won: number
+  teams: number
+  type: "scorer" | "auto" | "climber" | "defender" | "feeder" | "all_round" | "developing"
 }
 
 export interface UnavailableOut {
