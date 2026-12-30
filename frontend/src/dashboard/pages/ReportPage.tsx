@@ -2,17 +2,17 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { dashboardApi, type Side } from '../../api/dashboard'
-import type { AssessmentOut, PreMatchReportResponse, PreMatchTeam, RobotPlan, StrategySide } from '../../api/generated'
+import type { PreMatchReportResponse, PreMatchTeam, RobotPlan } from '../../api/generated'
 import { DataFreshness } from '../../components/DataFreshness'
 import { useResource } from '../../components/useResource'
 import { AllianceTeams, PageHeader } from '../common'
-import { Absent, CalibratedProbabilityView, EpaSourceNote, MeasureValue, OddsView, ResourceView, When } from '../display'
+import { Absent, CalibratedProbabilityView, EpaSourceNote, MeasureValue, ResourceView, When } from '../display'
 import { BriefingPanel } from '../briefing'
 import { PredictionNote } from '../PredictionNote'
 import { SynergyView } from '../synergy'
 import { StrengthView } from './TeamPage'
 import { useAsOf } from '../asOfParams'
-import { reasonText, selectionText, sentence, sharedAbsence, strategyUnavailable } from '../labels'
+import { reasonText, sentence, sharedAbsence, strategyUnavailable } from '../labels'
 import { useEventName } from '../../workspace/events'
 import { MatchKeys, SavedPlan } from '../../workspace/MatchBrief'
 import { RoleIdeas } from '../../workspace/RoleIdeas'
@@ -91,19 +91,13 @@ function useOpenDetailsForPrint() {
   }, [])
 }
 
-/** The strategy the report shows for one side: the engine's recommendation, else its baseline. */
-function planFor(side: StrategySide | undefined): { plan: AssessmentOut | null; label: string } {
-  if (side?.recommended) return { plan: side.recommended, label: 'AI recommendation' }
-  if (side?.baseline) return { plan: side.baseline, label: 'basic plan' }
-  return { plan: null, label: '' }
-}
-
 function roleOf(robot: RobotPlan | undefined): string {
   if (!robot) return ''
   const role = robot.role ?? 'scoring'
   if (role === 'defense') return `Defense on ${robot.defense_target}`
   if (role === 'feeding') return `Feeding ${robot.feed_target}`
-  return `Scoring (${(robot.components ?? ['auto', 'teleop', 'endgame']).join(', ') || 'nothing'})`
+  const parts = robot.components ?? ['auto', 'teleop', 'endgame']
+  return parts.length === 3 ? 'Scoring' : `Scoring (${parts.join(', ') || 'nothing'})`
 }
 
 const EPA_PARTS = [{ key: 'total', name: 'EPA' }, { key: 'auto', name: 'Auto' }, { key: 'teleop', name: 'Teleop' },
@@ -125,7 +119,7 @@ function nothingToCompare(data: PreMatchReportResponse): string[] | null {
 function AllianceSection({ data, side, title }: { data: PreMatchReportResponse; side: Side; title: string }) {
   const teams = data.teams.filter((t) => t.alliance === side)
   const strategySide = data.strategy.sides.find((s) => s.side === side)
-  const { plan, label } = planFor(strategySide)
+  const plan = strategySide?.recommended ?? strategySide?.baseline ?? null
   const synergy = data.synergy.find((s) => s.alliance === side)
   const sharedEpaReason = epaAbsence(teams)
   const hide = sharedEpaReason !== null
@@ -137,9 +131,9 @@ function AllianceSection({ data, side, title }: { data: PreMatchReportResponse; 
     <section className={`card report-alliance alliance-border-${side}`} aria-labelledby={`report-${side}`}>
       <h2 id={`report-${side}`}>{title} <AllianceTeams teams={teams.map((t) => t.team_number)} eventKey={data.event_key} tone={side} /></h2>
       {(jobs || !hide) && <div className="table-scroll">
-        <table className="grid compact">
+        <table className="grid compact fits report-jobs">
           <caption className="visually-hidden">{title}: what each robot does and the points it usually adds</caption>
-          <thead><tr><th scope="col">Robot</th>{jobs && <th scope="col">Job ({label})</th>}
+          <thead><tr><th scope="col">Robot</th>{jobs && <th scope="col">Suggested job</th>}
             {!hide && EPA_PARTS.map((part) => <th scope="col" className="num" key={part.key}>{part.name}</th>)}</tr></thead>
           <tbody>
             {teams.map((t: PreMatchTeam) => (
@@ -156,10 +150,11 @@ function AllianceSection({ data, side, title }: { data: PreMatchReportResponse; 
       {sharedEpaReason && <p className="small muted">{sentence(reasonText(sharedEpaReason))}</p>}
       {!hide && lastGame.length > 0 && <p className="small">EPA for {lastGame.map((t) => `${t.team_number} (${t.strength.epa.source_event_key})`).join(', ')} is
         from an earlier season’s game, so its auto, teleop and endgame points do not describe this game.</p>}
-      {jobs && plan && <p className="small">Odds for this alliance with the {label}: <OddsView odds={plan.odds} />
-        {strategySide?.recommended && <span className="muted"> · {selectionText(strategySide.candidates_evaluated)}</span>}</p>}
+      {/* The plan's own odds come from another model than the chance to win above and read as a second answer to the same
+          question (Sven, 2026-12-30), so they stay in the plan comparison. */}
+      {jobs && <p className="small muted">The jobs are an idea, not a promise: nobody has measured how much a plan changes the result.</p>}
       {!jobs && strategySide && strategySide.unavailable_reasons.length > 0 && (
-        <p className="small muted">No strategy odds. {strategyUnavailable(strategySide.unavailable_reasons).join(' ')}</p>
+        <p className="small muted">No suggested jobs. {strategyUnavailable(strategySide.unavailable_reasons).join(' ')}</p>
       )}
       {!plan && data.strategy.absent_code && <p className="small muted">No jobs: <Absent reason={data.strategy.absent_code} /></p>}
       <details className="small"><summary>How well they fit together</summary>

@@ -118,11 +118,11 @@ def test_an_unvalidated_win_probability_never_states_its_number():
     assert not any(re.fullmatch(r"[\d.,%]+", v) for v in fact.values)  # codes such as m7_gate_failed aside
 
 
-def test_strategy_odds_and_labels_are_served_verbatim_and_kept_apart_from_the_win_probability():
+def test_the_strategy_keeps_its_jobs_and_labels_and_leaves_its_odds_out():
     facts = {f.id: f for f in report_facts(report_with_models())}
     red = facts["strategy.red"]
-    assert "65%" in red.statement and "not_validated" in red.statement
-    assert "separate model from the match win probability" in red.statement
+    assert "not_validated" in red.statement
+    assert "%" not in red.statement and not any("%" in v for v in red.values)  # one chance to win: the forecast's
     assert "defense on 9905" in red.statement and "feeding 9901" in red.statement
 
 

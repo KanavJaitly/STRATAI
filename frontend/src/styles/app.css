@@ -234,6 +234,7 @@ table.grid tbody tr:last-child > * { border-bottom: none; }
 table.grid tbody tr:hover > td, table.grid tbody tr:hover > th { background: oklch(1 0 0 / 0.03); }
 table.grid tbody th[scope='row'] { min-width: 9rem; font-weight: 500; white-space: normal; }
 table.grid th[scope='row'] { white-space: nowrap; }
+table.grid.report-jobs tbody th[scope='row'] { min-width: 4rem; }
 table.grid.compact th, table.grid.compact td { padding: 6px var(--s-2); }
 table.grid .num { text-align: right; }
 table.grid tr.day-row > * { padding-top: var(--s-4); font-size: var(--fs-label); font-weight: 600; color: var(--text-2); }
