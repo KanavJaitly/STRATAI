@@ -34,7 +34,7 @@ import numpy as np
 from ml.features.assembler import TeamFeatures
 from ml.features.score_components import ScoreComponents
 from ml.strategy.display import display_odds
-from ml.strategy.representation import SCORING_COMPONENTS, CoachObservation, Strategy, StrategyError
+from ml.strategy.representation import SCORING_COMPONENTS, CoachObservation, RobotPlan, Strategy, StrategyError
 
 MODEL_TYPE = "strategy_outcome_component"
 MODEL_VERSION = "1.0.0"
@@ -125,14 +125,12 @@ def missing_inputs(context: MatchContext) -> list[str]:
     return missing
 
 
-def _weight(strategy: Strategy, team_number: int, component: str,
-            observations: Sequence[CoachObservation]) -> int:
-    plan = strategy.plan_for(team_number)
+def _weight(plan: RobotPlan, component: str, observations: Sequence[CoachObservation]) -> int:
     if component not in plan.components:
         return 0
     if component == "teleop" and plan.role != "scoring":
         return 0
-    if any(o.disables(team_number, component) for o in observations):
+    if observations and any(o.disables(plan.team_number, component) for o in observations):
         return 0
     return 1
 
@@ -146,8 +144,9 @@ def alliance_means(teams: Sequence[TeamFeatures], strategy: Strategy,
         caps = capabilities(team)
         if caps is None:
             raise ValueError(f"team {team.team_number} has no measured capability")
+        plan = strategy.plan_for(team.team_number)
         for c in SCORING_COMPONENTS:
-            terms[c].append(_weight(strategy, team.team_number, c, observations) * caps[c])
+            terms[c].append(_weight(plan, c, observations) * caps[c])
     return {c: math.fsum(values) for c, values in terms.items()}
 
 

@@ -97,7 +97,7 @@ export function MatchPage() {
         ))}
       </fieldset>
       {ready ? <MatchBrief match={{ matchKey, eventKey, red, blue, side, asOf: match?.result ? match.scheduled_time : null }} news={news} saved={saved} />
-        : !matches.loading && <p className="notice notice-warn">This match does not have three teams on each alliance yet, so there is no brief to show.</p>}
+        : !matches.loading && !matches.error && <p className="notice notice-warn">This match does not have three teams on each alliance yet, so there is no brief to show.</p>}
       {tools && ready && (
         <Fold title="Make or compare plans" hint="The AI's plan beside yours, and saving yours">
           <PlanTools key={`${side}:${ours.join(',')}`} matchKey={matchKey} eventKey={eventKey} side={side} ours={ours} theirs={theirs}

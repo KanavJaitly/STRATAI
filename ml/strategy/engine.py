@@ -102,6 +102,18 @@ def candidate_strategies(own: Sequence[int], opponents: Sequence[int]) -> list[S
     return [Strategy(robots=combo) for combo in itertools.product(*per_robot)]  # type: ignore[arg-type]
 
 
+def _leaders(assessed: list[Assessment], count: int) -> list[Assessment]:
+    """The first `count` by (highest odds, fewest changes from the baseline, canonical JSON).
+
+    The JSON only separates candidates equal on the first two, so it is written only for those level with the last
+    place or better: the order is exactly that of sorting every candidate by all three."""
+    ranked = sorted(((-a.p_ours, a.strategy.changes_from_baseline()), i) for i, a in enumerate(assessed))
+    last = ranked[min(count, len(ranked)) - 1][0]
+    level = [(rank, assessed[i].strategy.canonical_json(), i) for rank, i in itertools.takewhile(
+        lambda r: r[0] <= last, ranked)]
+    return [assessed[i] for _, _, i in sorted(level)[:count]]
+
+
 class StrategyEngine:
     def __init__(self, model: ComponentOutcomeModel) -> None:
         self.model = model
@@ -125,8 +137,7 @@ class StrategyEngine:
             return Recommendation(side, None, (), 0, SELECTION_NOTE.format(n=0),
                                   unavailable_reason=",".join(baseline.evaluation.reasons), baseline=baseline)
         assessed = [self.assess(context, side, s, opponent_strategy) for s in candidate_strategies(own, opponents)]
-        assessed.sort(key=lambda a: (-a.p_ours, a.strategy.changes_from_baseline(), a.strategy.canonical_json()))
-        best, rest = assessed[0], assessed[1:1 + max_alternatives]
+        best, *rest = _leaders(assessed, 1 + max_alternatives)
         return Recommendation(side, best, tuple(rest), len(assessed), SELECTION_NOTE.format(n=len(assessed)),
                               baseline=baseline, vs_baseline=compare_odds(best.p_ours, baseline.p_ours))
 

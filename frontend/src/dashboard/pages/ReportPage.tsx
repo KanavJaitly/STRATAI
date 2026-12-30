@@ -39,7 +39,7 @@ export function ReportPage() {
     <article className="report">
       <DataFreshness eventKey={eventOfMatch(matchKey)} />
       {!report.data && <PageHeader title={`Pre-match report · ${matchNameFromKey(matchKey)}`} />}
-      <ResourceView resource={report} what="Pre-match report" loadingText="Putting the pre-match report together (a few seconds)…">
+      <ResourceView resource={report} what="Pre-match report" loadingText="Putting the pre-match report together (this can take up to a minute)…">
         {(data) => <Report data={data} ours={ours} setOurs={setOurs} asOf={asOf} />}
       </ResourceView>
     </article>

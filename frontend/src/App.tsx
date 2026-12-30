@@ -278,7 +278,7 @@ export function Shell() {
           : blocked ? (
             <><PageHeader title="Not part of your role" /><div className="notice notice-warn" role="alert">
               <p><strong>Your role does not include this page.</strong> Ask one of the team&apos;s administrators if
-                you need it.</p>
+                you need it. If you typed the address, check it for a mistake.</p>
               <p><Link to="/">Go to the events</Link></p>
             </div></>
           ) : (<>
