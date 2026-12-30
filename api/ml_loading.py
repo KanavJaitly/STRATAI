@@ -34,7 +34,12 @@ from ml.models.calibrated_win_prob import CALIBRATED_WIN_PROB_MODEL_TYPE, Calibr
 from ml.models.ranking_xgb_v2 import FEATURE_NAMES_V2, RankingXGBModelV2
 from ml.models.win_prob import FEATURE_NAMES as WIN_PROB_FEATURE_NAMES
 from ml.ratings.score_rating import SCORE_RATING_INPUTS, SCORE_RATING_MODEL_TYPE, ScoreRatingModel
-from ml.ratings.team_strength import STRENGTH_INPUTS, STRENGTH_MODEL_VERSION, TeamStrengthModel
+from ml.ratings.team_strength import (
+    CORRECTED_MODEL_VERSION,
+    STRENGTH_INPUTS,
+    STRENGTH_MODEL_VERSION,
+    TeamStrengthModel,
+)
 from ml.registry import MANIFEST_FILENAME, ModelManifest, load_registered_model, model_file_sha256
 
 __all__ = [
@@ -139,7 +144,7 @@ def load_pinned_win_prob_model(settings: Settings) -> ServedModel | None:
 
 
 def _registered_version(settings: Settings) -> str | None:
-    """The pinned rating's model_version, which says which of the two rules it holds. An unreadable manifest is None:
+    """The pinned rating's model_version, which says which rule it holds. An unreadable manifest is None:
     `_load` then refuses it and says why."""
     tag = settings.ml_score_rating_model_version_tag
     try:
@@ -153,7 +158,7 @@ def load_pinned_score_rating(settings: Settings) -> ServedModel | None:
     """The pinned scores-only rating, or None. Read `settings.ml_score_rating_model_version_tag` to tell "not pinned"
     (the D18 models serve) from "pinned but refused" (model_not_loaded; never a silent switch to the other model)."""
     rule = (ScoreRatingModel, tuple(SCORE_RATING_INPUTS))
-    if _registered_version(settings) == STRENGTH_MODEL_VERSION:
+    if _registered_version(settings) in (STRENGTH_MODEL_VERSION, CORRECTED_MODEL_VERSION):
         rule = (TeamStrengthModel, tuple(STRENGTH_INPUTS))
     return _load("score_rating", {SCORE_RATING_MODEL_TYPE: rule},
                  SCORE_RATING_MODEL_TYPE, settings.ml_score_rating_model_version_tag,

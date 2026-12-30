@@ -382,4 +382,13 @@ winners and Brier 0.138, against 79.9% and 0.141 for version 1.
   database.
 - **Going back to version 1:** set `ML_SCORE_RATING_MODEL_VERSION_TAG=v1` and
   `ML_SCORE_RATING_MODEL_SHA256=bc0eca5aa9e640464ac244ff9e78d3b5ca2fe94987e2abc665fd656ec372851f`. Both stay registered.
-- **Reproduce:** `python -m scripts.register_team_strength --matches DIR --registry DIR`.
+- **Reproduce:** `python -m scripts.register_team_strength --matches DIR --registry DIR --version-tag v2`.
+
+### 14.2 Version 3 (2026-12-30, registered as `score_rating/v3`, NOT pinned)
+
+The same strengths as version 2; only the win chance is worked out differently. `Correction` weighs five red-minus-blue
+signals: version 2's own edge, the plain difference in strength, each side's best robot, matches played this season (each
+robot counted up to 25) and how uncertain the strengths are. No new input. Exactly symmetric. Event rankings do not change.
+
+2026 qualification matches: 80.9% of winners and Brier 0.134, against 80.3% and 0.138. What else was tried, why 90% is out
+of reach, and how to switch it on: `.agent/readiness_2027/overnight/README.md`.

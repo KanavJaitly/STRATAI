@@ -6,6 +6,7 @@ committed model file. Synthetic data: no result here is evidence about any real 
 
 from __future__ import annotations
 
+import os
 import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -18,6 +19,7 @@ from api import create_app
 from api.dependencies import get_database
 from data.config import Settings
 from database.connection import Database, DatabaseConfig
+from ml.registry import model_file_sha256
 from tests.test_hosted_models import REGISTRY, render_env
 from tests.test_live_epa import _isolated_db_name
 
@@ -80,11 +82,14 @@ def database() -> Generator[Database, None, None]:
         _cleanup(db)
 
 
-@pytest.fixture
-def client(database, monkeypatch) -> Generator[TestClient, None, None]:
+@pytest.fixture(params=["pinned", "v3"])  # version 3 is committed but not pinned (Sven decides)
+def client(database, monkeypatch, request) -> Generator[TestClient, None, None]:
     for key, value in render_env().items():
         if key.startswith("ML_"):
             monkeypatch.setenv(key, value)
+    if request.param != "pinned":
+        monkeypatch.setenv("ML_SCORE_RATING_MODEL_VERSION_TAG", request.param)
+        monkeypatch.setenv("ML_SCORE_RATING_MODEL_SHA256", model_file_sha256(REGISTRY, "score_rating", request.param))
     monkeypatch.setenv("ML_REGISTRY_DIR", str(REGISTRY))
     monkeypatch.setenv("EPA_SOURCE", "statbotics")
     app = create_app(Settings())
@@ -146,7 +151,7 @@ def test_the_event_ranking_uses_the_rating_at_every_moment(client):
         assert ordering["teams"][-1]["team_number"] == ROOKIE and ordering["teams"][-1]["score"] is None
         assert ROOKIE not in body["captain_candidates"]["team_numbers"]
         assert body["captain_candidates"]["validation_status"] == "not_validated"
-        assert body["ranking_model_sha256"] == render_env()["ML_SCORE_RATING_MODEL_SHA256"]
+        assert body["ranking_model_sha256"] == os.environ["ML_SCORE_RATING_MODEL_SHA256"]
     assert "Low confidence: 13 of 13" in _analysis(client, T0)["ordering"]["evidence"]
     order = [t["team_number"] for t in _analysis(client, AFTER)["ordering"]["teams"]][:-1]
     assert set(order[:3]) == set(TEAMS[-3:]) and sum(abs(order.index(t) - (11 - i)) for i, t in enumerate(TEAMS)) <= 8

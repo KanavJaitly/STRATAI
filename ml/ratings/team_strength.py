@@ -14,6 +14,10 @@ Settings were chosen on 2022-2025 real qualification matches; 2026 and 2019 were
 - P(red wins) = Phi(sharpness * (red sum - blue sum) / sqrt(all variances + match noise)): exactly symmetric, no
   intercept, and closer to 50% while the teams are little known.
 
+**Version 3** (`Correction`; docs/ml_models.md section 14.2) keeps all of that and reads the final odds off five
+signals instead of one: the version 2 edge, the plain difference in strength, each side's best robot, matches played
+this season, and how uncertain the strengths are. Every signal is red minus blue, so it is exactly symmetric too.
+
 **Starting strengths** for the seasons already played are stored in the model file, because the served database does not
 hold their penalty points. A season with no stored start continues from the season before it, read from the database.
 A match without a published penalty count uses its full score.
@@ -42,6 +46,7 @@ from ml.ratings.score_rating import BoundScoreRating, ScoreRatingModel, TeamRati
 
 STRENGTH_RULE = "team_strength"
 STRENGTH_MODEL_VERSION = "2.0.0"
+CORRECTED_MODEL_VERSION = "3.0.0"
 STRENGTH_INPUTS = ["match.scheduled_time", "match.competition_level", "match.alliance_teams", "match.score_red",
                    "match.score_blue", "score_breakdown.foulPoints"]
 CHECKPOINT_EVERY, CHECKPOINTS_KEPT = 200, 4
@@ -73,6 +78,26 @@ class StrengthSettings:
         if not all(math.isfinite(v) for v in values.values()) or any(v <= 0 for k, v in values.items() if k not in free) \
                 or abs(self.alliance_correlation) >= 1 or not 0 <= self.mean_share <= 1:
             raise ValueError(f"team strength settings are out of range: {self}")
+
+
+@dataclass(frozen=True)
+class Correction:
+    """Version 3's weights, in log odds per unit of each red-minus-blue signal (`signals`)."""
+
+    edge: float
+    total: float
+    best_robot: float
+    matches_played: float  # per match, each robot counted up to `matches_cap`
+    uncertainty: float
+    matches_cap: int
+
+    def __post_init__(self) -> None:
+        if not all(math.isfinite(v) for v in asdict(self).values()) or self.matches_cap < 1:
+            raise ValueError(f"correction weights are out of range: {self}")
+
+    def probability(self, values: tuple[float, ...]) -> float:
+        weights = (self.edge, self.total, self.best_robot, self.matches_played, self.uncertainty)
+        return 0.5 * (1.0 + math.tanh(0.5 * math.fsum([w * v for w, v in zip(weights, values, strict=True)])))
 
 
 @dataclass(frozen=True)
@@ -313,8 +338,9 @@ def _foul_points(value: Any, score: int) -> int:
 class StrengthStore:
     """Seasons per database, each replayed when first asked for and again only from its first changed match."""
 
-    def __init__(self, settings: StrengthSettings, starts: Mapping[int, SeasonStart]) -> None:
-        self.settings, self.starts = settings, dict(starts)
+    def __init__(self, settings: StrengthSettings, starts: Mapping[int, SeasonStart],
+                 correction: Correction | None = None) -> None:
+        self.settings, self.starts, self.correction = settings, dict(starts), correction
         self._lock = threading.RLock()
         self._cached: dict[tuple[str, int], tuple[tuple, SeasonStart, SeasonStrengths]] = {}
         self._continued: dict[tuple[str, int], tuple[SeasonStrengths, SeasonStart]] = {}  # starts read from the database
@@ -418,15 +444,28 @@ class BoundStrength(BoundScoreRating):
             + 2 * s.noise * (1 - s.alliance_correlation)
         edge = math.fsum([t.value for t in red]) - math.fsum([t.value for t in blue])
         sharpness = s.sharpness if qualification else s.playoff_sharpness
-        return 0.5 * (1.0 + math.erf(sharpness * edge / math.sqrt(2 * variance)))
+        correction = self._store.correction
+        if correction is None or not red or not blue:
+            return 0.5 * (1.0 + math.erf(sharpness * edge / math.sqrt(2 * variance)))
+        return correction.probability(signals(sharpness * edge / math.sqrt(variance), red, blue, correction.matches_cap))
+
+
+def signals(edge: float, red: list[TeamStrength], blue: list[TeamStrength], matches_cap: int) -> tuple[float, ...]:
+    """What a `Correction` weighs, in its order, each red minus blue."""
+    def side(teams: list[TeamStrength]) -> tuple[float, ...]:
+        values = [t.value for t in teams]
+        return (math.fsum(values), max(values), sum(min(t.season_matches, matches_cap) for t in teams),
+                math.fsum([t.variance for t in teams]))
+    return (edge, *(r - b for r, b in zip(side(red), side(blue), strict=True)))
 
 
 class TeamStrengthModel(ScoreRatingModel):
     """The registered settings and starting strengths. `bound` ties it to a database for one request."""
 
-    def __init__(self, settings: StrengthSettings, starts: Mapping[int, SeasonStart]) -> None:
-        self.settings, self.starts = settings, dict(starts)
-        self.store = StrengthStore(settings, starts)
+    def __init__(self, settings: StrengthSettings, starts: Mapping[int, SeasonStart],
+                 correction: Correction | None = None) -> None:
+        self.settings, self.starts, self.correction = settings, dict(starts), correction
+        self.store = StrengthStore(settings, starts, correction)
 
     def bound(self, database: Database) -> BoundStrength:
         return BoundStrength(self.store, database)
@@ -435,7 +474,8 @@ class TeamStrengthModel(ScoreRatingModel):
         starts = {str(year): {"through": start.through, "teams": {str(t): [round(v, 5) for v in pair]
                                                                   for t, pair in sorted(start.teams.items())}}
                   for year, start in sorted(self.starts.items())}
-        path.write_text(json.dumps({"rule": STRENGTH_RULE, "settings": asdict(self.settings), "starts": starts},
+        extra = {"correction": asdict(self.correction)} if self.correction else {}
+        path.write_text(json.dumps({"rule": STRENGTH_RULE, "settings": asdict(self.settings), **extra, "starts": starts},
                                    separators=(",", ":")) + "\n", encoding="utf-8")
 
     @classmethod
@@ -447,11 +487,12 @@ class TeamStrengthModel(ScoreRatingModel):
             starts = {int(year): SeasonStart(float(start["through"]), {int(t): (float(v), float(p))
                                                                        for t, (v, p) in start["teams"].items()})
                       for year, start in body["starts"].items()}
-            return cls(StrengthSettings(**body["settings"]), starts)
+            correction = Correction(**body["correction"]) if "correction" in body else None
+            return cls(StrengthSettings(**body["settings"]), starts, correction)
         except (KeyError, TypeError) as exc:
             raise ValueError(f"{path} is not a team strength model file: {exc!r}") from exc
 
 
-__all__ = ["BoundStrength", "STRENGTH_INPUTS", "STRENGTH_MODEL_VERSION", "STRENGTH_RULE", "SeasonStart",
-           "SeasonStrengths", "StrengthMatch", "StrengthSettings", "StrengthStore", "TeamStrength", "TeamStrengthModel",
-           "next_season"]
+__all__ = ["BoundStrength", "CORRECTED_MODEL_VERSION", "Correction", "STRENGTH_INPUTS", "STRENGTH_MODEL_VERSION",
+           "STRENGTH_RULE", "SeasonStart", "SeasonStrengths", "StrengthMatch", "StrengthSettings", "StrengthStore",
+           "TeamStrength", "TeamStrengthModel", "next_season", "signals"]
