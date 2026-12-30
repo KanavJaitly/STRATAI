@@ -52,7 +52,7 @@ export function BarChart({ title, points, unit, height = 220, digits = 1 }: { ti
     <figure className="chart">
       <figcaption className="chart-title">{title} <span className="muted small">({unit})</span></figcaption>
       {present.length > 0 && (
-        <div className="chart-scroll">
+        <div className="chart-scroll" tabIndex={0} role="group" aria-label={`${title}, chart`}>
         <svg viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label={summary} className="chart-svg"
           preserveAspectRatio="xMidYMid meet">
           {ticks.map((t) => (

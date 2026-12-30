@@ -190,6 +190,8 @@ OPERATION_CLASSES = {
     "GET /workspace/role-ideas": OUTPUT,
     "GET /workspace/scouting/coverage": NOT_OUTPUT,
     "GET /workspace/prediction-scorecard": OUTPUT,
+    # 2026-12-30: The Blue Alliance's own standings, and the plans coaches saved, both as stored.
+    "GET /workspace/event-standings": NOT_OUTPUT, "GET /workspace/saved-plans": NOT_OUTPUT,
     # Phase 11 (classified 2026-11-04, docs/phase11.md): the team's live alliance-selection draft record. Recording,
     # correcting and reading the record is bookkeeping of observed actions, with deterministic rule checks
     # (workspaces.draft_log). The recommendations are an output: the P6-M7 engine, or the P11-FB1 rule over the P5-M4

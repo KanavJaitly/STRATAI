@@ -109,3 +109,60 @@ class TestApi:
         refused = ask(admin)
         assert refused.status_code == 404 and refused.json()["error"]["code"] == "model_not_loaded"
         assert SEASON  # the sentinel season has no pinned rating here; the served numbers are checked on real matches
+
+    def test_the_official_standings_are_the_stored_ones(self):
+        from data.landing.raw_writer import RawPayloadRecord, RawPayloadWriter
+        from data.rankings import OBJECT_TYPE_EVENT_RANKING
+        app = make_app()
+        base = member(app, "bo")
+
+        def ask(who, event=EVENT):
+            return who.get("/workspace/event-standings", params={"event_key": event})
+        assert ask(base).json() == {"event_key": EVENT, "stored_at": None, "teams": []}  # none yet: empty, never guessed
+        payload = {"rankings": [
+            {"rank": 2, "team_key": f"frc{TEAMS[0]}", "record": {"wins": 1, "losses": 2, "ties": 0}, "matches_played": 3, "sort_orders": [1.5, 9]},
+            {"rank": 1, "team_key": f"frc{TEAMS[1]}", "record": None, "matches_played": 3, "sort_orders": [3.25, 9]}],
+            "sort_order_info": [{"name": "Ranking Score", "precision": 2}]}
+        database = accounts._db()
+        try:
+            RawPayloadWriter(database).write(RawPayloadRecord("tba", OBJECT_TYPE_EVENT_RANKING, EVENT, payload))
+            first, second = ask(base).json()["teams"]
+            assert (first["team_number"], first["rank"], first["wins"], first["ranking_score"]) == (TEAMS[1], 1, None, 3.25)
+            assert (second["wins"], second["losses"], second["ties"], second["matches_played"]) == (1, 2, 0, 3)
+        finally:
+            with database.cursor() as c:
+                c.execute("DELETE FROM raw_source_payloads WHERE source_object_type = %s AND source_object_id = %s", (OBJECT_TYPE_EVENT_RANKING, EVENT))
+        assert ask(accounts.browser(app)).status_code == 401 and ask(base, "2099nope").status_code == 404
+
+    def test_a_saved_plan_is_the_newest_valid_one_and_only_for_those_who_plan_or_drive(self):
+        from ml.strategy.coach_inputs import COACH_SOURCE, CoachInputError, submit_coach_strategy
+        app = make_app()
+        admin = member(app, "ada")
+        drive, scout, base = join(app, admin, "dee", "drive"), join(app, admin, "sky", "scout"), member(app, "bo")
+        key, database = f"{EVENT}_qm1", accounts._db()
+        with database.cursor() as c:
+            c.execute("SELECT team_number FROM match_teams WHERE match_key = %s AND alliance_color = 'red' ORDER BY 1", (key,))
+            red = [r[0] for r in c.fetchall()]
+
+        def plan(author, teams, **first):
+            robots = [{"team_number": t} for t in teams]
+            robots[0].update(first)
+            return {"event_key": EVENT, "match_key": key, "author": author, "strategy": {"robots": robots}}
+
+        def ask(who, match_key=key):
+            return who.get("/workspace/saved-plans", params={"match_key": match_key})
+        try:
+            assert ask(drive).json() == {"match_key": key, "plans": []}
+            submit_coach_strategy(database, plan("old", red))
+            submit_coach_strategy(database, plan("new", red, components=["auto"]))
+            submit_coach_strategy(database, plan("other robots", [991, 992, 993]))
+            with pytest.raises(CoachInputError):
+                submit_coach_strategy(database, plan("broken", red, role="defense"))
+            for who in (drive, admin):
+                (saved,) = ask(who).json()["plans"]
+                assert (saved["side"], saved["author"], saved["strategy"]["robots"][0]["components"]) == ("red", "new", ["auto"])
+            assert [ask(w).status_code for w in (scout, base, accounts.browser(app))] == [403, 403, 401]
+            assert ask(admin, "2099nope_qm1").status_code == 404
+        finally:
+            with database.cursor() as c:
+                c.execute("DELETE FROM raw_source_payloads WHERE source = %s AND payload_json->>'match_key' = %s", (COACH_SOURCE, key))

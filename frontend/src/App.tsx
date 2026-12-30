@@ -28,6 +28,7 @@ import { SavedCopyNotice } from './components/SavedCopyNotice'
 import { WakingNotice } from './components/WakingNotice'
 import { hasOwnBranding, teamBranding } from './team/branding'
 import { GameSpecPage } from './pages/GameSpecPage'
+import { PageHeader } from './dashboard/common'
 import { EventPage } from './dashboard/pages/EventPage'
 import { EventsPage } from './dashboard/pages/EventsPage'
 import { MatchPage } from './dashboard/pages/MatchPage'
@@ -64,6 +65,10 @@ function SessionBar() {
   // On a phone the fields fold behind a toggle (CSS shows the toggle only on narrow screens); the access state stays
   // visible either way.
   const [expanded, setExpanded] = useState(false)
+  // Someone signed in who can already save needs none of this: their name is on the page and saving simply works. The bar
+  // then shows only where a season is chosen; it comes back whole when saving is off or needs an access key.
+  const quiet = accountWrites && (!access || (access.token_accepted && access.auth_mode !== 'session_and_token'))
+  if (quiet && !inInputs && !inSeasonArea) return null
   return (
     <div className={`session-bar${expanded ? '' : ' collapsed'}`}>
       {inInputs && (
@@ -83,6 +88,7 @@ function SessionBar() {
           </select>
         </label>
       )}
+      {!quiet && <>
       <button type="button" className="session-toggle link" aria-expanded={expanded} aria-controls="session-fields"
         onClick={() => setExpanded(!expanded)}>Your access</button>
       <div className="session-fields" id="session-fields">
@@ -103,6 +109,7 @@ function SessionBar() {
       <span className={`access ${access?.token_accepted ? 'access-ok' : 'access-ro'}`} data-testid="access">
         {accessText}
       </span>
+      </>}
     </div>
   )
 }
@@ -269,11 +276,11 @@ export function Shell() {
           ) : waiting ? <><p className="muted" role="status">Checking your sign-in…</p><WakingNotice /></>
           : needsSignIn ? <Navigate to={`/auth/login?next=${encodeURIComponent(pathname + search)}`} replace />
           : blocked ? (
-            <div className="notice notice-warn" role="alert">
+            <><PageHeader title="Not part of your role" /><div className="notice notice-warn" role="alert">
               <p><strong>Your role does not include this page.</strong> Ask one of the team&apos;s administrators if
                 you need it.</p>
               <p><Link to="/">Go to the events</Link></p>
-            </div>
+            </div></>
           ) : (<>
         <Routes>
           <Route path="/auth" element={<AuthLandingPage />} />

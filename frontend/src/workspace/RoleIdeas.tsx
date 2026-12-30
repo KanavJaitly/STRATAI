@@ -5,7 +5,6 @@ import { roleIdeas, type RoleIdea } from '../auth/api'
 import { useAuth } from '../auth/authState'
 import { useLoad } from '../components/common'
 import type { Side } from '../api/dashboard'
-import { ValidationBadge } from '../dashboard/display'
 import { PartUnavailable } from './EventParts'
 
 const VERB = { defense: 'defend', feeding: 'feed' } as const
@@ -24,18 +23,18 @@ function whyNone(idea: RoleIdea, minRating: number): string {
   }
 }
 
-export function RoleIdeas({ matchKey, side, news = 0 }: { matchKey: string; side: Side; news?: number }) {
+export function RoleIdeas({ matchKey, side, news = 0, played = false }: { matchKey: string; side: Side; news?: number;
+  /** A played match: nothing is left to scout for it, so without an idea there is nothing to say. */ played?: boolean }) {
   const allowed = useAuth().can('scouting_view')
   const { data, error, loading, reload } = useLoad(async () => (allowed ? roleIdeas(matchKey, side) : null), [matchKey, side, news, allowed])
   if (!allowed) return null
   const current = data?.match_key === matchKey && data.side === side ? data : null // never another match's ideas
   const given = current?.ideas.filter((i) => i.team_number !== null) ?? []
+  if (played && error == null && given.length === 0) return null
   return (
     <section className="card" aria-labelledby="role-ideas-heading">
-      <div className="card-head"><h2 id="role-ideas-heading">Defense and feeding ideas</h2>
-        <ValidationBadge validation={{ status: 'not_validated' }} compact /></div>
-      <p className="small muted">From our own scouts&apos; ratings, for the {side} alliance. They don&apos;t change the chance to win or
-        the odds: nobody has measured how many points defending or feeding is worth.</p>
+      <h2 id="role-ideas-heading">Defense and feeding ideas</h2>
+      <p className="small muted">From our own scouts&apos; ratings. Ideas to talk over: they do not change the chance to win.</p>
       {error != null && <PartUnavailable what="the ideas" error={error} retry={reload} />}
       {loading && !current && <p className="loading" role="status">Loading ideas…</p>}
       {current && (

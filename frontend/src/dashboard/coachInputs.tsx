@@ -16,7 +16,6 @@ import { useAuth } from '../auth/authState'
 import { WriteGate } from '../components/common'
 import { useSession } from '../state/session'
 import { RefusalNotice, When } from './display'
-import { StrategyTable } from './strategy'
 import { localInputToIso } from './asOfParams'
 
 /** A write whose fate is unknown (the connection failed after sending) must not be repeated blindly. */
@@ -74,8 +73,8 @@ function useWrite<T>() {
  * Stays mounted while the coach edits (a remount would lose a write still in flight and its outcome). The outcome
  * always describes the strategy that was sent; when the editor has changed since, that is said explicitly.
  */
-export function SaveCoachStrategy({ eventKey, matchKey, strategy, valid = true }: { eventKey: string; matchKey: string;
-  strategy: Strategy; valid?: boolean }) {
+export function SaveCoachStrategy({ eventKey, matchKey, strategy, valid = true, onSaved }: { eventKey: string; matchKey: string;
+  strategy: Strategy; valid?: boolean; onSaved?: () => void }) {
   const name = useCoachName()
   const write = useWrite<CoachStrategyStored>()
   const [sent, setSent] = useState<string | null>(null)
@@ -83,14 +82,15 @@ export function SaveCoachStrategy({ eventKey, matchKey, strategy, valid = true }
   const save = () => {
     if (!valid || write.busy) return // a click while in flight must not overwrite what was sent
     setSent(current)
-    void write.submit(() => dashboardApi.coachStrategy({ event_key: eventKey, match_key: matchKey, author: name,
-      strategy }))
+    void write.submit(async () => {
+      const stored = await dashboardApi.coachStrategy({ event_key: eventKey, match_key: matchKey, author: name, strategy })
+      onSaved?.()
+      return stored
+    })
   }
   const edited = sent !== null && sent !== current
   return (
     <div className="coach-write">
-      <h3>Save your plan</h3>
-      <StrategyTable strategy={strategy} caption="Plan to save" />
       <CoachWriteGate>
         <button type="button" disabled={!valid && !write.busy} aria-disabled={write.busy || undefined} onClick={save}>
           {write.busy ? 'Saving…' : 'Save this plan'}

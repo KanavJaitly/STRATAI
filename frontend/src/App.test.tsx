@@ -30,7 +30,7 @@ describe('app shell', () => {
   it('redirects the old game spec path', () => {
     mockApi({})
     renderShell('/game')
-    expect(screen.getByRole('heading', { name: /Game details/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Game details' })).toBeInTheDocument()
   })
 
   it.each([['/game', '/inputs/game'], ['/inputs', '/manuals'], ['/profiles', '/manuals'], ['/inputs/profiles', '/manuals'],
@@ -82,12 +82,12 @@ describe('app shell', () => {
     expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('does not keep the previous page title on a page without its own', async () => {
+  it('changes the browser title with the page', async () => {
     mockApi({ 'GET /health': { status: 'ok', env: 'test' }, 'GET /ready': { status: 'ready', checks: {} } })
     renderShell('/status')
     await screen.findByRole('heading', { name: 'System status' })
     expect(document.title).toBe('System status · STRATAI')
     await userEvent.click(screen.getByRole('link', { name: 'Game manual' }))
-    expect(document.title).toBe('STRATAI')
+    expect(document.title).toBe('Game manual · STRATAI')
   })
 })

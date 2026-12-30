@@ -40,7 +40,7 @@ describe('EventsPage (P8-M2 a)', () => {
     renderAt('/', '/', <EventsPage />)
     expect(await screen.findByRole('link', { name: 'Synthetic Test Event' })).toBeInTheDocument()
     expect(currentUrl()).toBe(`/?season=${year - 1}`)
-    expect(screen.getByRole('heading', { name: `${year - 1} season` })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: `All ${year - 1} events` })).toBeInTheDocument()
     expect(api.calls.filter((c) => c.path === '/events').map((c) => c.query.get('season')))
       .toEqual([String(year), String(year - 1)]) // one step back, no further
   })
@@ -51,7 +51,7 @@ describe('EventsPage (P8-M2 a)', () => {
     renderAt('/', '/', <EventsPage />)
     expect(await screen.findByRole('link', { name: 'Synthetic Test Event' })).toBeInTheDocument()
     expect(currentUrl()).toBe('/')
-    expect(screen.getByRole('heading', { name: `${year} season` })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: `All ${year} events` })).toBeInTheDocument()
   })
 
   it('never moves away from a season named in the URL, even an empty one', async () => {
@@ -65,11 +65,8 @@ describe('EventsPage (P8-M2 a)', () => {
   it('keeps the chosen season in the URL', async () => {
     mockApi({ 'GET /events': EVENTS })
     renderAt('/', '/?season=2099', <EventsPage />)
-    const input = await screen.findByRole('spinbutton')
-    await userEvent.clear(input)
-    await userEvent.type(input, '2098')
-    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
-    expect(currentUrl()).toBe('/?season=2098')
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Season' }), '2025')
+    expect(currentUrl()).toBe('/?season=2025')
   })
 
   it('shows a failure with a retry', async () => {
@@ -77,5 +74,15 @@ describe('EventsPage (P8-M2 a)', () => {
     renderAt('/', '/?season=2099', <EventsPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('puts finished events after the ones on now or ahead, and shows a long list only when asked', async () => {
+    const event = (n: number, start: string) => ({ ...EVENTS.events[0], event_key: `e${n}`, name: `Event ${n}`, start_date: start, end_date: start })
+    mockApi({ 'GET /events': { ...EVENTS, events: [event(1, '2001-03-01'), ...Array.from({ length: 30 }, (_, i) => event(i + 2, '2099-03-01'))] } })
+    renderAt('/', '/?season=2099', <EventsPage />)
+    expect(await screen.findByRole('link', { name: 'Event 2' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Event 1' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 31 events' }))
+    expect(screen.getAllByRole('row').at(-1)).toHaveTextContent('Event 1')
   })
 })

@@ -405,6 +405,19 @@ stand beside the odds and change none. Status: not proven yet; the two limits ar
   page: the robots of our next three unplayed matches that have under two ratings in defense or feeding, and the matches
   before ours in which they can be watched. A robot seen in three matches without enough ratings is listed apart.
 - `GET /workspace/prediction-scorecard?event_key=&as_of=` (`ml/views/prediction_scorecard.py`; `match_predictions`), on
-  the Drive team page and the event's Matches tab: how often the shown favorite won, next to how often the chances
+  the event's Matches tab: how often the shown favorite won, next to how often the chances
   themselves said it should. It is worked out again from what was known before each match, not a log of what was shown.
   50% calls, ties and matches without a number are counted apart. Under 20 matches it says that is too few to judge.
+
+## Match-day reads and the match brief (2026-12-30)
+
+- `GET /workspace/event-standings?event_key=` (`workspaces/match_day.py`, `data/rankings.py`; `team_info`): the
+  official qualification standings as stored from The Blue Alliance. Shown beside StratAI's order on the Rankings tab, and
+  as "Won so far" on Expected wins. A disqualified match is in neither the wins nor the losses, so a record can add up to
+  less than the matches played.
+- `GET /workspace/saved-plans?match_key=` (same module; `match_plan_view` or `strategy_tools`): the newest plan a coach saved
+  for each side of a match. Read only.
+- The match page opens on a brief: our chance to win, the other side's best scorer ("Stop this one"), our best scorer, the
+  skills that have numbers, our saved plan, defense and feeding ideas, and scout notes. The best scorer is the highest
+  Scoring skill, and is named only when all three robots of that alliance have one. The AI plan comparison is folded and is
+  not worked out until it is opened.

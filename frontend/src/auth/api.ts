@@ -7,6 +7,7 @@
 
 import { API_BASE } from '../api/client'
 import { requestJson } from '../api/http'
+import type { Strategy } from '../api/generated'
 import { forgetSavedCopies } from '../api/savedCopies'
 
 export const CSRF_HEADER = 'X-StratAI-CSRF'
@@ -53,6 +54,8 @@ export const WORKSPACE_ENDPOINTS = {
   roleIdeas: ['GET', '/workspace/role-ideas'],
   scoutingCoverage: ['GET', '/workspace/scouting/coverage'],
   predictionScorecard: ['GET', '/workspace/prediction-scorecard'],
+  eventStandings: ['GET', '/workspace/event-standings'],
+  savedPlans: ['GET', '/workspace/saved-plans'],
   previewScoutingImport: ['POST', '/workspace/scouting/imports/preview'],
   importScouting: ['POST', '/workspace/scouting/imports'],
   drafts: ['GET', '/workspace/alliance-selection/drafts'],
@@ -386,6 +389,20 @@ export interface PredictionScorecard { event_key: string; as_of: string; all: Ca
 
 export const predictionScorecard = (eventKey: string, asOf: string | null) =>
   call<PredictionScorecard>('predictionScorecard', { query: { event_key: eventKey, ...(asOf ? { as_of: asOf } : {}) } })
+
+/** One team's place in the official qualification standings, as The Blue Alliance gives it. */
+export interface Standing { team_number: number; rank: number; wins: number | null; losses: number | null; ties: number | null
+  matches_played: number | null; ranking_score: number | null }
+/** The official qualification standings (GET /workspace/event-standings); `teams` is empty before there are any. */
+export interface EventStandings { event_key: string; stored_at: string | null; teams: Standing[] }
+
+export const eventStandings = (eventKey: string) =>
+  call<EventStandings>('eventStandings', { query: { event_key: eventKey } })
+
+/** The newest plan our coaches saved for each alliance of a match (GET /workspace/saved-plans). */
+export interface SavedPlans { match_key: string; plans: { side: 'red' | 'blue'; author: string; saved_at: string | null; strategy: Strategy }[] }
+
+export const savedPlans = (matchKey: string) => call<SavedPlans>('savedPlans', { query: { match_key: matchKey } })
 
 export const teamScouting = {
   scouts: () => call<{ membership_id: number; name: string; role: Role }[]>('scouts'),

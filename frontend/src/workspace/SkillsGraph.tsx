@@ -9,17 +9,10 @@ import { useAuth } from '../auth/authState'
 import { useLoad } from '../components/common'
 import { PartUnavailable } from './EventParts'
 import { TeamTypeLine } from './RobotTypes'
-
-const CORNERS: { skill: SkillName; label: string }[] = [{ skill: 'scoring', label: 'Scoring' }, { skill: 'auto', label: 'Auto' },
-  { skill: 'endgame', label: 'Endgame' }, { skill: 'defense', label: 'Defense' }, { skill: 'feeding', label: 'Feeding' },
-  { skill: 'consistency', label: 'Consistency' }]
+import { MISSING, SKILLS as CORNERS } from './skillWords'
 
 const SOURCE: Record<string, string> = { epa: 'Statbotics', score_rating: 'final scores', event_scores: 'scores at this event',
   own_scouts: 'our scouts', shared_scouting: 'imported scouting' }
-
-const MISSING: Record<NonNullable<TeamSkill['missing']>, string> = { no_value: 'no number yet',
-  too_few_reports: 'needs 2 scouting ratings', too_few_teams: 'too few teams to compare', not_scouted: 'not scouted yet',
-  scouting_not_visible_to_you: 'needs scouting you cannot open' }
 
 type Skills = Record<SkillName, TeamSkill>
 
@@ -129,8 +122,7 @@ function Graph({ data, team }: { data: EventSkills; team: number }) {
   const source = Object.fromEntries(data.skills.map((s) => [s.skill, s.source]))
   return (
     <>
-      <p className="small muted">Each corner is how many of the other teams at this event the team beats at that skill, out of
-        100. The dashed line is the middle, 50. It compares teams here and does not predict results.</p>
+      <p className="small muted">90 means better than 90% of the other teams here. The dashed line is the middle.</p>
       <label className="skills-compare">Compare with
         <select value={chosen ?? ''} onChange={(e) => setChosen(e.target.value ? Number(e.target.value) : null)}>
           <option value="">Nobody</option>
@@ -163,8 +155,7 @@ function Graph({ data, team }: { data: EventSkills; team: number }) {
           </table>
         </div>
       </div>
-      <p className="small muted">Defense and feeding come only from scouting, never from scores. Consistency uses the whole
-        alliance&apos;s scores. A hollow corner has no number yet.</p>
+      <p className="small muted">A hollow corner has no number yet. Consistency uses the whole alliance&apos;s scores.</p>
     </>
   )
 }

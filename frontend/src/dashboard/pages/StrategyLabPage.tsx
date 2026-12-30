@@ -8,6 +8,7 @@ import { PageHeader } from '../common'
 import { ResourceView } from '../display'
 import { StrategyWorkbench } from '../strategy'
 import { WinProbabilityView } from './MatchPage'
+import { PredictionNote } from '../PredictionNote'
 import { useAsOf } from '../asOfParams'
 import { seasonOf } from '../routing'
 import { useEventName } from '../../workspace/events'
@@ -91,6 +92,13 @@ export function StrategyLabPage() {
       </section>
       {ready && (
         <>
+          <section className="card" aria-labelledby="hyp-winprob">
+            <h2 id="hyp-winprob">Chance to win</h2>
+            <ResourceView resource={winProbability} what="win probability">
+              {(data) => <WinProbabilityView data={data} />}
+            </ResourceView>
+          </section>
+          <PredictionNote model={winProbability.data?.model_type} evidence={[winProbability.data?.evidence]} />
           <fieldset className="side-choice">
             <legend>Plan for</legend>
             {(['red', 'blue'] as Side[]).map((s) => (
@@ -101,14 +109,10 @@ export function StrategyLabPage() {
               </label>
             ))}
           </fieldset>
+          <section className="card" aria-label="Plans">
           <StrategyWorkbench key={`${side}:${red.join(',')}:${blue.join(',')}:${context}:${asOf}`} side={side} recommendation={recommendation} ours={side === 'red' ? red : blue}
             theirs={side === 'red' ? blue : red}
             ops={{ compare: (body, signal) => dashboardApi.hypotheticalCompare({ ...pairing, ...body }, asOf, signal) }} />
-          <section className="card" aria-labelledby="hyp-winprob">
-            <h2 id="hyp-winprob">Chance to win</h2>
-            <ResourceView resource={winProbability} what="win probability">
-              {(data) => <WinProbabilityView data={data} />}
-            </ResourceView>
           </section>
         </>
       )}

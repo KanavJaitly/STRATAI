@@ -23,14 +23,39 @@ export function eventOfMatch(matchKey: string): string {
   return matchKey.split('_')[0]
 }
 
-/** A short match label: "Qual 12", "Semifinal 2-1", or the key. */
+const LEVELS: Record<string, string> = { qf: 'Quarterfinal', sf: 'Semifinal', f: 'Final', quarterfinal: 'Quarterfinal', semifinal: 'Semifinal',
+  final: 'Final', eighthfinal: 'Eighthfinal', ef: 'Eighthfinal' }
+
+/** "Qualification", "Semifinal": a competition level in words. */
+export function levelName(level: string | null): string {
+  if (!level) return 'Unknown'
+  return LEVELS[level] ?? level.charAt(0).toUpperCase() + level.slice(1)
+}
+
+/** A match's name from its key alone: "2026njwas_qm45" is "Qual 45". */
+export function matchNameFromKey(matchKey: string): string {
+  const part = matchKey.split('_')[1] ?? matchKey
+  const found = /^([a-z]+)(\d+)(?:m(\d+))?$/.exec(part)
+  if (!found) return part
+  if (found[1] === 'qm') return `Qual ${found[2]}`
+  return LEVELS[found[1]] ? playoffLabel(LEVELS[found[1]], Number(found[2]), found[3] ? Number(found[3]) : null) : part
+}
+
+/** Playoffs since 2023 are double elimination: a semifinal is one match, numbered by its set (1 to 13); the finals are one
+ * set, numbered by match. Older brackets, and replays, keep both numbers. */
+function playoffLabel(name: string, set: number | null, match: number | null): string {
+  if (name === 'Final') return `Final ${match ?? set}`
+  return match === null || match === 1 ? `${name} ${set}` : `${name} ${set}-${match}`
+}
+
+/** A short match label: "Qual 12", "Semifinal 4", "Final 2", or the key. */
 export function matchLabel(match: { match_key: string; competition_level: string | null; match_number: number | null;
   set_number?: number | null }): string {
   const level = match.competition_level
   if (level === 'qualification' && match.match_number != null) return `Qual ${match.match_number}`
   if (level && match.match_number != null) {
-    const name = level.charAt(0).toUpperCase() + level.slice(1)
-    return match.set_number != null ? `${name} ${match.set_number}-${match.match_number}` : `${name} ${match.match_number}`
+    return match.set_number != null ? playoffLabel(levelName(level), match.set_number, match.match_number)
+      : `${levelName(level)} ${match.match_number}`
   }
   return match.match_key
 }

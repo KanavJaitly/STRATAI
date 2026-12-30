@@ -54,6 +54,12 @@ Model-backed parts then show `model_not_loaded`, and the pick list shows `not_ap
 
 ## Rules every view follows (P8-Q4, P8-Q5)
 
+> **Changed 2026-12-30 (Sven Morais, final-draft review).** How the predictions were tested is said once on each page that
+> has predictions (`frontend/src/dashboard/PredictionNote.tsx`), not in a badge beside every number. An unvalidated chance is
+> therefore shown as a percentage under that note; its served status stays on the element (`data-status`), and a reason that
+> is only true of that one match is still printed beside it. Where the text below says otherwise, this note is current. The
+> served numbers and labels are unchanged.
+
 **Probabilities are shown exactly as served.**
 - Strategy and playoff odds are the engine's display strings (`<5%`, `>95%`, 0.05 steps), with their validation
   status and reasons.
@@ -97,6 +103,10 @@ view is shareable and back/forward works.
 - Printing the report opens its collapsed sections.
 
 ## Views
+
+Since 2026-12-30: the event tabs are Rankings, Matches, Expected wins, Teams and Robot types; one rankings table replaces the
+predicted ranking, the contender lists and the team comparison; a column nobody has a number in is left out and named under
+the table; the match page opens on the match brief (`docs/team_workspaces.md`); the team page no longer calls `/metrics`.
 
 | Route | View | API operations | Notes |
 |---|---|---|---|

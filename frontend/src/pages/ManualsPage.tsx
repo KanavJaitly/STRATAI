@@ -13,6 +13,7 @@ import { sha256Hex } from '../lib/sha256'
 import { formatValue } from '../lib/format'
 import { useSession } from '../state/session'
 import { ManualSearch, RevisionBadge, RevisionCompare, StructurePanel } from './ManualStructure'
+import { PageHeader } from '../dashboard/common'
 
 const PROCESSING_TONE: Record<string, string> = {
   succeeded: 'approved', running: 'awaiting_review', failed: 'missing', needs_resolution: 'incomplete',
@@ -327,6 +328,7 @@ export function ManualsPage() {
 
   return (
     <>
+      <PageHeader title="Game manual" subtitle="Upload the official manual. StratAI reads it, then a person checks what it found." />
       <Section title={`${season} game manual`}>
         <ol className="steps">
           <li>Download the season's official game manual (PDF) from{' '}
@@ -350,7 +352,7 @@ export function ManualsPage() {
           <div className="table-scroll">
             <table className="grid compact">
               <thead><tr><th>#</th><th>File</th><th>Game</th><th>Version</th><th>Status</th><th>Fingerprint</th>
-                <th>Uploaded</th><th /></tr></thead>
+                <th>Uploaded</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
               <tbody>
                 {manuals.data.map((m) => (
                   <tr key={m.id} className={m.id === current?.id ? 'selected' : undefined}>

@@ -8,7 +8,8 @@ import { Link } from 'react-router-dom'
 import { teamScouting, type ScoutingReport, type TeamNotes } from '../auth/api'
 import { useAuth } from '../auth/authState'
 import { ErrorNotice, useAction, useLoad, When } from '../components/common'
-import { teamPath } from '../dashboard/routing'
+import { matchNameFromKey, teamPath } from '../dashboard/routing'
+import { EventName } from './EventChooser'
 import { PartUnavailable } from './EventParts'
 import { AnswerList, AnswerSummaries } from './Questions'
 import { Rating } from './Rating'
@@ -47,8 +48,8 @@ export function MatchNotebook({ eventKey, red, blue }: { eventKey: string; red: 
   if (!allowed) return null
   return (
     <section className="card" aria-labelledby="notebook-heading">
-      <h2 id="notebook-heading">Our scouting of these teams</h2>
-      <p className="small muted">Only what your own scouts recorded at this event, plus pit visits this season. Private to your team.</p>
+      <h2 id="notebook-heading">What our scouts saw</h2>
+      {data && data.some(recorded) && <p className="small muted">Tap a team for its notes, answers and photos. Private to your team.</p>}
       {error != null && <PartUnavailable what="your team's scouting" error={error} retry={reload} />}
       {loading && !data && <p className="loading" role="status">Loading your team&apos;s scouting…</p>}
       {data && !data.some(recorded) && <p className="muted">Nobody has scouted these teams yet.</p>}
@@ -83,7 +84,7 @@ function Notes({ notes, eventKey, reload }: { notes: TeamNotes; eventKey: string
       )}
       {notes.pit && (
         <div className="pit-visit">
-          <h4>Pit visit{notes.pit.event_key !== eventKey && <> at <code>{notes.pit.event_key}</code></>}</h4>
+          <h3>Pit visit{notes.pit.event_key !== eventKey && <> at <EventName eventKey={notes.pit.event_key} /></>}</h3>
           <AnswerList answers={notes.pit.answers} />
           {notes.pit.notes && <p className="user-text">{notes.pit.notes}</p>}
           <p className="small muted">{notes.pit.scout}, <When value={notes.pit.submitted_at} /></p>
@@ -100,13 +101,13 @@ function Reports({ reports }: { reports: ScoutingReport[] }) {
   if (said.length === 0) return null
   return (
     <>
-      <h4>What scouts wrote</h4>
+      <h3>What scouts wrote</h3>
       <ul className="scout-notes">
         {(all ? said : said.slice(0, FIRST_NOTES)).map((r) => (
           <li key={r.report_id}>
             {r.notes && <span className="user-text">{r.notes}</span>}
             <AnswerList answers={r.answers.filter((a) => a.type === 'text')} />
-            <span className="small muted">{r.match_key.split('_').pop()} · {r.scout}</span>
+            <span className="small muted">{matchNameFromKey(r.match_key)} · {r.scout}</span>
           </li>
         ))}
       </ul>

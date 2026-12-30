@@ -5,7 +5,10 @@ import { useState } from 'react'
 import { dashboardApi } from '../api/dashboard'
 import type { ScheduledMatchOut } from '../api/generated'
 import { useLoad } from '../components/hooks'
+import { matchLabel } from '../dashboard/routing'
 import { useTeamEvents } from '../team/teamEvents'
+
+export { matchLabel }
 
 /** The event a dashboard works on: the one chosen on the page, else the team's current event (Team > Settings > Our
  * events: pinned, happening now, next or most recent). Every member can read it, not only administrators. */
@@ -25,11 +28,6 @@ export function teamsOf(match: ScheduledMatchOut | undefined): { team: number; c
     ...match.blue_team_numbers.map((team) => ({ team, color: 'blue' as const }))]
 }
 
-export function matchLabel(match: { competition_level: string | null; set_number: number | null; match_number: number | null;
-  match_key: string }): string {
-  if (match.competition_level === 'qualification' && match.match_number) return `Qualification ${match.match_number}`
-  return match.match_key.split('_').pop() ?? match.match_key
-}
 
 /** "in 12 min", "in 1 h 5 min", "6 min ago". */
 export function untilText(ms: number): string {

@@ -20,7 +20,7 @@ export function DataTable<T extends Record<string, unknown>>({ rows, columns, ca
   render?: Partial<Record<keyof T & string, (row: T) => ReactNode>> }) {
   if (!rows.length) return <p className="muted">{empty}</p>
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" tabIndex={0} role="group" aria-label={caption ?? 'Table'}>
       <table className="grid compact">
         {caption && <caption>{caption}</caption>}
         <thead><tr>{columns.map((c) => <th key={c}>{c.replaceAll('_', ' ')}</th>)}</tr></thead>

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import type { CoverageRobot } from '../auth/api'
+import type { CoverageRobot, PredictionScorecard } from '../auth/api'
 import { axeViolations } from '../test/dashboard'
 import { mockApi } from '../test/mockApi'
 import { PredictionScorecardCard } from './PredictionScorecard'
@@ -40,32 +40,26 @@ it('says when every robot is covered, and when we have no match left', async () 
   expect(await screen.findByText(/Team 11 has no matches left/)).toBeInTheDocument()
 })
 
-const card = (over: object) => mockApi({ 'GET /workspace/prediction-scorecard': { event_key: '2027x', as_of: '2027-03-01T00:00:00Z',
+const card = (over: object): PredictionScorecard => ({ event_key: '2027x', as_of: '2027-03-01T00:00:00Z',
   all: { matches: 3, right: 2, expected_right: 2.2 }, strong: { matches: 2, right: 2, expected_right: 1.6 },
   close: { matches: 1, right: 0, expected_right: 0.6 }, left_out: { even: 1, no_number: 0, tied: 1 }, enough_to_judge: false,
   min_to_judge: 20, tuned_on_this_season: false, matches: [
     { ...name(1), favorite: 'red', chance: 0.8, winner: 'red', right: true, left_out: null },
-    { ...name(2), favorite: null, chance: 0.5, winner: 'blue', right: null, left_out: 'even' }], ...over } })
+    { ...name(2), favorite: null, chance: 0.5, winner: 'blue', right: null, left_out: 'even' }], ...over } as PredictionScorecard)
 
 it('says how often it was right, what it expected, and that few matches prove nothing', async () => {
-  card({})
-  const { container } = page(<PredictionScorecardCard eventKey="2027x" asOf={null} />)
+  const served = card({})
+  const { container } = page(<PredictionScorecardCard data={served} error={null} retry={async () => {}} />)
   expect((await screen.findByText('2 of 3')).closest('p')).toHaveTextContent(/matches \(67%\)\. Its own chances said to expect about 2\./)
   expect(screen.getByText(/too few matches to judge by: wait for at least 20/)).toBeInTheDocument()
   expect(screen.getByText('Not counted: 1 too close to call, 1 tied.')).toBeInTheDocument()
-  expect(screen.getByRole('row', { name: /Qual 1/, hidden: true })).toHaveTextContent(/Red 80%\s*Red\s*Yes/)
   expect(await axeViolations(container)).toEqual([])
 })
 
-it('gives no percentage without a finished match, and asks for nothing without permission', async () => {
+it('gives no percentage without a finished match', async () => {
   const none = { matches: 0, right: 0, expected_right: 0 }
-  card({ all: none, strong: none, close: none, left_out: { even: 0, no_number: 0, tied: 0 }, matches: [] })
-  const { container, unmount } = page(<PredictionScorecardCard eventKey="2027x" asOf={null} />)
+  const served = card({ all: none, strong: none, close: none, left_out: { even: 0, no_number: 0, tied: 0 }, matches: [] })
+  const { container } = page(<PredictionScorecardCard data={served} error={null} retry={async () => {}} />)
   expect(await screen.findByText(/No finished match/)).toBeInTheDocument()
   expect(container).not.toHaveTextContent('%')
-  unmount()
-  state.allowed = false
-  const api = mockApi({})
-  expect(page(<PredictionScorecardCard eventKey="2027x" asOf={null} />).container).toBeEmptyDOMElement()
-  expect(api.calls).toHaveLength(0)
 })
