@@ -70,4 +70,4 @@ def test_the_committed_models_load_with_renders_settings(monkeypatch):
     assert win_prob is not None and win_prob.version_tag == "d18"
     assert load_pinned_strategy_model(settings) is not None
     rating = load_pinned_score_rating(settings)
-    assert rating is not None and rating.version_tag == "v2"
+    assert rating is not None and rating.version_tag == "v3"

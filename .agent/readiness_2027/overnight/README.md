@@ -1,6 +1,7 @@
 # How often can the app call the winner? (2026-12-30)
 
-Asked for by Sven Morais: test on past events, get as accurate as possible, 90% if honest. Built, **not switched on**.
+Asked for by Sven Morais: test on past events, get as accurate as possible, 90% if honest. Built, and switched on by Sven
+on 2026-12-30.
 Data: TBA's raw matches for 2019 and 2022-2026 (101,912 matches). Research code: `scripts/`. Each season is called by
 settings and weights from earlier seasons, and each match from results scheduled before it.
 
@@ -49,9 +50,10 @@ that did nothing on 2022-2025, so the last row below is a second look at 2026.
 | 80% or more | 62% | 91.2% |
 | Everything | 100% | 81.9% |
 
-## Switching it on (Sven's decision)
-Set `ML_SCORE_RATING_MODEL_VERSION_TAG=v3` and `ML_SCORE_RATING_MODEL_SHA256=cc7ce6320006effa84197f7d8feda6d9004031e796cdc7fd8172db253787e7e0` in Render, `render.yaml` and
-`deploy/cloud_run/env.yaml`; change the two "80%" sentences in `frontend/src/dashboard/PredictionNote.tsx`. Version 2 stays registered.
+## Pins (Sven said yes on 2026-12-30)
+In `render.yaml` and `deploy/cloud_run/env.yaml`; Render itself is set by hand after the deploy that brings the model file.
+`ML_SCORE_RATING_MODEL_VERSION_TAG=v3` and `ML_SCORE_RATING_MODEL_SHA256=cc7ce6320006effa84197f7d8feda6d9004031e796cdc7fd8172db253787e7e0`.
+To go back: tag `v2`, sha256 `5d3fcd1ff9d03a50e3c9da063bcbc2cdfcf67e1eba76611d786725fba4a03110`.
 Still `not_validated`: 2026 was looked at in earlier work, so 2027 is the first untouched season.
 
 ## The website, on a private copy of the app

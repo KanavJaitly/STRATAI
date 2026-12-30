@@ -39,9 +39,9 @@ services:
         value: c76d329918e1667ae6f641ae6023e0649f34feb7c35064dea8b3db5cd1a8b0a2
       # The scores-only rating: win chances, forecasts and event rankings. Remove both lines to go back to d18 there.
       - key: ML_SCORE_RATING_MODEL_VERSION_TAG
-        value: v2
+        value: v3
       - key: ML_SCORE_RATING_MODEL_SHA256
-        value: 5d3fcd1ff9d03a50e3c9da063bcbc2cdfcf67e1eba76611d786725fba4a03110
+        value: cc7ce6320006effa84197f7d8feda6d9004031e796cdc7fd8172db253787e7e0
       - key: ML_STRATEGY_MODEL_VERSION_TAG
         value: p6m10-v1
       - key: ML_STRATEGY_MODEL_SHA256

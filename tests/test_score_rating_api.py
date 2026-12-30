@@ -82,7 +82,7 @@ def database() -> Generator[Database, None, None]:
         _cleanup(db)
 
 
-@pytest.fixture(params=["pinned", "v3"])  # version 3 is committed but not pinned (Sven decides)
+@pytest.fixture(params=["pinned", "v2"])  # version 2 stays registered as the way back
 def client(database, monkeypatch, request) -> Generator[TestClient, None, None]:
     for key, value in render_env().items():
         if key.startswith("ML_"):

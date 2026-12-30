@@ -365,7 +365,7 @@ refuses (`insufficient_features`) instead of showing 50%.
 **Reproduce:** `python -m scripts.register_score_rating --registry DIR` refits the slope and scores 2026 through this
 module, and refuses if the database does not hold the measured matches.
 
-### 14.1 Version 2 (2026-12-29, pinned as `score_rating/v2`)
+### 14.1 Version 2 (2026-12-29, pinned until 2026-12-30)
 
 `ml/ratings/team_strength.py`. Same job, routes, labels and limits as version 1; decided by Sven Morais on 2026-12-29.
 Each team has a strength **and an uncertainty**, updated by a Kalman filter; 81% of the points an alliance got from its
@@ -384,11 +384,11 @@ winners and Brier 0.138, against 79.9% and 0.141 for version 1.
   `ML_SCORE_RATING_MODEL_SHA256=bc0eca5aa9e640464ac244ff9e78d3b5ca2fe94987e2abc665fd656ec372851f`. Both stay registered.
 - **Reproduce:** `python -m scripts.register_team_strength --matches DIR --registry DIR --version-tag v2`.
 
-### 14.2 Version 3 (2026-12-30, registered as `score_rating/v3`, NOT pinned)
+### 14.2 Version 3 (2026-12-30, pinned as `score_rating/v3`)
 
 The same strengths as version 2; only the win chance is worked out differently. `Correction` weighs five red-minus-blue
 signals: version 2's own edge, the plain difference in strength, each side's best robot, matches played this season (each
 robot counted up to 25) and how uncertain the strengths are. No new input. Exactly symmetric. Event rankings do not change.
 
 2026 qualification matches: 80.9% of winners and Brier 0.134, against 80.3% and 0.138. What else was tried, why 90% is out
-of reach, and how to switch it on: `.agent/readiness_2027/overnight/README.md`.
+of reach, and how to go back: `.agent/readiness_2027/overnight/README.md`.
