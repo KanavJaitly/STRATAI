@@ -133,7 +133,7 @@ function AllianceSection({ data, side, title }: { data: PreMatchReportResponse; 
       {(jobs || !hide) && <div className="table-scroll">
         <table className="grid compact fits report-jobs">
           <caption className="visually-hidden">{title}: what each robot does and the points it usually adds</caption>
-          <thead><tr><th scope="col">Robot</th>{jobs && <th scope="col">Suggested job</th>}
+          <thead><tr><th scope="col">Robot</th>{jobs && <th scope="col">Job idea</th>}
             {!hide && EPA_PARTS.map((part) => <th scope="col" className="num" key={part.key}>{part.name}</th>)}</tr></thead>
           <tbody>
             {teams.map((t: PreMatchTeam) => (

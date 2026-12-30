@@ -53,3 +53,13 @@ that did nothing on 2022-2025, so the last row below is a second look at 2026.
 Set `ML_SCORE_RATING_MODEL_VERSION_TAG=v3` and `ML_SCORE_RATING_MODEL_SHA256=cc7ce6320006effa84197f7d8feda6d9004031e796cdc7fd8172db253787e7e0` in Render, `render.yaml` and
 `deploy/cloud_run/env.yaml`; change the two "80%" sentences in `frontend/src/dashboard/PredictionNote.tsx`. Version 2 stays registered.
 Still `not_validated`: 2026 was looked at in earlier work, so 2027 is the first untouched season.
+
+## The website, on a private copy of the app
+- **Event days** (`event_day.py`): 13 past events replayed with results released in steps by a stand-in for The Blue
+  Alliance, eight requests at once, one outage each. Every result was stored, nothing answered with a server error.
+- **Pages:** 15 events, every page kind, phone and laptop, admin, drive team, scout and base roles: no broken page.
+- **Odd requests:** 1,106 reads over 79 operations and 250 malformed saves: no server error.
+- **Actions in a browser:** accounts, scouting (offline, lost reply, signed out), and a live draft with two people: work.
+- **Tests:** backend 3,786 passed, 13 failed; the same 13 fail on the live version (missing files and data here).
+- **Fixed:** a database fault at sign-up was reported as "email already used"; report table cut off on phones.
+- **Not tested:** the live site itself, the 2027 game, strategy plans with Statbotics data (this copy has none).
