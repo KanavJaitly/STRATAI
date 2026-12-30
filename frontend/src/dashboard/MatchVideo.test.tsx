@@ -26,7 +26,7 @@ it('credits the source, sets a number against the event, and says what is doubtf
   expect(screen.queryByText('Top speed')).toBeNull()
   expect(screen.getByRole('row', { name: /^Defending/ })).toHaveTextContent('2nd of 3')
   const zones = screen.getAllByRole('listitem')
-  expect(zones[0]).toHaveTextContent("Synthetic Eventown zone 50%, middle 45%, opponents' zone 5%")
+  expect(zones[0]).toHaveTextContent('Synthetic Event50% Own45% Middle5% Opponents')
   expect(zones[1]).toHaveTextContent('Average robot here')
 })
 

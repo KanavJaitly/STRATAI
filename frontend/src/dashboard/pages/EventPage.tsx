@@ -17,7 +17,7 @@ import { useAsOf } from '../asOfParams'
 import { PageHeader, TabPanel, Tabs } from '../common'
 import { Absent, Chance, ChanceCell, EpaSourceNote, FieldBar, MeasureValue, ResourceView, When } from '../display'
 import { dateRangeText, formatNumber, reasonText, SCORE_RATING, sentence, sharedAbsence } from '../labels'
-import { MatchGrid } from '../MatchGrid'
+import { MatchRows } from '../MatchRows'
 import { PredictionNote } from '../PredictionNote'
 import { ReplayLink } from '../ReplayLink'
 import { useReplays } from '../replays'
@@ -293,7 +293,7 @@ function MatchesView({ data, asOf, forecast, scorecard }: { data: EventMatchesRe
       </div>
       {asOf && <p className="small muted">Showing results up to <When value={data.as_of} />. Later results are hidden, and so are playoff matches until alliance selection was done.</p>}
       {shown.length === 0 ? <p className="empty">No matches yet.</p> : (
-        <MatchGrid matches={shown} eventKey={data.event_key} focus={ours} caption={`Matches at ${data.event_key}`} extras={[
+        <MatchRows matches={shown} eventKey={data.event_key} focus={ours} caption={`Matches at ${data.event_key}`} extras={[
           ...(anyChance ? [{ head: 'Chance before the match', cell: chance }] : []),
           { head: <span className="visually-hidden">Report and replay</span>, cell: (m: ScheduledMatchOut) => <>
             <PageLink hideWhenBlocked to={reportPath(m.match_key, asOf)} aria-label={`Pre-match report for ${matchLabel(m)}`}>Report</PageLink>

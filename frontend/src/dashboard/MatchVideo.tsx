@@ -5,7 +5,7 @@ import { API_BASE } from '../api/client'
 import type { MatchVideoResponse, VideoZones } from '../api/generated'
 import { requestJson } from '../api/http'
 import { useLoad } from '../components/hooks'
-import { Rank, Strip } from './Strip'
+import { RangeLine, Rank } from './RangeLine'
 
 type Averaged = 'defending_seconds' | 'defended_seconds' | 'distance_m' | 'top_speed_m_s'
 
@@ -33,15 +33,15 @@ export function MatchVideo({ eventKey, team }: { eventKey: string; team: number 
       <p>{data.at_event ? 'At this event' : <>Not measured at this event. <strong>Whole {eventKey.slice(0, 4)} season</strong></>}, average
         per match over {stats.matches} match{stats.matches === 1 ? '' : 'es'}:</p>
       <div className="table-scroll">
-        <table className="grid compact fits strips">
+        <table className="grid compact fits ranges">
           <caption className="visually-hidden">Measured numbers against the other teams at this event</caption>
-          <thead><tr><th scope="col">Per match</th><th scope="col" className="strip-cell">Against the teams here</th>
+          <thead><tr><th scope="col">Per match</th><th scope="col" className="range-cell">Against the teams here</th>
             <th scope="col">Team {team}</th><th scope="col">Rank, most first</th></tr></thead>
           <tbody>
             {MEASURED.map(({ key, label, show }) => {
               const all = data.peers.map((p) => ({ team: p.team_number, value: p[key] }))
               return stats[key] !== null && (
-                <tr key={key}><th scope="row">{label}</th><td className="strip-cell"><Strip all={all} team={team} /></td>
+                <tr key={key}><th scope="row">{label}</th><td className="range-cell"><RangeLine all={all} team={team} /></td>
                   <td><strong>{show(stats[key])}</strong>{data.at_event && data.event_averages && data.event_averages[key] !== null
                     && <span className="skills-source">average {show(data.event_averages[key])}</span>}</td>
                   <td className="rank-cell"><Rank all={all} team={team} /></td></tr>
@@ -58,25 +58,24 @@ export function MatchVideo({ eventKey, team }: { eventKey: string; team: number 
   )
 }
 
-const PARTS = [{ key: 'own_zone_share', name: 'Own zone', tone: 'own' }, { key: 'middle_share', name: 'Middle', tone: 'middle' },
-  { key: 'opponent_zone_share', name: "Opponents' zone", tone: 'opponent' }] as const
+const PARTS = [{ key: 'own_zone_share', name: 'Own' }, { key: 'middle_share', name: 'Middle' },
+  { key: 'opponent_zone_share', name: 'Opponents' }] as const
 
-/** Where the robot spent its matches, one bar per event, with the average robot last. */
+/** Where the robot spent its matches: a small field per event, brighter where it was longer, and the average robot's last. */
 function Zones({ zones, team }: { zones: VideoZones[]; team: number }) {
   return (
     <>
-      <h3>Time in each zone</h3>
-      <p className="zone-key small" aria-hidden="true">{PARTS.map((p) => <span key={p.key} className={`zone-${p.tone}`}>{p.name}</span>)}</p>
-      <ul className="zones" aria-label={`Where team ${team} spent its matches`}>
+      <h3>Where it spends its time</h3>
+      <ul className="fields" aria-label={`Where team ${team} spent its matches`}>
         {zones.map((z) => (
-          <li key={z.event_key ?? 'average'} className={z.event_key ? undefined : 'zones-average'}>
-            <span>{z.event_key ? z.event_name ?? z.event_key : 'Average robot here'}</span>
-            <span className="visually-hidden">{PARTS.map((p) => `${p.name.toLowerCase()} ${share(z[p.key])}`).join(', ')}</span>
-            <span className="zone-bar" aria-hidden="true">{PARTS.map((p) => (
-              <span key={p.key} className={`zone-${p.tone}`} style={{ flexGrow: z[p.key] }}>{z[p.key] >= 0.1 && share(z[p.key])}</span>))}</span>
+          <li key={z.event_key ?? 'average'}>
+            <span className="small">{z.event_key ? z.event_name ?? z.event_key : 'Average robot here'}</span>
+            <span className={`mini-field${z.event_key ? '' : ' mini-average'}`}>{PARTS.map((p) => (
+              <span key={p.key} style={{ background: `oklch(1 0 0 / ${(z[p.key] * 0.5).toFixed(3)})` }}><strong>{share(z[p.key])}</strong> <span>{p.name}</span></span>))}</span>
           </li>
         ))}
       </ul>
+      <p className="small muted">Each drawing is the field, with the robot&apos;s own side on the left. Brighter means more time there.</p>
     </>
   )
 }

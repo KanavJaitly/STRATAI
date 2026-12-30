@@ -13,7 +13,7 @@ import { useOurTeam } from '../../team/ours'
 import { SkillsGraph } from '../../workspace/SkillsGraph'
 import { TeamNotebook } from '../../workspace/TeamNotebook'
 import { AsOfControl } from '../asOf'
-import { MatchGrid } from '../MatchGrid'
+import { MatchRows } from '../MatchRows'
 import { MatchVideo } from '../MatchVideo'
 import { BarChart } from '../charts'
 import { teamResults } from '../teamResults'
@@ -171,7 +171,7 @@ function HistoryView({ data, team }: { data: EventMatchesResponse; team: number 
           {untimed > 0 && <p className="small">{untimed} match{untimed === 1 ? ' has' : 'es have'} no scheduled time, so
             {untimed === 1 ? ' it is' : ' they are'} left out here and in the numbers above.</p>}
           <BarChart title="Alliance score in each match" unit="points" points={points} digits={0} />
-          <MatchGrid matches={mine} eventKey={data.event_key} focus={team} caption={`Team ${team}'s matches`} />
+          <MatchRows matches={mine} eventKey={data.event_key} focus={team} caption={`Team ${team}'s matches`} />
         </>
       )}
     </section>

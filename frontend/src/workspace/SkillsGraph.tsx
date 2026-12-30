@@ -7,8 +7,8 @@ import { useId, useState } from 'react'
 import { teamSkills, type EventSkills, type SkillName, type TeamSkill } from '../auth/api'
 import { useAuth } from '../auth/authState'
 import { useLoad } from '../components/common'
-import type { OnStrip } from '../dashboard/ranks'
-import { Rank, Strip } from '../dashboard/Strip'
+import type { OnRange } from '../dashboard/ranks'
+import { RangeLine, Rank } from '../dashboard/RangeLine'
 import { PartUnavailable } from './EventParts'
 import { TeamTypeLine } from './RobotTypes'
 import { MISSING, SKILLS as CORNERS } from './skillWords'
@@ -121,11 +121,11 @@ function Graph({ data, team }: { data: EventSkills; team: number }) {
   const compared = skillsOf(chosen)
   const other = chosen !== null && compared ? { team: chosen, skills: compared } : null
   if (!skills) return <p className="muted">This team is not on the event&apos;s match schedule, so it cannot be compared yet.</p>
-  const all = (skill: SkillName): OnStrip[] => data.teams.map((t) => ({ team: t.team_number, value: t.skills[skill].value }))
+  const all = (skill: SkillName): OnRange[] => data.teams.map((t) => ({ team: t.team_number, value: t.skills[skill].value }))
   const source = Object.fromEntries(data.skills.map((s) => [s.skill, s.source]))
   return (
     <>
-      <p className="small muted">90 means better than 90% of the other teams here. The dashed line is the middle. In each strip a thin line is a team, best on the right.</p>
+      <p className="small muted">90 means better than 90% of the other teams here. The dashed line is the middle. On each line the thick part is where the middle half of the teams are, and the diamond is this team; further right is better.</p>
       <label className="skills-compare">Compare with
         <select value={chosen ?? ''} onChange={(e) => setChosen(e.target.value ? Number(e.target.value) : null)}>
           <option value="">Nobody</option>
@@ -142,15 +142,15 @@ function Graph({ data, team }: { data: EventSkills; team: number }) {
           <Hexagon team={team} skills={skills} other={other} />
         </figure>
         <div className="table-scroll">
-          <table className="grid compact fits strips">
+          <table className="grid compact fits ranges">
             <caption className="visually-hidden">The numbers behind the skills graph</caption>
-            <thead><tr><th scope="col">Skill</th><th scope="col" className="strip-cell">Against the teams here</th><th scope="col">Rank</th><th scope="col">Team {team}</th>{other && <th scope="col">Team {other.team}</th>}
+            <thead><tr><th scope="col">Skill</th><th scope="col" className="range-cell">Against the teams here</th><th scope="col">Rank</th><th scope="col">Team {team}</th>{other && <th scope="col">Team {other.team}</th>}
             </tr></thead>
             <tbody>
               {CORNERS.map(({ skill, label }) => (
                 <tr key={skill}>
                   <th scope="row">{label}{source[skill] && <span className="skills-source">{SOURCE[source[skill]!]}</span>}</th>
-                  <td className="strip-cell"><Strip all={all(skill)} team={team} other={other?.team} /></td>
+                  <td className="range-cell"><RangeLine all={all(skill)} team={team} other={other?.team} /></td>
                   <td className="rank-cell">{skills[skill].standing === null ? <span className="muted">—</span> : <Rank all={all(skill)} team={team} />}</td>
                   <Cell skill={skills[skill]} source={source[skill]} who={other ? team : undefined} />
                   {other && <Cell skill={other.skills[skill]} source={source[skill]} who={other.team} />}

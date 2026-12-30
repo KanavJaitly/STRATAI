@@ -83,6 +83,13 @@ export function AllianceTeams({ teams, eventKey, tone }: { teams: number[]; even
   )
 }
 
+/** An alliance's robots without its name, for a table whose column says it. A disqualified robot is struck through. */
+export function AllianceRobots({ teams, eventKey, tone, out }: { teams: number[]; eventKey: string; tone: 'red' | 'blue'; out: number[] }) {
+  return <span className="alliance">{teams.map((t) => (out.includes(t)
+    ? <s key={t}><TeamChip team={t} eventKey={eventKey} tone={tone} /><span className="visually-hidden"> (disqualified)</span></s>
+    : <TeamChip key={t} team={t} eventKey={eventKey} tone={tone} />))}</span>
+}
+
 /** A match's result as served, or why it is withheld at this moment. */
 export function ResultCell({ match }: { match: ScheduledMatchOut }) {
   if (!match.result) return <Absent reason={match.result_withheld_reason ?? 'no result'} />
