@@ -160,7 +160,7 @@ export function StrategyWorkbench({ side, recommendation, ours, theirs, ops, coa
     <section aria-labelledby="workbench-heading">
       <h3 id="workbench-heading">AI plan and your plan, side by side ({side} alliance)</h3>
       <ResourceView resource={recommendation} what="AI recommendation"
-        loadingText="Trying every plan to find the best one (a few seconds)…">
+        loadingText="Trying every plan to find the best one (this can take up to a minute)…">
         {(r) => (
           <>
             <ContextFacts context={r.context} model={r.model} />

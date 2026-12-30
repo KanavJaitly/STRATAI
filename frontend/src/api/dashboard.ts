@@ -122,6 +122,7 @@ interface CallOptions {
   body?: unknown
   signal?: AbortSignal
   write?: boolean
+  timeoutMs?: number
 }
 
 // The probes sit outside API_PREFIX on the server, but the dev proxy and same-origin deployment route /api/* to
@@ -144,8 +145,11 @@ function call<T>(name: EndpointName, options: CallOptions = {}): Promise<T> {
   }
   // A coach write is not idempotent: a client-side timeout could fire after the server stored it and invite a
   // duplicate, so writes wait for the server's answer (P8-Q8).
-  return requestJson<T>(url, { method, headers, body, signal: options.signal, timeoutMs: options.write ? 0 : undefined })
+  return requestJson<T>(url, { method, headers, body, signal: options.signal, timeoutMs: options.write ? 0 : options.timeoutMs })
 }
+
+/** The strategy search tries every plan, which took the live server about 40 s (2026-12-30): these reads wait longer. */
+const STRATEGY_TIMEOUT_MS = 110_000
 
 export type Side = 'red' | 'blue'
 
@@ -185,13 +189,13 @@ export const dashboardApi = {
 
   matchAssess: (matchKey: string, body: AssessBody, signal?: AbortSignal) => call<AssessResponse>('matchAssess', { params: { match_key: matchKey }, body, signal }),
   matchRecommend: (matchKey: string, body: RecommendBody, signal?: AbortSignal) =>
-    call<RecommendResponse>('matchRecommend', { params: { match_key: matchKey }, body, signal }),
+    call<RecommendResponse>('matchRecommend', { params: { match_key: matchKey }, body, signal, timeoutMs: STRATEGY_TIMEOUT_MS }),
   matchCompare: (matchKey: string, body: CompareBody, signal?: AbortSignal) =>
     call<CompareResponse>('matchCompare', { params: { match_key: matchKey }, body, signal }),
   hypotheticalAssess: (body: HypotheticalAssessBody, asOf: string | null, signal?: AbortSignal) =>
     call<AssessResponse>('hypotheticalAssess', { body, query: { as_of: asOf }, signal }),
   hypotheticalRecommend: (body: HypotheticalRecommendBody, asOf: string | null, signal?: AbortSignal) =>
-    call<RecommendResponse>('hypotheticalRecommend', { body, query: { as_of: asOf }, signal }),
+    call<RecommendResponse>('hypotheticalRecommend', { body, query: { as_of: asOf }, signal, timeoutMs: STRATEGY_TIMEOUT_MS }),
   hypotheticalCompare: (body: HypotheticalCompareBody, asOf: string | null, signal?: AbortSignal) =>
     call<CompareResponse>('hypotheticalCompare', { body, query: { as_of: asOf }, signal }),
 
@@ -202,7 +206,8 @@ export const dashboardApi = {
     call<CoachObservationStored>('coachObservation', { body, write: true }),
 
   preMatchReport: (matchKey: string, asOf: string | null, signal?: AbortSignal) =>
-    call<PreMatchReportResponse>('preMatchReport', { params: { match_key: matchKey }, query: { as_of: asOf }, signal }),
+    call<PreMatchReportResponse>('preMatchReport',
+      { params: { match_key: matchKey }, query: { as_of: asOf }, signal, timeoutMs: STRATEGY_TIMEOUT_MS }),
   briefing: (matchKey: string, asOf: string | null, signal?: AbortSignal) =>
     call<BriefingResponse>('briefing', { params: { match_key: matchKey }, query: { as_of: asOf }, signal }),
 }

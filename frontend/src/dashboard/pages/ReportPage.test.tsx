@@ -22,6 +22,15 @@ const WITH_ENGINES: PreMatchReportResponse = {
 }
 
 describe('ReportPage (P8-M6)', () => {
+  it('waits longer than an ordinary read for the strategy search', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    mockApi({ [`GET /matches/${MATCH}/pre-match-report`]: REPORT })
+    renderAt(PATTERN, `/report/${MATCH}`, <ReportPage />)
+    await screen.findByRole('heading', { name: 'Pre-match report · Qual 1' })
+    expect(Math.max(...timers.mock.calls.map(([, ms]) => ms ?? 0))).toBeGreaterThan(100_000)
+    timers.mockRestore()
+  })
+
   it('names every item no engine produces in one line, and makes none up (P7-Q12, P8-Q6)', async () => {
     mockApi({ [`GET /matches/${MATCH}/pre-match-report`]: REPORT })
     const { container } = renderAt(PATTERN, `/report/${MATCH}`, <ReportPage />)

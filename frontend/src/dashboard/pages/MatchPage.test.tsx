@@ -30,6 +30,14 @@ async function openPlans() {
 }
 
 describe('MatchPage (P8-M4)', () => {
+  it('does not claim an alliance is incomplete when the match could not be loaded', async () => {
+    mockApi(routes({ [`GET /events/${EVENT}/matches`]: apiError(500, 'internal_error', 'x'),
+      [`GET /predictions/matches/${MATCH}/win-probability`]: apiError(500, 'internal_error', 'x') }))
+    renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    expect((await screen.findAllByRole('button', { name: 'Retry' })).length).toBe(2)
+    expect(screen.queryByText(/does not have three teams/)).toBeNull()
+  })
+
   it('says the scores-only rating uses no EPA instead of listing EPA sources', async () => {
     mockApi(routes({ [`GET /predictions/matches/${MATCH}/win-probability`]: { ...WIN_PROBABILITY, model_type: 'score_rating',
       win_probability: scoreRatingWin(0.7) } }))

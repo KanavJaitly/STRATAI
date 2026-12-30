@@ -100,3 +100,17 @@ def test_compare_uses_one_rule_for_both():
     assert "better" not in result["first"] and result["label"] in (
         "indistinguishable at model resolution",
         "differs by at least one display step under the model (not a claim that either strategy is better)")
+
+
+def test_the_leaders_are_those_of_a_full_sort_even_when_almost_everything_ties():
+    """The canonical JSON is written only where it can decide; the order must be that of sorting every candidate."""
+    e = engine()
+    uneven = ctx()
+    flat = MatchContext(tuple(team(n, 0.0, 0.0, 0.0) for n in RED), tuple(team(n, 0.0, 0.0, 0.0) for n in BLUE))
+    one_scorer = MatchContext((team(1, 0.0, 25.0, 0.0), team(2, 0.0, 0.0, 0.0), team(3, 0.0, 0.0, 0.0)),
+                              tuple(team(n, 5.0, 24.0, 6.0) for n in BLUE))
+    for context in (uneven, flat, one_scorer):
+        everything = [e.assess(context, "red", s) for s in candidate_strategies(RED, BLUE)]
+        everything.sort(key=lambda a: (-a.p_ours, a.strategy.changes_from_baseline(), a.strategy.canonical_json()))
+        found = e.recommend(context, "red")
+        assert [found.recommended, *found.alternatives] == everything[:6]
