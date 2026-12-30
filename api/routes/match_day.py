@@ -20,7 +20,7 @@ from api.dependencies import get_database, get_score_rating
 from api.errors import ApiError
 from api.ml_loading import ServedModel
 from api.routes.common import AS_OF_DESCRIPTION, CODE_EVENT_NOT_FOUND, CODE_INVALID_AS_OF, model_not_loaded_error, parse_as_of
-from api.session import call, require_permission, require_session
+from api.session import call, require_permission
 from api.win_probability import NoFeatures, evaluate_m6m7
 from database.connection import Database, consistent_reads
 from ml.strategy.representation import Strategy
@@ -180,5 +180,5 @@ class SavedPlansOut(BaseModel):
 @router.get("/saved-plans", response_model=SavedPlansOut, summary="The newest plan our coaches saved for each alliance of a match",
             responses=error_responses({401: ["not_authenticated"], 403: ["permission_denied"], 404: ["match_not_found"]}))
 def get_saved_plans(match_key: str = Query(min_length=1, max_length=64), database: Database = Depends(get_database),
-                    context: SessionContext = Depends(require_session)) -> SavedPlansOut:
+                    context: SessionContext = Depends(require_permission("strategy_tools", "match_plan_view"))) -> SavedPlansOut:
     return SavedPlansOut.model_validate(call(saved_plans, database, context, match_key=match_key))

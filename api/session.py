@@ -102,12 +102,12 @@ def require_csrf(request: Request) -> None:
                        message=f"This request must carry the {CSRF_HEADER} header.")
 
 
-def require_permission(permission: str) -> Callable[[Request], SessionContext]:
-    """A dependency: a signed-in member whose role holds permission."""
+def require_permission(*permissions: str) -> Callable[[Request], SessionContext]:
+    """A dependency: a signed-in member whose role holds the permission (any one of them, when several are given)."""
 
     def dependency(request: Request) -> SessionContext:
         context = require_session(request)
-        if not context.can(permission):
+        if not any(context.can(permission) for permission in permissions):
             raise ApiError(status_code=HTTPStatus.FORBIDDEN, code=CODE_PERMISSION_DENIED,
                            message="Your role does not have permission to do this.")
         return context
