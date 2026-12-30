@@ -741,11 +741,13 @@ Photos of robots, private to the workspace, kept here because the host's disk is
 #### `match_video_stats` (migration 0019)
 
 What frcscout.app ("FRC Vision Scout", a community project) measured from match video: averages per match for one team,
-at one event or over the season. Loaded by hand: `python -m scripts.import_match_video` (`data/match_video.py`). The
+at one event or over the season. Loaded by an administrator, on the System status page (`POST /workspace/match-video/load`) or with
+`python -m scripts.import_match_video` (`data/match_video.py`). The
 downloaded file is stored untouched in `raw_source_payloads` first (source `frcscout`), and its rows then replace that
 season's rows in one transaction. **Shown only as a credited section on team pages; no rating, prediction or strategy
 reads it** (`tests/test_match_video.py` checks that). Served by
-`GET /teams/{team_number}/events/{event_key}/match-video`.
+`GET /teams/{team_number}/events/{event_key}/match-video`. The file also lists the matches the source has a
+replay page for: `GET /workspace/match-replays?event_key=` serves them, and matches link to those pages.
 
 - **PK** `(scope, season, team_number)`; `scope` is an event key, or `season` for the whole-season line. **FK**
   `raw_payload_id` → the stored file. No FK to `events` or `teams`: the source may cover events StratAI has not loaded.

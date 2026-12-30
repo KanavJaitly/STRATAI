@@ -16,6 +16,8 @@ import { CalibratedProbabilityView, EpaSourceNote, ResourceView, When } from '..
 import { Fold } from '../Fold'
 import { epaText, reasonText, SCORE_RATING } from '../labels'
 import { PredictionNote } from '../PredictionNote'
+import { ReplayLink } from '../ReplayLink'
+import { useReplays } from '../replays'
 import { eventOfMatch, matchLabel, matchNameFromKey, reportPath, seasonOf } from '../routing'
 import { StrategyWorkbench } from '../strategy'
 
@@ -40,6 +42,8 @@ export function MatchPage() {
   const theirs = side === 'red' ? blue : red
   const season = seasonOf(eventKey)
   const eventName = useEventName(eventKey)
+  const replays = useReplays(eventKey)
+  const name = match ? matchLabel(match) : matchNameFromKey(matchKey)
   // The strategy workbench and coach inputs are the strategy tools; the drive team reads the saved plan in the brief.
   // Signed out (open access, a page on its own): as before.
   const { signedIn, can } = useAuth()
@@ -63,11 +67,12 @@ export function MatchPage() {
 
   return (
     <>
-      <PageHeader title={match ? matchLabel(match) : matchNameFromKey(matchKey)}
+      <PageHeader title={name}
         crumbs={[{ to: season ? `/?season=${season}` : '/', label: season ? `${season} events` : 'Events' },
           { to: `/events/${encodeURIComponent(eventKey)}?tab=matches`, label: eventName }]}
         subtitle={match ? <><When value={match.scheduled_time} />{match.result && <> · result: <ResultCell match={match} /></>}</> : undefined}
-        actions={<PageLink hideWhenBlocked className="button-link" to={`${reportPath(matchKey)}${side === 'blue' ? '?side=blue' : ''}`}>Print or share</PageLink>} />
+        actions={<>{replays.has(matchKey) && <ReplayLink className="button-link" matchKey={matchKey} name={name}>Watch replay</ReplayLink>}
+          <PageLink hideWhenBlocked className="button-link" to={`${reportPath(matchKey)}${side === 'blue' ? '?side=blue' : ''}`}>Print or share</PageLink></>} />
       <DataFreshness eventKey={eventKey} onChanged={update} />
       {matches.error != null && !match && <ResourceView resource={matches} what="match list">{() => null}</ResourceView>}
       <section className="card match-hero" aria-labelledby="winprob-heading">

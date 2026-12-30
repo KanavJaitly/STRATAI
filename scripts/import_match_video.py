@@ -4,33 +4,22 @@
     python -m scripts.import_match_video --apply            # and load it into DATABASE_URL
     python -m scripts.import_match_video --file season.json [--apply]
 
-Run it again whenever the site has newer numbers: it replaces that season's rows and keeps every file it was given.
+An administrator can do the same on the System status page. Run it again whenever the site has newer numbers: it replaces that season's rows and keeps every file it was given.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import urllib.request
 from pathlib import Path
 
 from data.config import Settings
-from data.match_video import import_season_file, parse_season_file
+from data.match_video import download_season_file, import_season_file, parse_season_file
 from database.connection import Database, DatabaseConfig
-
-URL = "https://frcscout.app/data/season.json"
-MAX_BYTES = 50_000_000
-
 
 def load(file: Path | None) -> object:
     """The season file, from disk or from the site."""
-    if file:
-        return json.loads(file.read_bytes())
-    with urllib.request.urlopen(urllib.request.Request(URL, headers={"User-Agent": "StratAI"}), timeout=60) as answer:
-        body = answer.read(MAX_BYTES + 1)
-    if len(body) > MAX_BYTES:
-        raise SystemExit(f"{URL} is larger than expected; nothing was loaded")
-    return json.loads(body)
+    return json.loads(file.read_bytes()) if file else download_season_file()
 
 
 def main() -> None:

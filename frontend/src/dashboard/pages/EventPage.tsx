@@ -14,11 +14,14 @@ import { PredictionScorecardCard } from '../../workspace/PredictionScorecard'
 import { RobotTypes } from '../../workspace/RobotTypes'
 import { AsOfControl } from '../asOf'
 import { useAsOf } from '../asOfParams'
-import { AllianceTeams, PageHeader, ResultCell, TabPanel, Tabs } from '../common'
+import { PageHeader, TabPanel, Tabs } from '../common'
 import { Absent, Chance, ChanceCell, EpaSourceNote, FieldBar, MeasureValue, ResourceView, When } from '../display'
 import { dateRangeText, formatNumber, reasonText, SCORE_RATING, sentence, sharedAbsence } from '../labels'
+import { MatchGrid } from '../MatchGrid'
 import { PredictionNote } from '../PredictionNote'
-import { levelName, matchLabel, matchPath, reportPath, seasonOf, teamPath } from '../routing'
+import { ReplayLink } from '../ReplayLink'
+import { useReplays } from '../replays'
+import { levelName, matchLabel, reportPath, seasonOf, teamPath } from '../routing'
 import { useTab } from '../useTab'
 
 const TABS = [
@@ -249,12 +252,11 @@ function TeamsView({ data }: { data: EventTeamsResponse }) {
   )
 }
 
-const dayOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
 function MatchesView({ data, asOf, forecast, scorecard }: { data: EventMatchesResponse; asOf: string | null;
   forecast: QualificationForecastResponse | null; scorecard: PredictionScorecard | null }) {
   const ours = useOurTeam()
+  const replays = useReplays(data.event_key)
   const plays = (m: ScheduledMatchOut) => ours !== null && (m.red_team_numbers.includes(ours) || m.blue_team_numbers.includes(ours))
   const [show, setShow] = useState('all')
   const levels = [...new Set(data.matches.map((m) => m.competition_level ?? 'unknown'))]
@@ -291,37 +293,15 @@ function MatchesView({ data, asOf, forecast, scorecard }: { data: EventMatchesRe
       </div>
       {asOf && <p className="small muted">Showing results up to <When value={data.as_of} />. Later results are hidden, and so are playoff matches until alliance selection was done.</p>}
       {shown.length === 0 ? <p className="empty">No matches yet.</p> : (
-        <div className="table-scroll stack-on-phone match-list">
-          <table className="grid compact">
-            <caption className="visually-hidden">Matches at {data.event_key}</caption>
-            <thead><tr><th scope="col">Match</th><th scope="col">Red</th><th scope="col">Blue</th>
-              <th scope="col">Score</th>{anyChance && <th scope="col">Chance before the match</th>}<th scope="col"><span className="visually-hidden">Report</span></th></tr></thead>
-            <tbody>
-              {shown.flatMap((m, i) => {
-                const day = dayHeading(m)
-                const starts = i === 0 || day !== dayHeading(shown[i - 1])
-                return [
-                  ...(starts ? [<tr key={`day-${m.match_key}`} className="day-row"><th scope="colgroup" colSpan={anyChance ? 6 : 5}>{day}</th></tr>] : []),
-                  <tr key={m.match_key} className={plays(m) ? 'row-ours' : undefined}>
-                    <th scope="row"><PageLink to={matchPath(m.match_key)}>{matchLabel(m)}</PageLink>
-                      {m.scheduled_time && <time className="muted small match-time" dateTime={m.scheduled_time}>{timeOf(m.scheduled_time)}</time>}</th>
-                    <td><AllianceTeams teams={m.red_team_numbers} eventKey={data.event_key} tone="red" /></td>
-                    <td><AllianceTeams teams={m.blue_team_numbers} eventKey={data.event_key} tone="blue" /></td>
-                    <td><ResultCell match={m} /></td>
-                    {anyChance && <td>{chance(m)}</td>}
-                    <td><PageLink hideWhenBlocked to={reportPath(m.match_key, asOf)} aria-label={`Pre-match report for ${matchLabel(m)}`}>Report</PageLink></td>
-                  </tr>,
-                ]
-              })}
-            </tbody>
-          </table>
-        </div>
+        <MatchGrid matches={shown} eventKey={data.event_key} focus={ours} caption={`Matches at ${data.event_key}`} extras={[
+          ...(anyChance ? [{ head: 'Chance before the match', cell: chance }] : []),
+          { head: <span className="visually-hidden">Report and replay</span>, cell: (m: ScheduledMatchOut) => <>
+            <PageLink hideWhenBlocked to={reportPath(m.match_key, asOf)} aria-label={`Pre-match report for ${matchLabel(m)}`}>Report</PageLink>
+            {replays.has(m.match_key) && <>{' '}<ReplayLink matchKey={m.match_key} name={matchLabel(m)}>Watch</ReplayLink></>}</> }]} />
       )}
     </section>
   )
 }
-
-const dayHeading = (m: { scheduled_time: string | null }) => (m.scheduled_time ? dayOf(m.scheduled_time) : 'No scheduled time')
 
 function ForecastView({ data, standings }: { data: QualificationForecastResponse; standings: Standing[] }) {
   const won = new Map(standings.filter((s) => s.wins !== null && s.matches_played).map((s) => [s.team_number, s]))

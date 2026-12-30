@@ -25,6 +25,7 @@ ACTIONS: dict[str, str] = {
     "scouting_assignment_cancelled": "Scouting assignment cancelled",
     "scouting_form_changed": "Scouting form changed",
     "scouting_csv_imported": "Scouting CSV imported",
+    "frcscout_data_loaded": "Match video data loaded (frcscout.app)",
     # Phase 11: the live alliance-selection draft record (workspaces/live_draft.py).
     "draft_started": "Live alliance selection started",
     "draft_reconfigured": "Live alliance selection setup refreshed",

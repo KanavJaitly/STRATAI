@@ -56,6 +56,9 @@ export const WORKSPACE_ENDPOINTS = {
   predictionScorecard: ['GET', '/workspace/prediction-scorecard'],
   eventStandings: ['GET', '/workspace/event-standings'],
   savedPlans: ['GET', '/workspace/saved-plans'],
+  matchReplays: ['GET', '/workspace/match-replays'],
+  matchVideoFile: ['GET', '/workspace/match-video'],
+  loadMatchVideo: ['POST', '/workspace/match-video/load'],
   previewScoutingImport: ['POST', '/workspace/scouting/imports/preview'],
   importScouting: ['POST', '/workspace/scouting/imports'],
   drafts: ['GET', '/workspace/alliance-selection/drafts'],
@@ -398,6 +401,13 @@ export interface EventStandings { event_key: string; stored_at: string | null; t
 
 export const eventStandings = (eventKey: string) =>
   call<EventStandings>('eventStandings', { query: { event_key: eventKey } })
+
+/** frcscout.app's match-video file (api/routes/match_video.py): what is loaded, loading it, and its replay pages. */
+export interface MatchVideoFile { loaded: { season: number; teams: number; measured_at: string } | null }
+export const matchVideoFile = () => call<MatchVideoFile>('matchVideoFile')
+export const loadMatchVideo = () => call<MatchVideoFile>('loadMatchVideo')
+export const matchReplays = (eventKey: string) =>
+  call<{ event_key: string; match_keys: string[] }>('matchReplays', { query: { event_key: eventKey } })
 
 /** The newest plan our coaches saved for each alliance of a match (GET /workspace/saved-plans). */
 export interface SavedPlans { match_key: string; plans: { side: 'red' | 'blue'; author: string; saved_at: string | null; strategy: Strategy }[] }

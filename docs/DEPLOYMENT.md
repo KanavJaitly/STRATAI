@@ -238,6 +238,8 @@ Both sites can run side by side on the same database, so the old one stays as th
 - Firebase Hosting forwards `/api/...` with its prefix: `STRIP_PATH_PREFIX=/api` removes it.
 - It forwards only a cookie named `__session`: `SESSION_COOKIE_NAME=__session`. Everyone signs in once on the new site.
 - `/tmp` counts against the service's 1 GiB of memory. Files persist in Neon, as before.
+- Memory measured locally on 2026-12-30: 230 MB idle (all models: 13 MB of it), 500 MB under 40 requests at once, about
+  700 MB while reading a 47 MB manual with OCR. 1 GiB fits; 2 GiB leaves room for uploaded files in `/tmp`.
 - Cloud Run accepts requests of at most 32 MiB over HTTP/1, below the app's own 100 MB manual limit. The four official
   manuals are 4-9 MB.
 - Firebase Hosting ends a forwarded request after 60 seconds.

@@ -191,6 +191,9 @@ OPERATION_CLASSES = {
     "GET /workspace/scouting/coverage": NOT_OUTPUT,
     "GET /workspace/prediction-scorecard": OUTPUT,
     # 2026-12-30: The Blue Alliance's own standings, and the plans coaches saved, both as stored.
+    # 2026-12-30: frcscout.app's match-video file: loading it, and which matches it has a replay page for.
+    "GET /workspace/match-replays": NOT_OUTPUT, "GET /workspace/match-video": NOT_OUTPUT,
+    "POST /workspace/match-video/load": NOT_OUTPUT,
     "GET /workspace/event-standings": NOT_OUTPUT, "GET /workspace/saved-plans": NOT_OUTPUT,
     # Phase 11 (classified 2026-11-04, docs/phase11.md): the team's live alliance-selection draft record. Recording,
     # correcting and reading the record is bookkeeping of observed actions, with deterministic rule checks
