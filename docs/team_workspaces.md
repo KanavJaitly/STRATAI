@@ -207,8 +207,9 @@ report keeps the wording it was answered under, so changing a form changes no ea
 **The skills graph (2026-12-29).** `GET /workspace/skills` gives every team at an event six standings from 0 to 100, the
 share of the event's other teams it beats: scoring, auto, endgame, defense, feeding and consistency. Team pages and the
 live draft's team panel draw them as a hexagon, with a second team laid over it to compare. Each skill uses one source for
-the whole event. Scoring, auto and endgame use EPA once half the teams have it from this season's game; before that,
-scoring is the scores-only rating, and auto and endgame are the scouts' ratings on the match form (question ids
+the whole event. Scoring is the scores-only rating, so it agrees with the rankings and win chances built on it (Sven, 2026-12-30;
+EPA stands in only when that rating is not loaded). Auto and endgame use EPA once half the teams have it from this season's
+game; before that they are the scouts' ratings on the match form (question ids
 `auto_rating` and `endgame_rating`, on the form from the start). Defense and feeding are scouting only. A corner without a
 number is a gap with its reason, never 0. Members without `scouting_view` do not see corners that rest on the team's own
 reports. It describes how teams compare at one event and predicts nothing. Rules and choices: `workspaces/skills.py`.

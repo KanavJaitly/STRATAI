@@ -35,12 +35,16 @@ def test_too_few_teams_get_no_standing_at_all():
     assert skills.standings({n: float(n) for n in range(skills.MIN_TEAMS - 1)}) == {}
 
 
-def test_epa_is_used_only_when_half_the_teams_have_it_from_this_game_and_is_never_mixed_with_ratings():
+def test_scoring_follows_the_scores_only_rating_and_epa_covers_auto_and_endgame_only_for_this_game():
     own = skills._own_ratings({1: [{"defense": 4, "feeding": None, "answers": [
         {"id": "auto_rating", "type": "rating", "value": 5}]}] * 2}, [1, 2])
     rating = lambda team: TeamRating(0.5, 3, team == 1)  # noqa: E731
     epa = skills._sides({1: feature(30.0), 2: feature()}, own, rating, this_game)
-    assert [epa[s].source for s in ("scoring", "auto", "endgame")] == [skills.EPA] * 3
+    assert [epa[s].source for s in ("scoring", "auto", "endgame")] == [skills.SCORE_RATING, skills.EPA, skills.EPA]
+    assert epa["scoring"].values[1].value == 0.5 and epa["scoring"].values[2].value is None
+    unloaded = skills._sides({1: feature(30.0), 2: feature()}, own, None, this_game)
+    assert unloaded["scoring"].source == skills.EPA  # only when the rating is not loaded
+    assert skills._sides({1: feature(), 2: feature()}, own, None, this_game)["scoring"].source is None
     assert epa["auto"].values[2].value is None  # a gap, although scouts could have rated it
     old_game = skills._sides({1: feature(30.0, "2025last"), 2: feature(9.0, "2025last")}, own, rating, this_game)
     assert old_game["scoring"].source == skills.SCORE_RATING and old_game["scoring"].values[2].value is None
