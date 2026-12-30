@@ -2,9 +2,10 @@
 // software and enter no StratAI rating or prediction (data/match_video.py). Not shown when it has nothing on the team.
 
 import { API_BASE } from '../api/client'
-import type { MatchVideoResponse } from '../api/generated'
+import type { MatchVideoResponse, VideoZones } from '../api/generated'
 import { requestJson } from '../api/http'
 import { useLoad } from '../components/hooks'
+import { RangeLine, Rank } from './RangeLine'
 
 type Averaged = 'defending_seconds' | 'defended_seconds' | 'distance_m' | 'top_speed_m_s'
 
@@ -24,7 +25,6 @@ export function MatchVideo({ eventKey, team }: { eventKey: string; team: number 
     `${API_BASE}/teams/${team}/events/${encodeURIComponent(eventKey)}/match-video`, { method: 'GET' }), [eventKey, team])
   const stats = data?.at_event ?? data?.season
   if (!data || !stats) return null
-  const zones = stats.own_zone_share !== null && stats.middle_share !== null && stats.opponent_zone_share !== null
   return (
     <section className="card" aria-labelledby="video-heading">
       <h2 id="video-heading">Measured from match video</h2>
@@ -32,18 +32,50 @@ export function MatchVideo({ eventKey, team }: { eventKey: string; team: number 
         project&apos;s software watching the match videos. Its estimates are not part of StratAI&apos;s ratings or predictions.</p>
       <p>{data.at_event ? 'At this event' : <>Not measured at this event. <strong>Whole {eventKey.slice(0, 4)} season</strong></>}, average
         per match over {stats.matches} match{stats.matches === 1 ? '' : 'es'}:</p>
-      <dl className="facts">
-        {MEASURED.map(({ key, label, show }) => stats[key] !== null && (
-          <div key={key} className="fact-row"><dt>{label}</dt><dd>{show(stats[key])}
-            {data.at_event && data.event_averages && data.event_averages[key] !== null
-              && <span className="muted small"> · event average {show(data.event_averages[key])}</span>}</dd></div>
-        ))}
-        {zones && <div className="fact-row"><dt>Where it was</dt><dd>own zone {share(stats.own_zone_share!)} · middle{' '}
-          {share(stats.middle_share!)} · opponents&apos; zone {share(stats.opponent_zone_share!)}</dd></div>}
-      </dl>
+      <div className="table-scroll">
+        <table className="grid compact fits ranges">
+          <caption className="visually-hidden">Measured numbers against the other teams at this event</caption>
+          <thead><tr><th scope="col">Per match</th><th scope="col" className="range-cell">Against the teams here</th>
+            <th scope="col">Team {team}</th><th scope="col">Rank, most first</th></tr></thead>
+          <tbody>
+            {MEASURED.map(({ key, label, show }) => {
+              const all = data.peers.map((p) => ({ team: p.team_number, value: p[key] }))
+              return stats[key] !== null && (
+                <tr key={key}><th scope="row">{label}</th><td className="range-cell"><RangeLine all={all} team={team} /></td>
+                  <td><strong>{show(stats[key])}</strong>{data.at_event && data.event_averages && data.event_averages[key] !== null
+                    && <span className="skills-source">average {show(data.event_averages[key])}</span>}</td>
+                  <td className="rank-cell"><Rank all={all} team={team} /></td></tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {data.zones.length > 0 && <Zones zones={data.zones} team={team} />}
       <p className="small muted">Defending means within 5 ft of an opponent in the opponents&apos; zone; blocking in the middle is not
         counted. Top speed leaves out the fastest 5% of the match. The robot was on camera {share(stats.seen_share)} of the
         time and the rest is estimated.{stats.doubtful_matches > 0 && ` In ${stats.doubtful_matches} of ${stats.matches} matches the software was not sure which robot was which.`}</p>
     </section>
+  )
+}
+
+const PARTS = [{ key: 'own_zone_share', name: 'Own' }, { key: 'middle_share', name: 'Middle' },
+  { key: 'opponent_zone_share', name: 'Opponents' }] as const
+
+/** Where the robot spent its matches: a small field per event, brighter where it was longer, and the average robot's last. */
+function Zones({ zones, team }: { zones: VideoZones[]; team: number }) {
+  return (
+    <>
+      <h3>Where it spends its time</h3>
+      <ul className="fields" aria-label={`Where team ${team} spent its matches`}>
+        {zones.map((z) => (
+          <li key={z.event_key ?? 'average'}>
+            <span className="small">{z.event_key ? z.event_name ?? z.event_key : 'Average robot here'}</span>
+            <span className={`mini-field${z.event_key ? '' : ' mini-average'}`}>{PARTS.map((p) => (
+              <span key={p.key} style={{ background: `oklch(1 0 0 / ${(z[p.key] * 0.5).toFixed(3)})` }}><strong>{share(z[p.key])}</strong> <span>{p.name}</span></span>))}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="small muted">Each drawing is the field, with the robot&apos;s own side on the left. Brighter means more time there.</p>
+    </>
   )
 }

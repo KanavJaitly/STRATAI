@@ -13,14 +13,14 @@ import { useOurTeam } from '../../team/ours'
 import { SkillsGraph } from '../../workspace/SkillsGraph'
 import { TeamNotebook } from '../../workspace/TeamNotebook'
 import { AsOfControl } from '../asOf'
+import { MatchRows } from '../MatchRows'
 import { MatchVideo } from '../MatchVideo'
 import { BarChart } from '../charts'
 import { teamResults } from '../teamResults'
 import { TeamSeasonView } from '../TeamSeason'
-import { AllianceTeams, PageHeader } from '../common'
+import { PageHeader } from '../common'
 import { MeasureValue, ResourceView, When } from '../display'
 import { useAsOf } from '../asOfParams'
-import { ResultCell } from '../common'
 import { formatNumber, reasonText } from '../labels'
 import { EventName } from '../../workspace/EventChooser'
 import { useEventName } from '../../workspace/events'
@@ -171,24 +171,7 @@ function HistoryView({ data, team }: { data: EventMatchesResponse; team: number 
           {untimed > 0 && <p className="small">{untimed} match{untimed === 1 ? ' has' : 'es have'} no scheduled time, so
             {untimed === 1 ? ' it is' : ' they are'} left out here and in the numbers above.</p>}
           <BarChart title="Alliance score in each match" unit="points" points={points} digits={0} />
-          <div className="table-scroll stack-on-phone match-list">
-            <table className="grid compact">
-              <caption className="visually-hidden">Team {team}'s matches</caption>
-              <thead><tr><th scope="col">Match</th><th scope="col">Scheduled</th><th scope="col">Alliances</th><th scope="col">Result</th></tr></thead>
-              <tbody>
-                {mine.map((m) => (
-                  <tr key={m.match_key}>
-                    <th scope="row"><PageLink to={matchPath(m.match_key)}>{matchLabel(m)}</PageLink>
-                      {m.surrogate_team_numbers?.includes(team) && <span className="muted small"> surrogate</span>}</th>
-                    <td><When value={m.scheduled_time} /></td>
-                    <td><AllianceTeams teams={m.red_team_numbers} eventKey={data.event_key} tone="red" />{' '}
-                      <AllianceTeams teams={m.blue_team_numbers} eventKey={data.event_key} tone="blue" /></td>
-                    <td><ResultCell match={m} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <MatchRows matches={mine} eventKey={data.event_key} focus={team} caption={`Team ${team}'s matches`} />
         </>
       )}
     </section>

@@ -40,7 +40,7 @@ from api.routes.explorer import router as explorer_router
 from api.routes.health import router as health_router
 from api.routes.human_inputs import router as human_inputs_router
 from api.routes.manual_manager import router as manual_manager_router
-from api.routes.match_video import router as match_video_router
+from api.routes.match_video import router as match_video_router, workspace_router as match_video_workspace_router
 from api.routes.match_day import router as match_day_router
 from api.routes.metrics import router as metrics_router
 from api.routes.predictions import router as predictions_router
@@ -228,6 +228,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(metrics_router, prefix=settings.api_prefix, dependencies=gated("team_analytics"))
     app.include_router(predictions_router, prefix=settings.api_prefix, dependencies=gated("match_predictions"))
     app.include_router(match_video_router, prefix=settings.api_prefix, dependencies=gated("team_analytics"))
+    app.include_router(match_video_workspace_router, prefix=settings.api_prefix)
     app.include_router(strength_router, prefix=settings.api_prefix, dependencies=gated("team_analytics"))
     app.include_router(event_analysis_router, prefix=settings.api_prefix, dependencies=gated("event_analysis"))
     app.include_router(qualification_forecast_router, prefix=settings.api_prefix,

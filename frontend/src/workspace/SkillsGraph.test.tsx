@@ -8,7 +8,7 @@ import { mockApi } from '../test/mockApi'
 import { SkillsGraph } from './SkillsGraph'
 
 const state = vi.hoisted(() => ({ allowed: true }))
-vi.mock('../auth/authState', () => ({ useAuth: () => ({ can: () => state.allowed }) }))
+vi.mock('../auth/authState', () => ({ useAuth: () => ({ can: () => state.allowed, session: {} }) }))
 
 const has = (standing: number, value = 3, n: number | null = 4): TeamSkill => ({ standing, value, n, missing: null })
 const team = (team_number: number, over: object = {}) => ({ team_number, skills: { scoring: has(80, 0.4), auto: has(60),
@@ -25,8 +25,8 @@ it('draws all six corners, reads them out, and shows a measured 0 as 0', async (
   const { container } = render(<SkillsGraph eventKey="2027x" team={11} asOf={null} />)
   expect(await screen.findByRole('img')).toHaveAccessibleName(/Team 11: Scoring 80, Auto 60, Endgame 40, Defense 0, Feeding 20, Consistency 100/)
   expect(container.querySelectorAll('polygon.skills-shape')).toHaveLength(1)
-  expect(screen.getByRole('row', { name: /^Defense/ })).toHaveTextContent('Defenseour scouts00.0 of 5, 4 reports')
-  expect(screen.getByRole('row', { name: /^Scoring/ })).toHaveTextContent('Scoringfinal scores80')
+  expect(screen.getByRole('row', { name: /^Defense/ })).toHaveTextContent('Defenseour scouts1st of 200.0 of 5, 4 reports')
+  expect(screen.getByRole('row', { name: /^Scoring/ })).toHaveTextContent('Scoringfinal scores1st of 280')
   expect(await axeViolations(container)).toEqual([])
 })
 

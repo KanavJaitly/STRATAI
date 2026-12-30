@@ -690,6 +690,13 @@ export interface LeftOutOut {
   tied: number
 }
 
+/** What is loaded now: one season's file. */
+export interface LoadedVideo {
+  measured_at: string
+  season: number
+  teams: number
+}
+
 export interface LoginBody {
   email: string
   password: string
@@ -720,6 +727,11 @@ export interface MatchForecastOut {
   win_probability: CalibratedWinProbability
 }
 
+export interface MatchReplaysOut {
+  event_key: string
+  match_keys: string[]
+}
+
 export interface MatchResultOut {
   score_blue: number
   score_red: number
@@ -727,11 +739,18 @@ export interface MatchResultOut {
   winning_alliance: string | null
 }
 
+/** The file loaded now; null when none has been. */
+export interface MatchVideoFileOut {
+  loaded: LoadedVideo | null
+}
+
 /** Averages per match. Never an input to a StratAI rating or prediction. */
 export interface MatchVideoResponse {
   at_event: VideoStats | null
   event_averages: EventAverages | null
+  peers: VideoPeer[]
   season: VideoStats | null
+  zones: VideoZones[]
 }
 
 export interface Measure {
@@ -1510,6 +1529,15 @@ export interface VerifyBody {
   requested_by: string
 }
 
+/** One team of the comparison: the same averages as the team's own, from the same scope. */
+export interface VideoPeer {
+  defended_seconds: number | null
+  defending_seconds: number | null
+  distance_m: number | null
+  team_number: number
+  top_speed_m_s: number | null
+}
+
 /** One team's averages per match. None: the source did not measure it. */
 export interface VideoStats {
   defended_seconds: number | null
@@ -1523,6 +1551,15 @@ export interface VideoStats {
   own_zone_share: number | null
   seen_share: number
   top_speed_m_s: number | null
+}
+
+/** Shares of the match in each part of the field. `event_key` is null for the average over the compared teams. */
+export interface VideoZones {
+  event_key: string | null
+  event_name: string | null
+  middle_share: number
+  opponent_zone_share: number
+  own_zone_share: number
 }
 
 export interface ViolationOut {
