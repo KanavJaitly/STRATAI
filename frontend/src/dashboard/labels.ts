@@ -93,7 +93,7 @@ const REASON_TEXT: Record<string, string> = {
   p6_m10b_not_accepted: 'the newer strategy model is not accepted yet',
   p6_m10_evaluation_not_recorded: 'the strategy model has no accuracy check on record',
   playoff_scope: 'this is a playoff match; the model was only checked on qualification matches',
-  playoff_model_unavailable: 'the playoff model is not available',
+  playoff_model_unavailable: 'the AI strategy tool does not cover playoff matches',
   range_coverage_not_measured: 'nobody has measured how often the real result lands in this range',
   canonical_tba_record: 'the official result from The Blue Alliance',
   epa_incomplete: 'some teams have no EPA',
@@ -158,6 +158,38 @@ export function dateTimeText(value: string | number): string {
   return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+const day = (iso: string) => new Date(`${iso}T12:00:00`)
+
+/** "Mar 6, 2026" for a date without a time. */
+export function dateText(iso: string): string {
+  return day(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+/** A served reason as a sentence of its own: a capital and one full stop. */
+export function sentence(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1).replace(/\.$/, '')}.`
+}
+
+/** "Mar 6–8, 2026", "Mar 30 – Apr 1, 2026", or one day. Null without a start date. */
+export function dateRangeText(start: string | null | undefined, end?: string | null): string | null {
+  if (!start) return null
+  if (!end || end === start) return dateText(start)
+  const [a, b] = [day(start), day(end)]
+  const short = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  if (a.getFullYear() !== b.getFullYear()) return `${dateText(start)} – ${dateText(end)}`
+  return a.getMonth() === b.getMonth() ? `${short(a)}–${b.getDate()}, ${b.getFullYear()}` : `${short(a)} – ${short(b)}, ${b.getFullYear()}`
+}
+
+/** Reasons that hold for every prediction StratAI makes: the page's one note says them (PredictionNote), not each number. */
+const SAID_ONCE = new Set(['not_validated_for_2027', 'retrospective_2026_only', 'evidence_retrospective_2026', 'm7_gate_failed',
+  'p6_m10_gate_failed', 'p6_m10b_not_accepted', 'p6_m10_evaluation_not_recorded', 'strategy_effect_unmeasured', 'coach_observation_effect_unmeasured',
+  'live_refresh_not_yet_validated', 'canonical_tba_record', 'playoff_scope', 'defense_effect_insufficient_data', 'feeding_effect_insufficient_data'])
+
+/** The reasons that are about this one number, such as a team that has barely played. */
+export function ownReasons(reasons: readonly (string | null | undefined)[]): string[] {
+  return [...new Set(reasons.filter((r): r is string => !!r && !SAID_ONCE.has(r)))]
+}
+
 /** Why the strategy tool gives no odds, one sentence per cause. The API names every missing input of every team
  * (`missing_input:<team>:<input>`), up to 30 codes; a person needs the teams, once. */
 export function strategyUnavailable(reasons: string[]): string[] {
@@ -166,7 +198,7 @@ export function strategyUnavailable(reasons: string[]): string[] {
   let scale = false
   for (const reason of reasons) {
     const missing = /^missing_input:(\d+):(\w+)$/.exec(reason)
-    if (!missing) out.push(reasonText(reason))
+    if (!missing) out.push(sentence(reasonText(reason)))
     else if (missing[2] === 'score_scale') scale = true
     else teams.add(missing[1])
   }
@@ -181,4 +213,9 @@ export function sharedAbsence(measures: Measure[]): string | null {
   if (!measures.length || measures.some((m) => m.value !== null)) return null
   const reason = measures[0].absent_reason
   return reason && measures.every((m) => m.absent_reason === reason) ? reason : null
+}
+
+/** The served P(red wins), whichever field it came in, or null. */
+export function servedChance(value: { validated_value?: number | null; unvalidated_value?: number | null }): number | null {
+  return value.validated_value ?? value.unvalidated_value ?? null
 }

@@ -7,44 +7,60 @@ import { measure, scoreRatingWin, unvalidatedWin, validatedWin } from '../test/d
 import { axeViolations } from '../test/dashboard'
 import { BarChart } from './charts'
 import { epaSourceText, formatNumber, reasonText, strategyUnavailable } from './labels'
+import { PredictionNote } from './PredictionNote'
 import { Absent, CalibratedProbabilityView, MeasureValue, OddsView, RefusalNotice, ValidationBadge } from './display'
 
 describe('probability display (P8-Q4)', () => {
-  it('shows a validated M6/M7 value as a probability with its label', () => {
-    render(<CalibratedProbabilityView value={validatedWin(0.6)} />)
+  it('shows the served chance, naming the favored alliance, and keeps the served status on the element', () => {
+    const { container, rerender } = render(<CalibratedProbabilityView value={validatedWin(0.6)} />)
     expect(screen.getByText('Red 60%')).toBeInTheDocument()
-    expect(screen.getByText('Roughly accurate')).toHaveAttribute('data-status', 'approximately_calibrated_qualification')
-    expect(screen.queryByText(/^estimate$/i)).not.toBeInTheDocument()
-  })
-
-  it('names the favoured alliance, so a blue favourite reads as blue', () => {
-    render(<CalibratedProbabilityView value={validatedWin(0.16)} />)
+    expect(container.querySelector('.calibrated')).toHaveAttribute('data-status', 'approximately_calibrated_qualification')
+    rerender(<CalibratedProbabilityView value={validatedWin(0.16)} />)
     expect(screen.getByText('Blue 84%')).toBeInTheDocument()
   })
 
-  it('never shows an unvalidated M6/M7 value as a probability', () => {
+  it('shows an unvalidated chance the same way, leaving how it was tested to the page note, but keeps its status', () => {
     const { container } = render(<CalibratedProbabilityView value={unvalidatedWin(0.7, 'playoff_scope')} />)
-    expect(screen.getByText(/^estimate$/i)).toBeInTheDocument()
-    expect(screen.getByText(/this is a playoff match; the model was only checked on qualification matches/)).toBeInTheDocument()
-    expect(container.querySelector('.prob-value')).toBeNull() // the validated-probability style is not used
-    expect(screen.getByText('Not proven yet')).toBeInTheDocument()
-  })
-
-  it('says in plain words that the scores-only rating is untested on 2027, and when it is low confidence', () => {
-    render(<CalibratedProbabilityView value={scoreRatingWin(0.7, true)} />)
     expect(screen.getByText('Red 70%')).toBeInTheDocument()
-    expect(screen.getByText(/not tested on the 2027 game/)).toBeInTheDocument()
-    expect(screen.getByText(/less certain: a team here has played fewer than 3 matches this season/)).toBeInTheDocument()
-    expect(screen.getByText('Not proven yet')).toBeInTheDocument()
+    expect(container.querySelector('.calibrated')).toHaveAttribute('data-status', 'not_validated')
+    expect(screen.queryByText(/Not proven yet|estimate/i)).toBeNull()
   })
 
-  it('shows strategy odds as the served display string, and none as "No probability" with the reason', () => {
-    const { rerender } = render(<OddsView odds={{ display: '<5%', validation: { status: 'not_validated', reasons: ['p6_m10_gate_failed'] } }} />)
+  it('still says beside the number what is only true of that match: a team has barely played', () => {
+    render(<CalibratedProbabilityView value={scoreRatingWin(0.7, true)} />)
+    expect(screen.getByText(/Less certain: a team here has played fewer than 3 matches this season/)).toBeInTheDocument()
+    expect(screen.queryByText(/not tested on the 2027 game/)).toBeNull()
+  })
+
+  it("gives our own chance when asked, never the favorite's", () => {
+    render(<CalibratedProbabilityView value={scoreRatingWin(0.7)} ours="blue" />)
+    expect(screen.getByText('30%')).toBeInTheDocument()
+    expect(screen.getByText('our chance to win')).toBeInTheDocument()
+    expect(screen.getByText('Red 70%')).toBeInTheDocument()
+  })
+
+  it('shows no number and a neutral bar shape for a match without a chance', () => {
+    const none = { ...scoreRatingWin(0.7), unvalidated_value: null, unvalidated_reason: 'insufficient_data' }
+    const { container } = render(<CalibratedProbabilityView value={none} />)
+    expect(container).not.toHaveTextContent('%')
+    expect(container.querySelector('.field-red')).toBeNull()
+  })
+
+  it('says once per page how the predictions were tested, with the 2026 figures only for the model they are about', () => {
+    const { rerender } = render(<PredictionNote model="score_rating" evidence={['Server evidence.', 'Server evidence.']} />)
+    expect(screen.getByText(/picked the winner in 80% of 2026 qualification matches, but are not tested on the 2027 game/)).toBeInTheDocument()
+    expect(screen.getAllByText('Server evidence.')).toHaveLength(1)
+    rerender(<PredictionNote model="win_prob_xgb_calibrated" />)
+    expect(screen.queryByText(/80%/)).toBeNull()
+  })
+
+  it('shows strategy odds as the served display string, and none as "No odds" with the reason', () => {
+    const { container, rerender } = render(<OddsView odds={{ display: '<5%', validation: { status: 'not_validated', reasons: ['p6_m10_gate_failed'] } }} />)
     expect(screen.getByText('<5%')).toBeInTheDocument()
-    expect(screen.getByText('the strategy model did not pass its accuracy check')).toHaveAttribute('data-reason', 'p6_m10_gate_failed')
+    expect(container.querySelector('.odds')).toHaveAttribute('data-status', 'not_validated')
     rerender(<OddsView odds={{ display: null, validation: { status: 'not_validated', reasons: ['playoff_model_unavailable'] } }} />)
     expect(screen.getByText('No odds')).toBeInTheDocument()
-    expect(screen.getByText('the playoff model is not available')).toBeInTheDocument()
+    expect(screen.getByText(/does not cover playoff matches/)).toBeInTheDocument()
   })
 
   it('keeps validated_playoff_success and validated_playoff distinct (P7-D7)', () => {

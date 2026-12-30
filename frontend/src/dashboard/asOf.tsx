@@ -20,7 +20,7 @@ export function AsOfControl({ label = 'Look back to', defaultNote }: { label?: s
     if (draft === isoToLocalInput(asOf)) return // unchanged: keep the URL's exact moment
     setAsOf(localInputToIso(draft))
   }
-  return (
+  const form = (
     <form className="as-of" onSubmit={apply} aria-label="Look back in time">
       <label>
         {label}
@@ -33,4 +33,6 @@ export function AsOfControl({ label = 'Look back to', defaultNote }: { label?: s
       </span>
     </form>
   )
+  // Rarely needed, so folded; open whenever a past moment is chosen, because it changes everything on the page.
+  return <details className="as-of-fold no-print" open={asOf !== null || undefined}><summary>Look back in time</summary>{form}</details>
 }

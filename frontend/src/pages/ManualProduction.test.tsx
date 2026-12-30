@@ -41,11 +41,10 @@ describe('writes authorized by the signed-in account', () => {
     mockApi({ 'GET /auth/session': ADMIN_SESSION, ...SESSION_ACCESS(), ...MANUALS_PAGE })
     render(<SessionProvider><AuthProvider><MemoryRouter initialEntries={['/manuals']}><Shell /></MemoryRouter>
     </AuthProvider></SessionProvider>)
-    expect(await screen.findByText('You can make changes')).toBeInTheDocument()
+    expect(await screen.findByText('Ada Admin')).toBeInTheDocument() // the account, in the header
+    expect(await screen.findByRole('combobox', { name: 'Season' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Access key')).not.toBeInTheDocument()
-    const name = screen.getByLabelText('Your name')
-    expect(name).toHaveValue('Ada Admin')
-    expect(name).toHaveAttribute('readonly')
+    expect(screen.queryByLabelText('Your name')).not.toBeInTheDocument() // nothing to type: the account is the writer
     expect(await screen.findByText(/Sign in as an administrator. StratAI records who uploaded the file/))
       .toBeInTheDocument()
   })

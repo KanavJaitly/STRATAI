@@ -319,7 +319,7 @@ def test_the_session_reports_a_database_without_the_account_tables(monkeypatch):
 # The only routes a base member may call: the events list and an event's page (plus their own session).
 BASE_ROUTES = {"/events", "/events/{event_key}/data-status",  # the event page says how old its results are
                "/events/{event_key}/teams", "/events/{event_key}/matches", "/events/{event_key}/analysis",
-               "/events/{event_key}/qualification-forecast", "/workspace/team-events",
+               "/events/{event_key}/qualification-forecast", "/workspace/team-events", "/workspace/event-standings",  # public TBA standings
                "/explorer/seasons/{season}/events"}  # the members' event chooser (audit 2026-11-26)
 PUBLIC_ROUTES = {"/health", "/ready", "/auth/session"}
 PATH_VALUES = {"season": str(SEASON), "event_key": EVENT, "team_number": str(TEAMS[0]), "match_key": f"{EVENT}_qm1"}

@@ -40,7 +40,7 @@ export function AssessedStrategy({ title, assessment, note }: { title: string; a
   odds: AssessmentOut['odds'] }; note?: ReactNode }) {
   return (
     <div className="assessed">
-      <h3>{title}</h3>
+      <h4>{title}</h4>
       <p className="odds-line">Odds of winning: <OddsView odds={assessment.odds} /></p>
       <StrategyTable strategy={assessment.strategy} caption={title} />
       {note}
@@ -157,8 +157,8 @@ export function StrategyWorkbench({ side, recommendation, ours, theirs, ops, coa
   const aiStrategy = rec?.recommended?.strategy ?? rec?.baseline?.strategy ?? null
 
   return (
-    <section className="card" aria-labelledby="workbench-heading">
-      <h2 id="workbench-heading">AI plan and your plan, side by side ({side} alliance)</h2>
+    <section aria-labelledby="workbench-heading">
+      <h3 id="workbench-heading">AI plan and your plan, side by side ({side} alliance)</h3>
       <ResourceView resource={recommendation} what="AI recommendation"
         loadingText="Trying every plan to find the best one (a few seconds)…">
         {(r) => (
@@ -181,10 +181,10 @@ export function StrategyWorkbench({ side, recommendation, ours, theirs, ops, coa
                   {rec.vs_baseline_label && <> Compared with the basic plan: {comparisonText(rec.vs_baseline_label)}.</>}</p>} />
             : rec ? <p className="muted">No recommendation{rec.unavailable_reasons.length ? ' (see above)' : ''}.</p>
               : recommendation.error != null && <p className="muted unavailable-side">The AI recommendation is unavailable (see above). You can still enter and save your own plan, but not compare it.</p>}
-          {rec?.baseline && <AssessedStrategy title="Basic plan (every robot scores in every part)" assessment={rec.baseline} />}
-          {rec && rec.alternatives.length > 0 && (
+          {rec && (rec.baseline || rec.alternatives.length > 0) && (
             <details>
-              <summary>Other good plans ({rec.alternatives.length})</summary>
+              <summary>Other plans ({rec.alternatives.length + (rec.baseline ? 1 : 0)})</summary>
+              {rec.baseline && <AssessedStrategy title="Basic plan (every robot scores in every part)" assessment={rec.baseline} />}
               {rec.alternatives.map((alt, i) => <AssessedStrategy key={i} title={`Plan ${i + 1}`} assessment={alt} />)}
             </details>
           )}
@@ -217,7 +217,7 @@ export function StrategyWorkbench({ side, recommendation, ours, theirs, ops, coa
 function ComparisonResult({ result, firstTitle }: { result: CompareResponse; firstTitle: string }) {
   return (
     <div className="comparison">
-      <h3>Both plans, judged the same way</h3>
+      <h4>Both plans, judged the same way</h4>
       <p className="compare-label"><strong title={result.label}>Result: {comparisonText(result.label)}.</strong></p>
       <div className="side-by-side">
         <AssessedStrategy title={firstTitle} assessment={result.first} />

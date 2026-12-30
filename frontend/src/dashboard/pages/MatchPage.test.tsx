@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -24,21 +24,31 @@ function routes(extra: Record<string, unknown> = {}) {
     [`GET /predictions/matches/${MATCH}/win-probability`]: WIN_PROBABILITY, ...extra }
 }
 
+/** The plan comparison is folded, and asks the engine nothing until it is opened. */
+async function openPlans() {
+  await userEvent.click(await screen.findByText('Make or compare plans'))
+}
+
 describe('MatchPage (P8-M4)', () => {
   it('says the scores-only rating uses no EPA instead of listing EPA sources', async () => {
     mockApi(routes({ [`GET /predictions/matches/${MATCH}/win-probability`]: { ...WIN_PROBABILITY, model_type: 'score_rating',
       win_probability: scoreRatingWin(0.7) } }))
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
-    expect(await screen.findByText(/uses match scores only, not EPA/)).toBeInTheDocument()
-    expect(screen.queryByText("Where each team's EPA comes from")).toBeNull()
+    expect(await screen.findByText('Red 70%')).toBeInTheDocument()
+    expect(screen.getByText(/come from match scores alone/)).toBeInTheDocument()
+    expect(screen.queryByText(/EPA comes from/)).toBeNull()
   })
 
   it('shows the AI recommendation with its selection note, and the M6/M7 probability in its own panel', async () => {
     const api = mockApi(routes())
     const { container } = renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    const summary = await screen.findByText('Make or compare plans')
+    expect(api.calls.some((c) => c.path.endsWith('/recommend'))).toBe(false) // nothing worked out before it is opened
+    await userEvent.click(summary)
     const ai = (await screen.findByRole('heading', { name: 'AI recommendation' })).closest('.assessed') as HTMLElement
     expect(within(ai).getByText('65%')).toBeInTheDocument()
-    expect(within(ai).getByText('nobody has measured how much the strategy changes the result')).toBeInTheDocument()
+    expect(within(ai).getByText('65%').closest('.odds')).toHaveAttribute('data-status', 'not_validated')
+    expect(screen.getByText(/Nobody has measured how much a plan changes a result/)).toBeInTheDocument() // once, in the page's note
     expect(within(ai).getByText(/Defense on 9904/)).toBeInTheDocument()
     expect(within(ai).getByText(/best of many estimates usually looks better/)).toBeInTheDocument()
     const panel = screen.getByRole('heading', { name: 'Chance to win' }).closest('section') as HTMLElement
@@ -52,6 +62,7 @@ describe('MatchPage (P8-M4)', () => {
     const api = mockApi(routes({ [`POST /strategy/matches/${MATCH}/compare`]: (r: { body: { first: never; second: never } }) =>
       compareResult(r.body) }))
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    await openPlans()
     await screen.findByRole('heading', { name: 'AI recommendation' })
     const editor = screen.getByRole('group', { name: /Your plan for red/ })
     await userEvent.selectOptions(within(editor).getByRole('combobox', { name: `Team ${RED[2]} role` }), 'feeding')
@@ -67,6 +78,7 @@ describe('MatchPage (P8-M4)', () => {
   it('blocks a coach strategy the engine would reject (teleop without the scoring role)', async () => {
     mockApi(routes())
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    await openPlans()
     await screen.findByRole('heading', { name: 'AI recommendation' })
     const editor = screen.getByRole('group', { name: /Your plan for red/ })
     await userEvent.selectOptions(within(editor).getByRole('combobox', { name: `Team ${RED[0]} role` }), 'defense')
@@ -78,6 +90,7 @@ describe('MatchPage (P8-M4)', () => {
   it('shows model_not_loaded for the strategy and still shows the alliances and the win probability', async () => {
     mockApi(routes({ [`POST /strategy/matches/${MATCH}/recommend`]: apiError(404, 'model_not_loaded', 'No strategy model') }))
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    await openPlans()
     expect(await screen.findByText(/AI recommendation: Prediction not available/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Compare the two plans' })).toBeDisabled()
     expect(await screen.findByText('Red 60%')).toBeInTheDocument()
@@ -87,15 +100,17 @@ describe('MatchPage (P8-M4)', () => {
   it('keeps the planned side in the URL and asks the engine for that side', async () => {
     const api = mockApi(routes())
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    await openPlans()
     await screen.findByRole('heading', { name: 'AI recommendation' })
     await userEvent.click(screen.getByRole('radio', { name: 'Blue alliance' }))
     expect(currentUrl()).toBe(`/matches/${MATCH}?side=blue`)
-    expect(api.calls.filter((c) => c.path.endsWith('/recommend')).map((c) => (c.body as { side: string }).side)).toContain('blue')
+    await waitFor(() => expect(api.calls.filter((c) => c.path.endsWith('/recommend')).map((c) => (c.body as { side: string }).side)).toContain('blue'))
   })
 
   it('gates coach writes: none without access; with access, a double click stores once', async () => {
     mockApi({ ...routes(), ...WRITE_OFF })
     const first = renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    await openPlans()
     await screen.findByRole('heading', { name: 'AI recommendation' })
     expect(await screen.findAllByText(/Saving is turned off on this server/)).not.toHaveLength(0)
     first.unmount()
@@ -107,6 +122,7 @@ describe('MatchPage (P8-M4)', () => {
     }) })
     setWriteToken('token')
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    await openPlans()
     const save = await screen.findByRole('button', { name: 'Save this plan' })
     await userEvent.dblClick(save)
     expect(api.calls.filter((c) => c.path === '/strategy/coach-strategies')).toHaveLength(1)
@@ -121,8 +137,9 @@ describe('MatchPage (P8-M4)', () => {
       [`GET /events/${EVENT}/matches`]: () => new Promise((resolve) => { release = () => resolve(MATCHES) }),
     }))
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
-    await screen.findByText(/AI recommendation: Prediction not available/)
     release()
+    await openPlans()
+    await screen.findByText(/AI recommendation: Prediction not available/)
     expect(await screen.findByRole('combobox', { name: `Team ${RED[2]} role` })).toBeInTheDocument()
     const editor = screen.getByRole('group', { name: /Your plan for red/ })
     expect(within(editor).getAllByRole('combobox')).toHaveLength(3)
@@ -134,6 +151,7 @@ describe('MatchPage (P8-M4)', () => {
         origin: 'human_entered', author: 'Test Person', created_at: '2099-03-01T09:00:00Z' } }) })
     setWriteToken('token')
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    await openPlans()
     await screen.findByRole('heading', { name: 'AI recommendation' })
     const editor = screen.getByRole('group', { name: /Your plan for red/ })
     await userEvent.selectOptions(within(editor).getByRole('combobox', { name: `Team ${RED[2]} role` }), 'feeding')
@@ -154,6 +172,7 @@ describe('MatchPage (P8-M4)', () => {
         created_at: '2099-03-01T09:00:00Z' } }) }) })
     setWriteToken('token')
     renderAt(PATTERN, `/matches/${MATCH}`, <MatchPage />)
+    await openPlans()
     await screen.findByRole('heading', { name: 'AI recommendation' })
     await userEvent.click(await screen.findByRole('button', { name: 'Save this plan' }))
     const editor = screen.getByRole('group', { name: /Your plan for red/ })

@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 
 import { ErrorNotice, LoadState, SuccessNotice, useAction, useLoad, When } from '../components/common'
 import { PageHeader, TabPanel, Tabs } from '../dashboard/common'
+import { dateText } from '../dashboard/labels'
 import { useTab } from '../dashboard/useTab'
 import { workspace, type ActivityPage, type Member, type Role } from '../auth/api'
 import { useAuth } from '../auth/authState'
@@ -267,7 +268,7 @@ function AnalyticsTab() {
             <Tile value={data.scouting.completed_assignments} label="Completed assignments" />
           </div>
           {data.scouting.top_scouts.length > 0 && (
-            <table>
+            <table className="grid compact fits">
               <caption>Most active scouts</caption>
               <thead><tr><th scope="col">Scout</th><th scope="col">Reports</th></tr></thead>
               <tbody>{data.scouting.top_scouts.map((s) => <tr key={s.name}><td>{s.name}</td><td>{s.reports}</td></tr>)}</tbody>
@@ -282,7 +283,7 @@ function AnalyticsTab() {
 const REASON_TEXT: Record<string, string> = {
   pinned: 'pinned', happening: 'happening now', next: 'next up', most_recent: 'most recent',
 }
-const STATUS_TEXT: Record<string, string> = { happening: 'Happening now', upcoming: 'Upcoming', past: 'Finished' }
+const STATUS_TEXT: Record<string, string> = { happening: 'Happening now', upcoming: 'Coming up', past: 'Finished' }
 
 /** The team's settings. "Our events" is the list of events the team is going to; the current event (what the
  * dashboards open on) follows the calendar: the one happening now, else the next, else the most recent. An
@@ -340,7 +341,7 @@ function SettingsTab() {
                     <li key={key} className={pinned ? 'is-pinned' : undefined}>
                       <span className="team-event-name"><EventName eventKey={key} /></span>
                       <span className="small muted">{info
-                        ? [info.start_date, info.status ? STATUS_TEXT[info.status] : null].filter(Boolean).join(' · ')
+                        ? [info.start_date && dateText(info.start_date), info.status ? STATUS_TEXT[info.status] : null].filter(Boolean).join(' · ')
                         : 'not saved yet'}{pinned ? ' · pinned as current' : ''}</span>
                       <span className="team-event-actions">
                         <button type="button" className="link" aria-pressed={pinned}
@@ -411,7 +412,7 @@ export function ActivityTab() {
       <LoadState loading={log.loading} error={log.error} />
       {log.data && (
         <div className="table-scroll">
-          <table>
+          <table className="grid compact">
             <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th>
               <th scope="col">Affected</th><th scope="col">Details</th></tr></thead>
             <tbody>

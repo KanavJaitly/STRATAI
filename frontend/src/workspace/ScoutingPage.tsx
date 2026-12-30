@@ -9,7 +9,7 @@ import { teamScouting, type Assignment, type ScoutingFormVersion } from '../auth
 import { useAuth } from '../auth/authState'
 import { ErrorNotice, LoadState, SuccessNotice, useAction, useLoad, When } from '../components/common'
 import { PageHeader, TabPanel, Tabs } from '../dashboard/common'
-import { matchPath } from '../dashboard/routing'
+import { matchNameFromKey, matchPath } from '../dashboard/routing'
 import { useTab } from '../dashboard/useTab'
 import { EventName } from './EventChooser'
 import { matchLabel, teamsOf, useEventKey, useMatches } from './eventData'
@@ -95,12 +95,12 @@ export function ScoutingDashboardPage() {
         <LoadState loading={history.loading} error={history.error} />
         {history.data && (history.data.length === 0 ? <p className="muted">Nothing submitted yet.</p> : (
           <div className="table-scroll">
-            <table>
+            <table className="grid compact">
               <thead><tr><th scope="col">When</th><th scope="col">Match</th><th scope="col">Team</th>
                 <th scope="col">Defense</th><th scope="col">Feeding</th><th scope="col">Answers</th><th scope="col">Notes</th></tr></thead>
               <tbody>
                 {(showAll ? history.data : history.data.slice(0, RECENT)).map((r) => (
-                  <tr key={r.report_id}><td><When value={r.submitted_at} /></td><td>{r.match_key}</td>
+                  <tr key={r.report_id}><td><When value={r.submitted_at} /></td><td className="nowrap">{matchNameFromKey(r.match_key)}</td>
                     <td>{r.team_number}</td><td>{r.defense_rating ?? '—'}</td><td>{r.feeding_rating ?? '—'}</td>
                     <td><AnswerList answers={r.answers} /></td><td className="small">{r.notes ?? ''}</td></tr>
                 ))}

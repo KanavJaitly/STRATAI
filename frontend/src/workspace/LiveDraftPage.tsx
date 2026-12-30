@@ -472,7 +472,7 @@ function AllianceTable({ draft }: { draft: DraftRecord }) {
   const team = (t: number) => <TeamButton team={t} />
   return (
     <div className="table-scroll">
-      <table>
+      <table className="grid compact fits">
         <thead><tr><th scope="col">Alliance</th><th scope="col">Captain</th><th scope="col">Picks</th></tr></thead>
         <tbody>
           {draft.alliances.map((a) => (
@@ -510,7 +510,7 @@ function RecommendationPanel({ draft, recs }: { draft: DraftRecord; recs: RecSta
       {data?.status === 'current' && (
         <>
           <p className="small">
-            {SOURCE_TEXT[data.source ?? ''] ?? data.source} for alliance {data.seed}
+            {SOURCE_TEXT[data.source ?? ''] ?? data.source} · alliance {data.seed}
             {data.selecting_as === 'projected_captain' ? ' (your expected alliance)' : ''} ·{' '}
             <span className="badge badge-warn">{statusName(data.validation?.status ?? '')}</span>
             {data.turns_before ? ` · ${data.turns_before} pick${data.turns_before === 1 ? '' : 's'} before your turn` : ' · your turn'}
@@ -540,8 +540,8 @@ function RecommendationPanel({ draft, recs }: { draft: DraftRecord; recs: RecSta
 
 const SOURCE_TEXT: Record<string, string> = {
   engine_p6_m7: 'Best picks',
-  fallback_p11_fb2: 'Available teams, ordered by what each would add to your alliance,',
-  fallback_p11_fb1: 'Available teams, strongest first,',
+  fallback_p11_fb2: 'Teams that would add the most to your alliance',
+  fallback_p11_fb1: 'Strongest teams still available',
 }
 
 function RecommendedRow({ label, team, primary = false }: { label: string; team: RecommendedTeam; primary?: boolean }) {
@@ -553,11 +553,9 @@ function RecommendedRow({ label, team, primary = false }: { label: string; team:
         <span className="muted small">{label}</span> <strong><TeamButton team={team.team_number} touch /></strong>
         {team.qualification_rank != null && <span className="small"> · rank {team.qualification_rank}</span>}
         {projected && <span className="small"> · about {projected.value.toFixed(0)} points with{' '}
-          {projected.robots.join(', ')}{' '}
-          <span className="badge badge-warn">{statusName(projected.validation.status)}</span></span>}
+          {projected.robots.join(', ')}</span>}
         {!projected && team.ordering_position !== null
-          && <span className="muted small"> · #{team.ordering_position} in predicted strength when qualification
-            ended</span>}
+          && <span className="muted small"> · #{team.ordering_position} by strength</span>}
         {team.win_event?.display && <span className="small"> · chance to win the event {team.win_event.display}</span>}
       </p>
       {team.decline_flag && <p className="small decline-flag">{team.decline_flag}</p>}

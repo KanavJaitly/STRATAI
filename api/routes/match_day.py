@@ -1,7 +1,9 @@
-"""Two match-day helpers (2026-12-29).
+"""Match-day helpers (2026-12-29, 2026-12-30).
 
     GET /workspace/scouting/coverage?event_key=...              robots to watch before our next matches (scouting_view)
     GET /workspace/prediction-scorecard?event_key=...[&as_of=]  how often the win chances were right (match_predictions)
+    GET /workspace/event-standings?event_key=...                the official qualification standings (team_info)
+    GET /workspace/saved-plans?match_key=...                    the plans our coaches saved (strategy_tools or match_plan_view)
 """
 
 from __future__ import annotations
@@ -21,7 +23,9 @@ from api.routes.common import AS_OF_DESCRIPTION, CODE_EVENT_NOT_FOUND, CODE_INVA
 from api.session import call, require_permission
 from api.win_probability import NoFeatures, evaluate_m6m7
 from database.connection import Database, consistent_reads
+from ml.strategy.representation import Strategy
 from ml.views import prediction_scorecard as cards
+from workspaces.match_day import event_standings, saved_plans
 from workspaces.scouting_coverage import scouting_coverage
 from workspaces.sessions import SessionContext
 
@@ -136,3 +140,45 @@ def get_scorecard(event_key: str = Query(min_length=1, max_length=64),
     season, card = _scorecard(database, score_rating, event_key, when)
     return ScorecardOut(event_key=event_key, as_of=when, min_to_judge=cards.MIN_TO_JUDGE,
                         tuned_on_this_season=season <= cards.TUNED_THROUGH, **card)
+
+
+class StandingOut(BaseModel):
+    team_number: int
+    rank: int
+    wins: int | None
+    losses: int | None
+    ties: int | None
+    matches_played: int | None
+    ranking_score: float | None = Field(description="Average ranking points per match, when The Blue Alliance gives it.")
+
+
+class StandingsOut(BaseModel):
+    event_key: str
+    stored_at: datetime | None = Field(description="When StratAI last stored a changed ranking; null without one.")
+    teams: list[StandingOut]
+
+
+@router.get("/event-standings", response_model=StandingsOut, summary="The official qualification standings of an event",
+            responses=error_responses({401: ["not_authenticated"], 403: ["permission_denied"], 404: [CODE_EVENT_NOT_FOUND]}))
+def get_standings(event_key: str = Query(min_length=1, max_length=64), database: Database = Depends(get_database),
+                  context: SessionContext = Depends(require_permission("team_info"))) -> StandingsOut:
+    return StandingsOut.model_validate(call(event_standings, database, context, event_key=event_key))
+
+
+class SavedPlanOut(BaseModel):
+    side: Literal["red", "blue"]
+    author: str
+    saved_at: datetime | None
+    strategy: Strategy
+
+
+class SavedPlansOut(BaseModel):
+    match_key: str
+    plans: list[SavedPlanOut] = Field(description="The newest plan saved for each alliance, if any.")
+
+
+@router.get("/saved-plans", response_model=SavedPlansOut, summary="The newest plan our coaches saved for each alliance of a match",
+            responses=error_responses({401: ["not_authenticated"], 403: ["permission_denied"], 404: ["match_not_found"]}))
+def get_saved_plans(match_key: str = Query(min_length=1, max_length=64), database: Database = Depends(get_database),
+                    context: SessionContext = Depends(require_permission("strategy_tools", "match_plan_view"))) -> SavedPlansOut:
+    return SavedPlansOut.model_validate(call(saved_plans, database, context, match_key=match_key))

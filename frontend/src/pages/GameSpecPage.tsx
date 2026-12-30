@@ -1,3 +1,4 @@
+import { PageHeader } from '../dashboard/common'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -266,6 +267,7 @@ export function GameSpecPage() {
 
   return (
     <>
+      <PageHeader title="Game details" subtitle="What StratAI knows about this season's game." />
       <Section title={`${season} game details`}>
         <LoadState loading={workflow.loading && !workflow.data} error={workflow.error} />
         {workflow.data && (
@@ -316,7 +318,7 @@ export function GameSpecPage() {
         {specs.data && specs.data.length === 0 && <p className="muted">Nothing entered yet.</p>}
         {specs.data && specs.data.length > 0 && (
           <table className="grid">
-            <thead><tr><th>Version</th><th>Status</th><th>Automatic check</th><th>Complete</th><th>Entered by</th><th>Reviewed by</th><th>Fingerprint</th><th /></tr></thead>
+            <thead><tr><th>Version</th><th>Status</th><th>Automatic check</th><th>Complete</th><th>Entered by</th><th>Reviewed by</th><th>Fingerprint</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
               {[...specs.data].reverse().map((s) => (
                 <tr key={s.id} className={s.id === selected ? 'selected' : ''}>

@@ -56,7 +56,7 @@ describe('ReportPage (P8-M6)', () => {
     const forecast = screen.getByRole('heading', { name: 'Chance to win' }).closest('section') as HTMLElement
     expect(within(forecast).getByText('Red 60%')).toBeInTheDocument()
     const theirs = screen.getByRole('heading', { name: /The other alliance/ }).closest('section') as HTMLElement
-    expect(within(theirs).getByText(/No strategy odds: not enough data/)).toBeInTheDocument()
+    expect(within(theirs).getByText(/No strategy odds. Not enough data\./)).toBeInTheDocument()
   })
 
   it('swaps our alliance through the URL, so the link reproduces the view', async () => {
@@ -91,7 +91,7 @@ describe('ReportPage (P8-M6)', () => {
     expect(details.every((d) => d.open)).toBe(true)
     window.dispatchEvent(new Event('afterprint'))
     expect(details.every((d) => !d.open)).toBe(true)
-    expect(document.title).toBe(`Pre-match report · ${MATCH} · STRATAI`)
+    expect(document.title).toBe('Pre-match report · Qual 1 · STRATAI')
   })
 })
 

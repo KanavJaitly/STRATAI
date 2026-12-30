@@ -8,9 +8,10 @@ without a value has no standing and a reason, never 0. With fewer than MIN_TEAMS
 two teams is not a skill level.
 
 **One source per skill at one event**, so two teams are never compared on different measurements:
-- scoring, auto, endgame: EPA, when at least half the teams have EPA from this season's own game. Otherwise scoring is
-  the scores-only rating, and auto and endgame are the team's scouts' ratings on their match form
-  (`scouting_forms.SKILL_QUESTIONS`);
+- scoring: the scores-only rating, so it always agrees with the order and the win chances built on it (Sven Morais,
+  2026-12-30). EPA stands in only when that rating is not loaded, under the rule for auto and endgame;
+- auto and endgame: EPA, when at least half the teams have EPA from this season's own game. Otherwise the team's scouts'
+  ratings on their match form (`scouting_forms.SKILL_QUESTIONS`);
 - defense and feeding: scouts' ratings only (CLAUDE.md's first critical constraint), from the caller's own team's reports
   or the shared observations, whichever covers more teams;
 - consistency: Phase 3's consistency rating from the alliance's scores at this event.
@@ -109,14 +110,12 @@ def _sides(features: Mapping[int, TeamFeatures], own: Mapping[str, Mapping[int, 
         for skill, field in (("scoring", "epa_total"), ("auto", "epa_auto"), ("endgame", "epa_endgame")):
             sides[skill] = Side(EPA, {t: Value(getattr(f, field) if has_epa[t] else None) for t, f in features.items()})
     else:
-        if rating is None:
-            sides["scoring"] = Side(None, {})
-        else:
-            found = {t: rating(t) for t in features}
-            sides["scoring"] = Side(SCORE_RATING, {t: Value(r.value if r.seen else None, r.season_matches)
-                                                   for t, r in found.items()})
+        sides["scoring"] = Side(None, {})
         for skill in SKILL_QUESTIONS:
             sides[skill] = Side(OWN_SCOUTS, _scouted(own[skill])) if own else Side(None, {}, SCOUTING_PRIVATE)
+    if rating is not None:
+        found = {t: rating(t) for t in features}
+        sides["scoring"] = Side(SCORE_RATING, {t: Value(r.value if r.seen else None, r.season_matches) for t, r in found.items()})
     for skill in ("defense", "feeding"):
         shared = {t: Value(getattr(f, f"{skill}_score"), getattr(f, f"{skill}_observation_count"))
                   for t, f in features.items()}

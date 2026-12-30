@@ -42,6 +42,7 @@ from database.connection import Database, DatabaseConfig
 __all__ = [
     "OBJECT_TYPE_EVENT_RANKING",
     "main",
+    "read_event_standings",
     "read_final_ranks_for_season",
     "keep_rankings_current",
     "sync_event_rankings",
@@ -180,6 +181,39 @@ def read_event_ranks(database: Database, event_key: str) -> tuple[dict[int, int]
         return None
     ranks = _parse_ranking_payload(row[0])
     return (ranks, row[1]) if ranks else None
+
+
+def read_event_standings(database: Database, event_key: str) -> tuple[list[dict], object | None]:
+    """The event's current landed ranking as rows in rank order, with the payload's fetch time: ([], None) when there is
+    none. Everything is TBA's own value; one it does not give is None."""
+    with database.cursor() as cursor:
+        cursor.execute(
+            "SELECT payload_json, fetch_timestamp FROM raw_source_payloads WHERE source = %s AND source_object_type = %s "
+            "AND source_object_id = %s AND is_current ORDER BY id DESC LIMIT 1",
+            (SOURCE_TBA, OBJECT_TYPE_EVENT_RANKING, event_key),
+        )
+        row = cursor.fetchone()
+    rows = _parse_standings(row[0]) if row else []
+    return (rows, row[1]) if rows else ([], None)
+
+
+def _parse_standings(payload_json: object) -> list[dict]:
+    """Rank, record, matches played and ranking score per team. The ranking score is the first sort order, and only when
+    the payload itself names it "Ranking Score": what TBA sorts by differs from game to game."""
+    ranks = _parse_ranking_payload(payload_json)
+    if not ranks:
+        return []
+    names = payload_json.get("sort_order_info") or []
+    scored = bool(names) and isinstance(names[0], dict) and names[0].get("name") == "Ranking Score"
+    entries = {entry["team_key"]: entry for entry in payload_json["rankings"] if isinstance(entry, dict) and entry.get("team_key")}
+    out = []
+    for team, rank in sorted(ranks.items(), key=lambda item: (item[1], item[0])):
+        entry = entries.get(f"frc{team}", {})
+        record, orders = entry.get("record") or {}, entry.get("sort_orders") or []
+        out.append({"team_number": team, "rank": rank, "wins": record.get("wins"), "losses": record.get("losses"),
+                    "ties": record.get("ties"), "matches_played": entry.get("matches_played"),
+                    "ranking_score": orders[0] if scored and orders else None})
+    return out
 
 
 def _parse_ranking_payload(payload_json: object) -> dict[int, int]:

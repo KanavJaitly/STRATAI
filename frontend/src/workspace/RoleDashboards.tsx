@@ -15,11 +15,12 @@ import { roleText } from '../dashboard/strategyModel'
 import { OursMark } from '../team/OursMark'
 import { useOurTeam } from '../team/ours'
 import { matchLabel as dashboardMatchLabel, matchPath, teamPath } from '../dashboard/routing'
-import { teamScouting } from '../auth/api'
+import { savedPlans, teamScouting } from '../auth/api'
 import { useAuth } from '../auth/authState'
 import { homeFor } from '../auth/roles'
 import { matchLabel, teamsOf, useEventKey, useMatches } from './eventData'
-import { PredictionScorecardCard } from './PredictionScorecard'
+import { PredictionNote } from '../dashboard/PredictionNote'
+import { MatchKeys, SavedPlan, type BriefMatch } from './MatchBrief'
 import { RoleIdeas } from './RoleIdeas'
 import { ScoutingCoverageCard } from './ScoutingCoverage'
 import { EventSection, PartUnavailable } from './EventParts'
@@ -41,47 +42,32 @@ export function DriveTeamDashboardPage() {
   const eventName = useEventName(eventKey)
   const event = encodeURIComponent(eventKey)
   const tools = [
-    { permission: 'event_analysis', title: 'Rankings', text: 'Predicted rankings and the strongest teams.',
-      to: `/events/${event}` },
-    { permission: 'match_predictions', title: 'Match predictions', text: 'Each alliance’s chance to win every match.',
-      to: `/events/${event}?tab=matches` },
-    { permission: 'team_analytics', title: 'Team comparisons', text: 'Compare the teams at this event.',
-      to: `/events/${event}?tab=teams` },
-    { permission: 'qualification_forecast', title: 'Forecast', text: 'How many matches each team should win.',
-      to: `/events/${event}?tab=forecast` },
-    { permission: 'alliance_selection', title: 'Live alliance selection',
-      text: 'Record each pick as it happens; your picks update after every one.',
-      to: `/alliance-selection/live?event=${event}` },
-    { permission: 'strategy_tools', title: 'Strategy lab', text: 'Assess and compare match strategies.',
-      to: `/events/${event}/strategy-lab` },
+    { permission: 'event_analysis', title: 'Rankings', to: `/events/${event}` },
+    { permission: 'match_predictions', title: 'All matches', to: `/events/${event}?tab=matches` },
+    { permission: 'qualification_forecast', title: 'Expected wins', to: `/events/${event}?tab=forecast` },
+    { permission: 'alliance_selection', title: 'Live alliance selection', to: `/alliance-selection/live?event=${event}` },
+    { permission: 'strategy_tools', title: 'Strategy lab', to: `/events/${event}/strategy-lab` },
   ].filter((tool) => can(tool.permission))
 
   return (
     <div>
-      <PageHeader title="Drive team"
+      <PageHeader title="Drive team" subtitle={eventKey ? eventName : undefined}
         actions={eventKey ? <Link className="button-link" to={`/drive-team/board?event=${event}`}>Match board</Link> : undefined} />
       {/* Read between matches in a few seconds: our next match, its field bar and what each robot does, first. */}
       {eventKey && <NextMatchCard key={eventKey} eventKey={eventKey} />}
-      <EventSection eventKey={eventKey} onChange={setEventKey} events={teamEvents} />
       {!eventKey ? <p className="notice notice-info">Choose an event to open its tools.</p> : (
         <>
-          <section className="card">
-            <h2>Tools for {eventName}</h2>
-            <div className="tool-grid">
-              {tools.map((tool) => (
-                <Link key={tool.title} className="tool-card" to={tool.to}>
-                  <strong>{tool.title}</strong><span className="muted small">{tool.text}</span>
-                </Link>
-              ))}
-              {tools.length === 0 && <p className="muted">Your role has no strategy tools enabled.</p>}
-            </div>
-          </section>
+          {tools.length > 0 && (
+            <nav className="quick-links" aria-label={`Tools for ${eventName}`}>
+              {tools.map((tool) => <Link key={tool.title} to={tool.to}>{tool.title}</Link>)}
+            </nav>
+          )}
           {can('scouting_view') && <ScoutingCoverageCard eventKey={eventKey} />}
-          {can('scouting_assign') && <AssignmentsCard eventKey={eventKey} />}
-          <PredictionScorecardCard eventKey={eventKey} asOf={null} />
           {can('scouting_view') && <ScoutingSummaryCard eventKey={eventKey} />}
+          {can('scouting_assign') && <AssignmentsCard eventKey={eventKey} />}
         </>
       )}
+      <EventSection eventKey={eventKey} onChange={setEventKey} events={teamEvents} />
     </div>
   )
 }
@@ -118,80 +104,100 @@ function NextMatchCard({ eventKey }: { eventKey: string }) {
         <Link to={matchPath(match.match_key)}>{dashboardMatchLabel(match)}</Link>
         <span className={`next-match-side alliance-${side}`}>{side === 'red' ? 'Red' : 'Blue'} alliance</span>
       </h2>
-      <p className="muted"><When value={match.scheduled_time} />
+      <p className="muted next-match-time"><When value={match.scheduled_time} />
         {match.result && <> · result <span className="score-red">{match.result.score_red}</span> – <span className="score-blue">{match.result.score_blue}</span></>}</p>
       <p className="alliances-line"><AllianceTeams teams={match.red_team_numbers} eventKey={eventKey} tone="red" />{' '}
         <span className="muted">vs</span>{' '}<AllianceTeams teams={match.blue_team_numbers} eventKey={eventKey} tone="blue" /></p>
       {/* Keyed by the match: when the next match changes, the last one's numbers never stand under the new one. */}
-      <NextMatchNumbers key={`${match.match_key}:${side}`} matchKey={match.match_key} side={side} news={news} />
+      <NextMatchNumbers key={`${match.match_key}:${side}`} side={side} news={news}
+        match={{ matchKey: match.match_key, eventKey, red: match.red_team_numbers, blue: match.blue_team_numbers, side,
+          asOf: match.result ? match.scheduled_time : null }} />
     </section>
   )
 }
 
-/** One match's chance to win and plan. New results (`news`) read both again; what is on screen stays meanwhile. */
-function NextMatchNumbers({ matchKey, side, news }: { matchKey: string; side: 'red' | 'blue'; news: number }) {
+/** One match's chance to win, the plan and the robots to know. New results (`news`) read them again; what is on screen stays
+ * meanwhile. The plan our coaches saved comes first; without one, the AI's. */
+function NextMatchNumbers({ match, side, news }: { match: BriefMatch; side: 'red' | 'blue'; news: number }) {
   const { can } = useAuth()
   const ours = useOurTeam()
+  const { matchKey } = match
   const winProbability = useLoad(async () => (can('match_predictions')
     ? dashboardApi.matchWinProbability(matchKey) : null), [matchKey, news])
-  const plan = useLoad(async () => (can('strategy_tools') || can('match_plan_view')
-    ? dashboardApi.matchRecommend(matchKey, { side }) : null), [matchKey, side, news])
+  const mayPlan = can('strategy_tools') || can('match_plan_view')
+  const saved = useLoad(async () => (mayPlan ? savedPlans(matchKey) : null), [matchKey, news])
+  const ourPlan = saved.data?.plans.some((p) => p.side === side)
+  const askAi = mayPlan && !saved.loading && !ourPlan
+  const plan = useLoad(async () => (askAi ? dashboardApi.matchRecommend(matchKey, { side }) : null), [matchKey, side, news, askAi])
   const robots = plan.data?.recommended?.strategy.robots ?? []
   return (
     <>
       {winProbability.error != null
         ? <PartUnavailable what="the chance to win" error={winProbability.error} retry={winProbability.reload} />
-        : winProbability.data ? <CalibratedProbabilityView value={winProbability.data.win_probability} />
+        : winProbability.data ? <CalibratedProbabilityView value={winProbability.data.win_probability} ours={side} />
           : winProbability.loading && <p className="loading" role="status">Loading the chance to win…</p>}
-      {plan.error != null ? <PartUnavailable what="the plan" error={plan.error} retry={plan.reload} />
-        : plan.loading && !plan.data && <p className="loading" role="status">Working out the plan…</p>}
-      {plan.error == null && robots.length > 0 && plan.data?.recommended && (
+      <PredictionNote model={winProbability.data?.model_type} evidence={[winProbability.data?.evidence]} />
+      {ourPlan && <SavedPlan matchKey={matchKey} side={side} news={news} level={3} />}
+      {askAi && (plan.error != null ? <PartUnavailable what="the plan" error={plan.error} retry={plan.reload} />
+        : plan.loading && !plan.data && <p className="loading" role="status">Working out the plan…</p>)}
+      {askAi && plan.error == null && robots.length > 0 && plan.data?.recommended && (
         <div className="next-match-plan">
           <h3>What each robot does</h3>
           <ol className="robot-plan">
             {robots.map((r) => (
-              <li key={r.team_number}><strong>{r.team_number}</strong><OursMark team={r.team_number} ours={ours} />
+              <li key={r.team_number}><strong>{r.team_number}<OursMark team={r.team_number} ours={ours} /></strong>
                 <span>{roleText(r)}</span></li>
             ))}
           </ol>
-          <p className="small">AI recommendation. Odds of winning: <OddsView odds={plan.data.recommended.odds} /></p>
+          <p className="small">The AI&apos;s suggestion, because no coach has saved a plan. Odds of winning: <OddsView odds={plan.data.recommended.odds} /></p>
         </div>
       )}
-      {plan.error == null && plan.data && !plan.data.recommended && plan.data.unavailable_reasons.length > 0 && (
-        <p className="small muted">No plan for this match: {strategyUnavailable(plan.data.unavailable_reasons).join(' ')}</p>
+      {askAi && plan.error == null && plan.data && !plan.data.recommended && plan.data.unavailable_reasons.length > 0 && (
+        <p className="small muted">No AI plan for this match. {strategyUnavailable(plan.data.unavailable_reasons).join(' ')}</p>
       )}
-      <RoleIdeas matchKey={matchKey} side={side} news={news} />
+      <div className="nested">
+        {match.red.length === 3 && match.blue.length === 3 && <MatchKeys match={match} news={news} />}
+        <RoleIdeas matchKey={matchKey} side={side} news={news} played={match.asOf !== null} />
+      </div>
+      <p><Link to={matchPath(matchKey)}>Open the full match brief</Link></p>
     </>
   )
 }
 
+const FIRST_TEAMS = 10
+
 export function ScoutingSummaryCard({ eventKey }: { eventKey: string }) {
   const summary = useLoad(() => teamScouting.summary(eventKey), [eventKey])
-  const eventName = useEventName(eventKey)
+  const [all, setAll] = useState(false)
+  const teams = summary.data?.teams ?? []
+  const anyAnswers = teams.some((t) => t.answers.length > 0)
   return (
     <section className="card">
-      <h2>Your team&apos;s scouting at {eventName}</h2>
-      <p className="muted small">Only your own scouts&apos; reports, private to your team. Defense and feeding come only from
-        what scouts recorded, from 0 to 5. A number appears once a team has at least two ratings.</p>
+      <h2>What our scouts have so far</h2>
+      <p className="muted small">Ratings are from 0 to 5 and appear once a robot has two. Private to your team.</p>
       <LoadState loading={summary.loading} error={summary.error} />
       {summary.data && (summary.data.teams.length === 0 ? <p className="muted">No reports yet for this event.</p> : (
-        <div className="table-scroll">
-          <table>
+        <>
+        <div className="table-scroll stack-on-phone">
+          <table className="grid compact">
             <thead><tr><th scope="col">Team</th><th scope="col">Reports</th><th scope="col">Defense</th>
-              <th scope="col">Feeding</th><th scope="col">Your questions</th></tr></thead>
+              <th scope="col">Feeding</th>{anyAnswers && <th scope="col">Your questions</th>}</tr></thead>
             <tbody>
-              {summary.data.teams.map((t) => (
+              {(all ? teams : teams.slice(0, FIRST_TEAMS)).map((t) => (
                 <tr key={t.team_number}>
                   <th scope="row"><Link to={teamPath(eventKey, t.team_number)}>{t.team_number}</Link></th>
                   <td>{t.reports} <span className="muted small">({t.scouts} scout{t.scouts === 1 ? '' : 's'})</span></td>
                   <td><Rating of={t.profile} what="defense" /></td>
                   <td><Rating of={t.profile} what="feeding" /></td>
-                  <td><AnswerSummaries answers={t.answers} /></td>
+                  {anyAnswers && <td><AnswerSummaries answers={t.answers} /></td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {!all && teams.length > FIRST_TEAMS && <button type="button" className="secondary" onClick={() => setAll(true)}>
+          Show all {teams.length} teams</button>}
+        </>
       ))}
     </section>
   )
@@ -244,8 +250,8 @@ function AssignmentsCard({ eventKey }: { eventKey: string }) {
       <SuccessNotice message={action.message} />
       <LoadState loading={assignments.loading} error={assignments.error || matches.error} />
       {assignments.data && assignments.data.length > 0 && (
-        <table>
-          <thead><tr><th scope="col">Match</th><th scope="col">Team</th><th scope="col">Scout</th><th scope="col" /></tr></thead>
+        <div className="table-scroll"><table className="grid compact fits">
+          <thead><tr><th scope="col">Match</th><th scope="col">Team</th><th scope="col">Scout</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
             {assignments.data.map((a) => (
               <tr key={a.assignment_id}>
@@ -258,7 +264,7 @@ function AssignmentsCard({ eventKey }: { eventKey: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   )

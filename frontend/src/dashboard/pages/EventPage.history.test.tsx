@@ -27,7 +27,7 @@ function renderWithHistory(initial: string[]) {
 describe('EventPage tabs and browser history (D1.6)', () => {
   it('keeps each tab in the URL but replaces the entry, so Back leaves the page', async () => {
     const { router, at } = renderWithHistory(['/previous', `/events/${EVENT}`])
-    await screen.findByRole('table', { name: /Predicted ranking/ })
+    await screen.findByRole('table', { name: /Team rankings/ })
     await userEvent.click(screen.getByRole('tab', { name: 'Teams' }))
     expect(at()).toBe(`/events/${EVENT}?tab=teams`)
     await userEvent.click(screen.getByRole('tab', { name: 'Matches' }))
@@ -43,12 +43,13 @@ describe('EventPage tabs and browser history (D1.6)', () => {
   it('opens the tab named in a shared link, and the moment still pushes a history entry', async () => {
     const { router, at } = renderWithHistory([`/events/${EVENT}?tab=teams`])
     expect(await screen.findByRole('tab', { name: 'Teams' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(screen.getByRole('tab', { name: 'Matches' }))
     fireEvent.change(screen.getByLabelText('Look back to'), { target: { value: '2099-03-01T09:30:00' } })
     await userEvent.click(screen.getByRole('button', { name: 'Show' }))
     const iso = localInputToIso('2099-03-01T09:30:00')!
     expect(new URLSearchParams(router.state.location.search).get('as_of')).toBe(iso)
-    expect(new URLSearchParams(router.state.location.search).get('tab')).toBe('teams') // the tab is kept
+    expect(new URLSearchParams(router.state.location.search).get('tab')).toBe('matches') // the tab is kept
     await act(async () => { await router.navigate(-1) })
-    expect(at()).toBe(`/events/${EVENT}?tab=teams`) // Back undoes the moment change
+    expect(at()).toBe(`/events/${EVENT}?tab=matches`) // Back undoes the moment change
   })
 })

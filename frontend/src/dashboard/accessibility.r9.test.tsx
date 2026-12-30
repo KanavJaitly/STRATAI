@@ -48,6 +48,7 @@ describe('busy actions keep focus and stay guarded (P8-R9)', () => {
       [`GET /predictions/matches/${MATCH}/win-probability`]: WIN_PROBABILITY,
       [`POST /strategy/matches/${MATCH}/compare`]: () => pending.promise })
     const { container } = renderAt('/matches/:matchKey', `/matches/${MATCH}`, <MatchPage />)
+    await userEvent.click(await screen.findByText('Make or compare plans'))
     await screen.findByRole('heading', { name: 'AI recommendation' })
     const regionsBefore = new Set(container.querySelectorAll('[role="status"]'))
     await userEvent.click(screen.getByRole('button', { name: 'Compare the two plans' }))

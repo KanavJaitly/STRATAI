@@ -1,10 +1,10 @@
-// Display primitives for API values (P8-M1). Their rules (P8-Q4):
+// Display primitives for API values (P8-M1). Their rules (P8-Q4, as changed by Sven on 2026-12-30):
 // - A probability is shown exactly as served. Strategy and playoff odds are the server's display strings.
-// - An M6/M7 value is shown as a percentage only when validated. An unvalidated value is a separately styled
-//   "unvalidated model output", always with its reason.
+// - Every win chance reads the same, validated or not: the favored alliance, its chance and a red/blue bar. That it is an
+//   estimate, and how it was tested, is said once per page (PredictionNote), not beside every number. What is only true
+//   of one number (a team that has barely played) stays beside it. The served status stays on the element (data-status).
 // - The client never computes, rounds, clips or compares a probability.
-// - Validation labels are shown verbatim, with a plain explanation. `validated_playoff_success` and
-//   `validated_playoff` are distinct labels and are never merged.
+// - `validated_playoff_success` and `validated_playoff` are distinct labels and are never merged.
 // - An absent value is "—" with its reason, never 0.
 
 import { useEffect, useId, useState, type ReactNode } from 'react'
@@ -13,7 +13,7 @@ import { ApiRequestError } from '../api/client'
 import type { CalibratedWinProbability, EpaSourceInfo, Measure, StrategyOdds, Validation } from '../api/generated'
 import type { Resource } from '../components/useResource'
 import { refusalInfo } from './refusals'
-import { dateTimeText, epaText, formatNumber, reasonText, statusName, strategyUnavailable, VALIDATION_LABELS } from './labels'
+import { dateTimeText, epaText, formatNumber, ownReasons, reasonText, sentence, servedChance, statusName, strategyUnavailable, VALIDATION_LABELS } from './labels'
 
 /**
  * A validation label, shown verbatim as served. The badge is a toggle that reveals the plain explanation inline
@@ -85,14 +85,23 @@ export function MeasureValue({ measure, digits = 1, unit, hideReason = false, of
   )
 }
 
+/** Why this one number is less certain, or missing: nothing for reasons the page's note already gives. */
+function OwnReasons({ reasons }: { reasons: readonly (string | null | undefined)[] }) {
+  const own = ownReasons(reasons)
+  if (own.length === 0) return null
+  const lines = own.some((r) => r.startsWith('missing_input:')) ? strategyUnavailable(own) : own.map((r) => sentence(reasonText(r)))
+  return <span className="own-reasons small muted" data-reason={own.join(' ')}>{lines.join(' ')}</span>
+}
+
 /** Strategy or playoff odds: the served display string, or the engine's reason there is none. */
 export function OddsView({ odds }: { odds: StrategyOdds }) {
+  const reasons = odds.validation.reasons ?? []
   return (
-    <span className="odds">
+    <span className="odds" data-status={odds.validation.status}>
       {odds.display !== null
-        ? <strong className="odds-value"><SoftText text={odds.display} /></strong>
-        : <span className="odds-none">No odds</span>}{' '}
-      <ValidationBadge validation={odds.validation} />
+        ? <><strong className="odds-value"><SoftText text={odds.display} /></strong> <OwnReasons reasons={reasons} /></>
+        : <><span className="odds-none">No odds</span>{reasons.length > 0 && <span className="small muted">:{' '}
+          {strategyUnavailable(reasons).join('; ')}</span>}</>}
     </span>
   )
 }
@@ -104,9 +113,8 @@ function favoured(pRed: number): string {
 }
 
 /** The field bar: red alliance on the left, blue on the right, as on the real field, split at the served P(red wins).
- * Decorative (the number beside it says the same in words). Without a validated probability it is a neutral bar,
- * never a 50/50 split, so an unvalidated value is never drawn as if it were one. The split is the served value as a
- * width; nothing is computed or rounded for display. */
+ * Decorative (the number beside it says the same in words). Without a probability it is a neutral bar, never a 50/50
+ * split. The split is the served value as a width; nothing is computed or rounded for display. */
 export function FieldBar({ pRed }: { pRed: number | null }) {
   if (pRed === null) return <span className="field-bar field-none" aria-hidden="true" />
   // The blue track with the red share drawn over it from the left: when the prediction changes, the split slides
@@ -140,44 +148,45 @@ export function SoftText({ text }: { text: string }) {
   )
 }
 
-/** The M6/M7 win probability (P7-Q3): a validated value is a probability; an unvalidated value is not. */
-export function CalibratedProbabilityView({ value, reasonsAbove = false }: { value: CalibratedWinProbability;
-  /** The same reasons apply to every row of a table and are stated once above it. */ reasonsAbove?: boolean }) {
-  if (value.validated_value !== null) {
-    return (
-      <div className="calibrated">
-        <div className="prob-line"><strong className="prob-value"><SoftText text={favoured(value.validated_value)} /></strong>
-          <FieldBar pRed={value.validated_value} />{' '}
-          <span className="muted">chance to win</span></div>
-        <ValidationBadge validation={value.validation} compact={reasonsAbove} />
-      </div>
-    )
-  }
+/** The favored alliance as a chip-sized word, for tables: "Red 65%". */
+export function ChanceCell({ value }: { value: CalibratedWinProbability }) {
+  const pRed = servedChance(value)
+  if (pRed === null) return <Absent reason={value.unvalidated_reason} />
+  return <Chance pRed={pRed} status={value.validation.status} />
+}
+
+export function Chance({ pRed, status }: { pRed: number; status?: string }) {
   return (
-    <div className="calibrated calibrated-unvalidated">
-      <FieldBar pRed={null} />
-      <div>
-        <span className="unvalidated-tag">Estimate</span>{' '}
-        <span className="unvalidated-value">{value.unvalidated_value !== null
-          ? favoured(value.unvalidated_value) : '—'}</span>{' '}
-        <span className="muted">chance to win{!reasonsAbove && value.unvalidated_reason && !(value.validation.reasons ?? []).includes(value.unvalidated_reason)
-          ? ` (${reasonText(value.unvalidated_reason)})` : ''}</span>
+    <span className="chance-cell" data-status={status}>
+      {pRed === 0.5 ? <span>Even</span> : <span className={pRed > 0.5 ? 'score-red' : 'score-blue'}>{favoured(pRed)}</span>}
+      <FieldBar pRed={pRed} />
+    </span>
+  )
+}
+
+/** The win probability of one match (P7-Q3): who is favored, by how much, and the field bar. With `ours`, our own chance. */
+export function CalibratedProbabilityView({ value, ours }: { value: CalibratedWinProbability; ours?: 'red' | 'blue' | null }) {
+  const pRed = servedChance(value)
+  const reasons = [value.unvalidated_reason, ...(value.validation.reasons ?? [])]
+  if (pRed === null) return <p className="calibrated"><Absent reason={value.unvalidated_reason} /></p>
+  const mine = ours ? Math.round((ours === 'red' ? pRed : 1 - pRed) * 100) : null
+  return (
+    <div className="calibrated" data-status={value.validation.status}>
+      <div className="prob-line">
+        <strong className="prob-value"><SoftText text={mine !== null ? `${mine}%` : pRed === 0.5 ? 'Even' : favoured(pRed)} /></strong>
+        <span className="muted">{mine !== null ? 'our chance to win' : 'chance to win'}</span>
       </div>
-      <ValidationBadge validation={value.validation} compact={reasonsAbove} />
+      <FieldBar pRed={pRed} />
+      {mine !== null && <span className="field-ends small"><span className="score-red">Red {Math.round(pRed * 100)}%</span>
+        <span className="score-blue">Blue {Math.round((1 - pRed) * 100)}%</span></span>}
+      <OwnReasons reasons={reasons} />
     </div>
   )
 }
 
-/** Which EPA source a result used, and its flags (e.g. live_refresh_not_yet_validated). */
+/** Which EPA source a result used: a detail, so it belongs inside a "How this is worked out" fold. */
 export function EpaSourceNote({ epa }: { epa: EpaSourceInfo }) {
-  const flags = epa.validation_flags ?? []
-  return (
-    <p className="epa-note small muted">
-      EPA source: {epaText(epa.epa_source)}
-      {epa.evaluated_configuration ? ' (the source the predictions were checked with)' : ' (not the source the predictions were checked with)'}
-      {flags.length > 0 && <> · {flags.map(reasonText).join(', ')}</>}
-    </p>
-  )
+  return <p className="epa-note small muted">EPA comes from {epaText(epa.epa_source)}.</p>
 }
 
 /** A refusal or failure, explained (P8-Q5), with the code and request id kept visible. */

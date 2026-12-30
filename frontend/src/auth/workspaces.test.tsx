@@ -476,7 +476,7 @@ describe('our events and the new roles', () => {
     renderApp('/?season=2099')
     const ours = await screen.findByRole('region', { name: 'Our events' })
     expect(within(ours).getByRole('link', { name: 'Synthetic Regional' })).toHaveAttribute('href', '/events/2099synth')
-    expect(within(ours).getByText(/current/)).toBeInTheDocument()
+    expect(within(ours).getByText(/Happening now|Coming up|Finished/)).toBeInTheDocument()
   })
 
   it('sends the drive team to their page, on the current event, with our events one tap away', async () => {

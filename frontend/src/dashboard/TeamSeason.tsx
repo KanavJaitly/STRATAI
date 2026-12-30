@@ -3,9 +3,10 @@
 
 import { Link } from 'react-router-dom'
 
+import type { TeamStrengthView } from '../api/generated'
 import type { TeamSeason } from '../api/managerTypes'
 import { Absent } from './display'
-import { formatNumber } from './labels'
+import { dateText, formatNumber } from './labels'
 
 type SeasonEvent = TeamSeason['events'][number]
 
@@ -17,7 +18,10 @@ function record(event: SeasonEvent) {
   return <>{r.wins}-{r.losses}-{r.ties}{extra && <div className="muted small">{extra}</div>}</>
 }
 
-export function TeamSeasonView({ data, eventKey }: { data: TeamSeason; eventKey: string }) {
+export function TeamSeasonView({ data, eventKey, auto }: { data: TeamSeason; eventKey: string;
+  /** The average alliance auto points at each event, when known. */ auto?: TeamStrengthView['auto_points']['season_by_event'] }) {
+  const points = new Map((auto ?? []).map((a) => [a.event_key, a.average_auto_points.value]))
+  const anyAuto = [...points.values()].some((v) => v !== null)
   const others = data.events.some((e) => e.event_key !== eventKey)
   return (
     <section className="card" aria-labelledby="season-heading">
@@ -27,22 +31,22 @@ export function TeamSeasonView({ data, eventKey }: { data: TeamSeason; eventKey:
           <div className="table-scroll">
             <table className="grid compact fits">
               <caption className="visually-hidden">Team {data.team.team_number}&apos;s events in {data.season}</caption>
-              <thead><tr><th scope="col">Event</th><th scope="col">W-L-T</th><th scope="col">Avg score</th></tr></thead>
+              <thead><tr><th scope="col">Event</th><th scope="col">W-L-T</th><th scope="col" className="num">Avg score</th>{anyAuto && <th scope="col" className="num">Avg auto</th>}</tr></thead>
               <tbody>
                 {data.events.map((e) => (
                   <tr key={e.event_key}>
                     <th scope="row">{e.event_key === eventKey ? <>{e.name} <span className="muted small">this event</span></>
                       : <Link to={`/events/${encodeURIComponent(e.event_key)}/teams/${data.team.team_number}`}>{e.name}</Link>}
-                      {e.start_date && <div className="muted small">{e.start_date}</div>}</th>
+                      {e.start_date && <div className="muted small">{dateText(e.start_date)}</div>}</th>
                     <td>{record(e)}</td>
-                    <td>{typeof e.results?.average_score === 'number' ? formatNumber(e.results.average_score, 1) : <Absent />}</td>
+                    <td className="num">{typeof e.results?.average_score === 'number' ? formatNumber(e.results.average_score, 1) : <Absent />}</td>
+                    {anyAuto && <td className="num">{points.get(e.event_key) != null ? formatNumber(points.get(e.event_key)!, 1) : <Absent />}</td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="small muted">Won-lost-tied, playoff matches included; DQ (disqualified) matches are not in the record. The score is the whole alliance&apos;s, not
-            this robot&apos;s alone. An event appears once its match schedule is loaded.</p>
+          <p className="small muted">Won-lost-tied, playoffs included. Scores are the whole alliance&apos;s.{data.events.some((e) => e.results?.disqualified) && ' DQ (disqualified) matches are not in the record.'}</p>
         </>
       )}
     </section>

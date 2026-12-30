@@ -356,7 +356,7 @@ WORKSPACE_PATHS: frozenset[str] = frozenset({
     "/workspace/members/{membership_id}/remove", "/workspace/settings", "/workspace/team-events", "/workspace/activity", "/workspace/analytics",
     "/workspace/scouting/scouts", "/workspace/scouting/assignments",
     "/workspace/scouting/assignments/{assignment_id}/cancel",
-    "/workspace/scouting/reports", "/workspace/scouting/summary", "/workspace/scouting/teams", "/workspace/skills", "/workspace/robot-types", "/workspace/role-ideas",
+    "/workspace/scouting/reports", "/workspace/scouting/summary", "/workspace/scouting/teams", "/workspace/skills", "/workspace/robot-types", "/workspace/role-ideas", "/workspace/event-standings", "/workspace/saved-plans",
     "/workspace/scouting/coverage", "/workspace/prediction-scorecard",
     "/workspace/scouting/forms", "/workspace/scouting/pits", "/workspace/scouting/photos",
     "/workspace/scouting/photos/{photo_id}", "/workspace/scouting/photos/{photo_id}/delete",

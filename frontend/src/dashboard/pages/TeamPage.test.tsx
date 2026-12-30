@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { axeViolations, renderAt } from '../../test/dashboard'
-import { EVENT, MATCHES, METRICS, RED, STRENGTH } from '../../test/dashboardFixtures'
+import { EVENT, MATCHES, RED, STRENGTH } from '../../test/dashboardFixtures'
 import { apiError, mockApi } from '../../test/mockApi'
 import { TeamPage } from './TeamPage'
 
@@ -10,39 +10,27 @@ const PATTERN = '/events/:eventKey/teams/:team'
 const TEAM = RED[0]
 
 describe('TeamPage (P8-M3)', () => {
-  it('shows strength, history and stored metrics from their own routes, with absences and the INTERIM caveat', async () => {
-    mockApi({ [`GET /teams/${TEAM}/events/${EVENT}/strength`]: STRENGTH, [`GET /teams/${TEAM}/events/${EVENT}/metrics`]: METRICS,
+  it('shows how the team plays and its history, with absences explained and no empty rating table', async () => {
+    mockApi({ [`GET /teams/${TEAM}/events/${EVENT}/strength`]: STRENGTH,
       [`GET /events/${EVENT}/matches`]: MATCHES })
     const { container } = renderAt(PATTERN, `/events/${EVENT}/teams/${TEAM}`, <TeamPage />)
-    expect(await screen.findByRole('heading', { name: 'Strength' })).toBeInTheDocument()
-    expect(screen.getAllByText(/needs at least 2 scouting reports/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/does not count breakdowns/).length).toBeGreaterThan(0)
+    expect(await screen.findByRole('heading', { name: 'How it plays' })).toBeInTheDocument()
+    expect(screen.queryByText(/Defense \(0–5\)/)).toBeNull() // no imported scouting: nothing shown, and never a 0
+    expect(await screen.findByText('1-0-0')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Matches at this event' })).toBeInTheDocument()
     expect(screen.getByText(/1 played: 1 won, 0 tied, 0 lost/)).toBeInTheDocument()
     expect(screen.getByText(/1 without a result yet/)).toBeInTheDocument()
     // the chart plots the alliance's score only for the played match
     const chart = screen.getByRole('img', { name: /Alliance score in each match/ })
     expect(chart).toHaveAccessibleName(/1 value in points.*1 missing/)
-    expect(await screen.findByRole('heading', { name: /Whole-event numbers/ })).toBeInTheDocument()
-    expect(screen.getByText(/even ones after a time chosen above/)).toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
-  })
-
-  it('labels the season auto-points chart and lists a missing event as missing', async () => {
-    mockApi({ [`GET /teams/${TEAM}/events/${EVENT}/strength`]: STRENGTH, [`GET /teams/${TEAM}/events/${EVENT}/metrics`]: METRICS,
-      [`GET /events/${EVENT}/matches`]: MATCHES })
-    renderAt(PATTERN, `/events/${EVENT}/teams/${TEAM}`, <TeamPage />)
-    const figure = (await screen.findByText('Average alliance auto points at each event this season')).closest('figure') as HTMLElement
-    expect(within(figure).getByText(/none \(no detailed scores yet\)/)).toBeInTheDocument()
   })
 
   it('shows each part\'s own refusal independently', async () => {
     mockApi({ [`GET /teams/${TEAM}/events/${EVENT}/strength`]: apiError(404, 'epa_source_not_loaded', 'not loaded'),
-      [`GET /teams/${TEAM}/events/${EVENT}/metrics`]: apiError(404, 'metrics_not_computed', 'not computed'),
       [`GET /events/${EVENT}/matches`]: MATCHES })
     renderAt(PATTERN, `/events/${EVENT}/teams/${TEAM}`, <TeamPage />)
     expect(await screen.findByText(/EPA not available/)).toBeInTheDocument()
-    expect(await screen.findByText(/Not worked out yet/)).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Matches at this event' })).toBeInTheDocument()
   })
 
@@ -55,7 +43,7 @@ describe('TeamPage (P8-M3)', () => {
 
   it('counts a played match without a recorded winner separately, never as a loss', async () => {
     const noWinner = { ...MATCHES, matches: [{ ...MATCHES.matches[0], result: { score_red: 50, score_blue: 50, winning_alliance: null } }] }
-    mockApi({ [`GET /teams/${TEAM}/events/${EVENT}/strength`]: STRENGTH, [`GET /teams/${TEAM}/events/${EVENT}/metrics`]: METRICS,
+    mockApi({ [`GET /teams/${TEAM}/events/${EVENT}/strength`]: STRENGTH,
       [`GET /events/${EVENT}/matches`]: noWinner })
     renderAt(PATTERN, `/events/${EVENT}/teams/${TEAM}`, <TeamPage />)
     expect(await screen.findByText(/1 played: 0 won, 0 tied, 0 lost/)).toBeInTheDocument()
@@ -66,7 +54,7 @@ describe('TeamPage (P8-M3)', () => {
     country: null, rookie_year: null }, events })
   const at = (event_key: string, name: string, results: object | null | undefined) => ({ event_key, name, start_date: '2099-03-01',
     end_date: null, results })
-  const PAGE = { [`GET /teams/${TEAM}/events/${EVENT}/strength`]: STRENGTH, [`GET /teams/${TEAM}/events/${EVENT}/metrics`]: METRICS,
+  const PAGE = { [`GET /teams/${TEAM}/events/${EVENT}/strength`]: STRENGTH,
     [`GET /events/${EVENT}/matches`]: MATCHES }
   const SEASON_PATH = `GET /explorer/teams/${TEAM}/seasons/2099`
 
@@ -86,6 +74,15 @@ describe('TeamPage (P8-M3)', () => {
     expect(next).toHaveTextContent('no results yet')
     expect(next).not.toHaveTextContent('0-0-0')
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('adds the average auto points at each event, and a dash where there are none', async () => {
+    mockApi({ ...PAGE, [SEASON_PATH]: season([at('2099prior', 'Early Event', null), at(EVENT, 'This One', null)]) })
+    renderAt(PATTERN, `/events/${EVENT}/teams/${TEAM}`, <TeamPage />)
+    const card = (await screen.findByRole('heading', { name: 'Events in 2099' })).closest('section') as HTMLElement
+    const cells = within(card).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').at(-1)!.textContent)
+    expect(cells[0]).toBe('4')
+    expect(cells[1]).toMatch(/—/)
   })
 
   it('says so when this is the only event, and copes with a server that does not send results yet', async () => {

@@ -99,7 +99,8 @@ export function EventChooser({ value, onChange, legend = 'Choose the event' }: {
                 <button type="button" className={event.event_key === value ? 'event-option selected' : 'event-option'}
                   aria-pressed={event.event_key === value} onClick={() => onChange(event.event_key)}>
                   <span className="event-option-name">{event.name}</span>
-                  <span className="muted small">{regionLabel(event)} · {eventPlace(event)}{dates(event) && ` · ${dates(event)}`}</span>
+                  <span className="muted small">{[event.district && regionLabel(event), eventPlace(event)].filter(Boolean).join(' · ')}
+                    {dates(event) && <> · <span className="nowrap">{dates(event)}</span></>}</span>
                 </button>
               </li>
             ))}

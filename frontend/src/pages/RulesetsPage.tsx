@@ -8,6 +8,7 @@ import {
 import { RawJson } from '../components/seasonUi'
 import { UNVERIFIED, countMarkers } from '../lib/manualChecks'
 import { useSession } from '../state/session'
+import { PageHeader } from '../dashboard/common'
 
 /** Edit a ruleset's JSON and save it as a new draft version under the person's own name. */
 function DraftEditor({ initial, onSaved, onCancel }: { initial: Record<string, unknown>; onSaved: () => void;
@@ -167,6 +168,7 @@ export function RulesetsPage() {
 
   return (
     <>
+      <PageHeader title="Season rules" subtitle="Alliance selection and playoff rules." />
       <Section title={`${season} season rules`}>
         <p className="lede">How alliance selection and the playoffs work this season. Enter them from the official
           manual; then someone who knows the rules approves them. StratAI only uses the <strong>approved</strong> version,
@@ -189,7 +191,7 @@ export function RulesetsPage() {
         {versions.data && list.length === 0 && <p className="muted">No rules entered for {season} yet.</p>}
         {list.length > 0 && (
           <table className="grid compact">
-            <thead><tr><th>Version</th><th>Status</th><th>Fingerprint</th><th>Written by</th><th>Reviewer</th><th /></tr></thead>
+            <thead><tr><th>Version</th><th>Status</th><th>Fingerprint</th><th>Written by</th><th>Reviewer</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
               {list.map((v) => (
                 <tr key={v.id} className={v.id === current?.id ? 'selected' : undefined}>

@@ -1119,6 +1119,19 @@ export interface RulesetReviewBody {
   verified_sha256?: string
 }
 
+export interface SavedPlanOut {
+  author: string
+  saved_at: string | null
+  side: "red" | "blue"
+  strategy: Strategy
+}
+
+export interface SavedPlansOut {
+  match_key: string
+  /** The newest plan saved for each alliance, if any. */
+  plans: SavedPlanOut[]
+}
+
 export interface ScheduledMatchOut {
   blue_team_numbers: number[]
   competition_level: string | null
@@ -1246,6 +1259,24 @@ export interface SpecDraftBody {
   created_by: string
   manual_id?: number | null
   spec_json: Record<string, unknown>
+}
+
+export interface StandingOut {
+  losses: number | null
+  matches_played: number | null
+  rank: number
+  /** Average ranking points per match, when The Blue Alliance gives it. */
+  ranking_score: number | null
+  team_number: number
+  ties: number | null
+  wins: number | null
+}
+
+export interface StandingsOut {
+  event_key: string
+  /** When StratAI last stored a changed ranking; null without one. */
+  stored_at: string | null
+  teams: StandingOut[]
 }
 
 export interface StartBody {

@@ -4,7 +4,8 @@
 #
 # - One always-on free service uses about 744 of Render's 750 free instance hours a month, so this suits a single
 #   free service. If the API moves to a paid Render plan (which never sleeps), disable this workflow in Actions.
-# - GitHub may delay or skip scheduled runs at busy times, so an occasional slow start can still happen.
+# - GitHub skips most of these runs: 3 or 4 a day arrived on 2026-12-26 to 29, not 144, so this alone does not keep the
+#   API awake. An outside cron service (docs/DEPLOYMENT.md, "Keeping the API awake") does; this stays as a backup.
 # - GitHub turns scheduled workflows off after 60 days without repository activity; re-enable it in Actions.
 name: Keep the API awake
 

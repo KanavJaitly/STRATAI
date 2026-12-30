@@ -254,6 +254,7 @@ describe('how old the results are', () => {
       [`GET /events/${EVENT}/data-status`]: () => status({ last_changed_at: changed }) })
     const count = (part: string) => api.calls.filter((c) => c.path.endsWith(part)).length
     renderAt('/matches/:matchKey', `/matches/${MATCH}`, <MatchPage />)
+    await userEvent.click(await screen.findByText('Make or compare plans'))
     await screen.findByRole('heading', { name: 'AI recommendation' })
     await screen.findByText(/Results last updated/)
     await act(() => vi.advanceTimersByTimeAsync(61_000)) // nothing changed: nothing is read again

@@ -26,7 +26,7 @@
   --input-border: oklch(1 0 0 / 0.34); /* >= 3:1 against a card (WCAG 1.4.11) */
 
   /* the alliances: the clearest colours on the page, only ever for red and blue */
-  --red: oklch(0.67 0.2 25);
+  --red: oklch(0.68 0.195 25);
   --blue: oklch(0.66 0.17 255);
   --red-bg: oklch(0.67 0.2 25 / 0.14);
   --blue-bg: oklch(0.66 0.17 255 / 0.14);
@@ -51,12 +51,14 @@
   --chart-neutral: oklch(0.6 0.01 255);
 
   /* type: one family; figures are Geist with tabular (aligned) digits. Mono only for codes and keys.
-     Three sizes per screen: display, body, label. */
+     Sizes: display, section, body, label; hero for a page's one key number. */
   --font-ui: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-code: 'Geist Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
   --fs-display: 1.75rem;  /* 28px: the page title or the one number that matters */
   --fs-body: 0.9375rem;   /* 15px */
-  --fs-label: 0.75rem;    /* 12px */
+  --fs-label: 0.8125rem;  /* 13px */
+  --fs-section: 1.125rem; /* 18px: a card's heading */
+  --fs-hero: 2.75rem;     /* 44px: the chance to win, on the match brief and the drive team page */
 
   /* spacing: a 4px grid */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px;
