@@ -61,11 +61,12 @@ describe('ReportPage (P8-M6)', () => {
     renderAt(PATTERN, `/report/${MATCH}`, <ReportPage />)
     const ours = (await screen.findByRole('heading', { name: /Our alliance/ })).closest('section') as HTMLElement
     expect(within(ours).getByText(`Defense on ${BLUE[0]}`)).toBeInTheDocument()
-    expect(within(ours).getByText('65%')).toBeInTheDocument()
+    expect(within(ours).getByText(/The jobs are an idea, not a promise/)).toBeInTheDocument()
+    expect(within(ours).queryByText(/\d%/)).toBeNull() // the plan's odds (65%) are another model's: one chance to win per report
     const forecast = screen.getByRole('heading', { name: 'Chance to win' }).closest('section') as HTMLElement
     expect(within(forecast).getByText('Red 60%')).toBeInTheDocument()
     const theirs = screen.getByRole('heading', { name: /The other alliance/ }).closest('section') as HTMLElement
-    expect(within(theirs).getByText(/No strategy odds. Not enough data\./)).toBeInTheDocument()
+    expect(within(theirs).getByText(/No suggested jobs. Not enough data\./)).toBeInTheDocument()
   })
 
   it('swaps our alliance through the URL, so the link reproduces the view', async () => {

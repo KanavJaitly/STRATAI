@@ -48,10 +48,10 @@ describe('probability display (P8-Q4)', () => {
 
   it('says once per page how the predictions were tested, with the 2026 figures only for the model they are about', () => {
     const { rerender } = render(<PredictionNote model="score_rating" evidence={['Server evidence.', 'Server evidence.']} />)
-    expect(screen.getByText(/picked the winner in 80% of 2026 qualification matches, but are not tested on the 2027 game/)).toBeInTheDocument()
+    expect(screen.getByText(/picked the winner in 81% of 2026 qualification matches, but are not tested on the 2027 game/)).toBeInTheDocument()
     expect(screen.getAllByText('Server evidence.')).toHaveLength(1)
     rerender(<PredictionNote model="win_prob_xgb_calibrated" />)
-    expect(screen.queryByText(/80%/)).toBeNull()
+    expect(screen.queryByText(/81%/)).toBeNull()
   })
 
   it('shows strategy odds as the served display string, and none as "No odds" with the reason', () => {

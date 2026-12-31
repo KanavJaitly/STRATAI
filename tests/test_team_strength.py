@@ -185,3 +185,59 @@ def test_the_model_file_round_trips_and_a_wrong_one_is_refused(tmp_path):
 def test_next_season_pulls_towards_average_and_is_less_sure():
     value, variance = next_season(SETTINGS, {1: (2.0, 0.05)})[1]
     assert 0 < value < 2.0 and 0.05 < variance <= SETTINGS.new_team_variance
+
+
+# --- version 3: the same strengths, the odds read off five signals ----------------------------------------------------
+
+V3 = TeamStrengthModel.load(Path("deploy/ml_registry/score_rating/v3/model.json"))
+
+
+def corrected(matches, start=None) -> BoundStrength:
+    start = start or SeasonStart(-math.inf, {})
+    return BoundStrength(StrengthStore(SETTINGS, {2027: start}, V3.correction), None,
+                         {2027: (start, SeasonStrengths(SETTINGS, matches, start.teams))})
+
+
+def test_version_3_changes_only_the_odds_never_a_strength(tmp_path):
+    assert V3.settings == MODEL.settings and V3.starts == MODEL.starts and MODEL.correction is None
+    V3.save(tmp_path / "model.json")
+    assert (tmp_path / "model.json").read_bytes() == Path("deploy/ml_registry/score_rating/v3/model.json").read_bytes()
+    one, two = bound(season()), corrected(season())
+    assert one.match_ratings(row([1, 7, 9], [2, 5, 12])) == two.match_ratings(row([1, 7, 9], [2, 5, 12]))
+    assert one.predict_win_prob(row([1, 7, 9], [2, 5, 12])) != two.predict_win_prob(row([1, 7, 9], [2, 5, 12]))
+
+
+@pytest.mark.parametrize("key", ["2027e_qm99", "2027e_sf1m1"])
+def test_version_3_is_symmetric_and_ignores_the_order_of_the_teams(key):
+    book = corrected(season())
+    for seed in range(40):
+        six = random.Random(seed).sample(range(1, 20), 6)  # 13 to 19 were never seen
+        p = book.predict_win_prob(row(six[:3], six[3:], key=key))
+        assert 0 < p < 1 and p + book.predict_win_prob(row(six[3:], six[:3], key=key)) == pytest.approx(1.0, abs=1e-15)
+        assert p == book.predict_win_prob(row(six[2::-1], six[:2:-1], key=key))
+    assert book.predict_win_prob(row([501, 502, 503], [504, 505, 506], key=key)) == 0.5
+
+
+def test_version_3_uses_nothing_from_the_match_itself_or_later():
+    matches = season()
+    moment = matches[40].time
+    changed = [m if m.time < moment else replace(m, score_red=999, score_blue=0) for m in matches]
+    ask = row(matches[40].red, matches[40].blue, when=moment)
+    assert corrected(matches).predict_win_prob(ask) == corrected(changed).predict_win_prob(ask)
+
+
+def test_version_3_stops_counting_experience_at_its_cap_and_accepts_an_incomplete_alliance():
+    book = corrected(season())
+    red, blue = ([book.rating(2027, t, at(T0 + 86400)) for t in side] for side in ([1, 7, 9], [2, 5, 12]))
+    played = lambda side, n: [replace(r, season_matches=n) for r in side]  # noqa: E731
+    odds = [book.probability(played(red, n), played(blue, 0)) for n in (0, 10, 25, 26, 500)]
+    assert odds[0] < odds[1] < odds[2] == odds[3] == odds[4] < 1
+    assert 0 < book.probability(red[:2], blue) < book.probability(red, blue)
+    assert book.probability([], blue) == bound(season()).probability([], blue)
+
+
+def test_a_broken_correction_is_refused():
+    with pytest.raises(ValueError):
+        replace(V3.correction, edge=float("nan"))
+    with pytest.raises(ValueError):
+        replace(V3.correction, matches_cap=0)

@@ -75,7 +75,7 @@ RANGE_EVIDENCE = ("Central 80% Poisson-binomial range. Coverage measured once on
 
 SCORE_RATING_RECORD_EVIDENCE = (
     "Expected wins add up each match's win chance. Checked on 2026 after the season (8,160 team records, each match "
-    "predicted just before it was played): off by 1.1 wins on average, with no lean high or low. A forecast made "
+    "predicted just before it was played): off by 1.0 wins on average, with no lean high or low. A forecast made "
     "earlier is less accurate. Not tested on the 2027 game.")
 SCORE_RATING_RANGE_EVIDENCE = (
     "80% range: on those 2026 records the real win total landed inside it 89% of the time, so the range is a little "

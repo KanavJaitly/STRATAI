@@ -151,7 +151,9 @@ def signup(database: Database, settings: Settings, *, full_name: str, email: str
                             action="account_created", target_user_id=user_id, target_label=full_name,
                             details={"role": role})
             token = create_session(cursor, membership_id, settings)
-    except psycopg.errors.UniqueViolation:
+    except psycopg.errors.UniqueViolation as exc:
+        if exc.diag.constraint_name != "users_email_unique":  # any other clash is a fault here, not the person's email
+            raise
         raise conflict("email_already_registered",
                        "An account already uses this email. Sign in instead, or use \"Forgot password\".") from None
     return token

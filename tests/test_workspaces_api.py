@@ -231,6 +231,16 @@ def test_an_email_is_unique_whatever_its_case():
     assert again.status_code == 409 and code(again) == "email_already_registered"
 
 
+def test_another_database_clash_at_sign_up_is_never_blamed_on_the_email():
+    app = make_app()
+    member(app, "ada")
+    with _db().cursor() as cursor:  # the session counter falls behind its rows, as after a careless copy of the database
+        cursor.execute("SELECT setval('auth_sessions_id_seq', (SELECT MAX(id) FROM auth_sessions), false)")
+    clash = sign_up(TestClient(app, raise_server_exceptions=False, headers=dict(browser(app).headers)), "bo")
+    assert clash.status_code == 500 and code(clash) != "email_already_registered"
+    assert sign_up(browser(app), "bo").status_code == 201  # nothing half-made was left behind
+
+
 def test_passwords_need_eight_characters_and_nothing_else():
     app = make_app()
     short = sign_up(browser(app), "bo", password="seven77")

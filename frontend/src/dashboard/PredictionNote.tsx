@@ -5,7 +5,7 @@ import { SCORE_RATING } from './labels'
 
 const HOW = [
   'Win chances and rankings come from match scores alone. They get better as an event goes on.',
-  'They were checked on 14,807 qualification matches of 2026, after that season had ended. The favorite won 80% of them, and 74% when a team had played fewer than 3 matches.',
+  'They were checked on 15,132 qualification matches of 2026, after that season had ended. The favorite won 81% of them, and 77% when a team had played fewer than 3 matches.',
   'They have never been tested on the 2027 game, or passed a check for playoff matches.',
   'Strategy odds come from a separate model that did not pass its accuracy check. Nobody has measured how much a plan changes a result.',
   'Defense and feeding come only from scouting, never from scores.',
@@ -18,7 +18,7 @@ export function PredictionNote({ model, evidence }: { /** The model that made th
   return (
     <details className="prediction-note no-print-fold">
       <summary><span>Predictions are estimates, not promises.{' '}
-        {scores && 'They picked the winner in 80% of 2026 qualification matches, but are '}
+        {scores && 'They picked the winner in 81% of 2026 qualification matches, but are '}
         {scores ? 'not tested on the 2027 game.' : 'They have not been tested on the 2027 game.'}</span>{' '}
         <span className="more-link">How we tested them</span></summary>
       <ul>

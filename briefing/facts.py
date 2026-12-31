@@ -239,9 +239,9 @@ def _strategy_facts(section: dict[str, Any]) -> list[Fact]:
         values = tuple(str(r["team_number"]) for r in robots) + tuple(
             str(r[t]) for r in robots for t in ("defense_target", "feed_target") if r.get(t)) + (label, *reasons)
         if odds.get("display") is not None:
-            text = (f"{name.capitalize()} {kind}: {roles}. Odds of winning under it: {odds['display']} (label {label}"
-                    f"{qualifiers}; the strategy model's odds, a separate model from the match win probability).")
-            values += (odds["display"],)
+            # The number itself is left out: it is another model's answer to the win probability's question, and the two
+            # read as a contradiction side by side (Sven, 2026-12-30). The report's JSON and the plan comparison keep it.
+            text = f"{name.capitalize()} {kind}: {roles} (label {label}{qualifiers})."
         else:
             text = f"{name.capitalize()} {kind}: {roles}. The engine gives no odds for it (label {label}{qualifiers})."
         if side.get("unavailable_reasons"):  # shown beside a baseline-only plan too (review R2 C4)
